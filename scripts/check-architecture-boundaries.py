@@ -95,33 +95,46 @@ def violations(source: str):
     statement_pattern = re.compile(
         r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", flags=re.S
     )
-    for statement_match in statement_pattern.finditer(code):
+    statements = list(statement_pattern.finditer(code))
+
+    def rooted(path: str) -> bool:
+        first = re.match(r"\s*([A-Za-z_]\w*)", path)
+        return bool(first and first.group(1) in {"crate", "super"} | aliases)
+
+    # Resolve simple and grouped aliases to a fixed point, including alias chains.
+    changed = True
+    while changed:
+        changed = False
+        for statement_match in statements:
+            statement = statement_match.group(1)
+            simple = re.fullmatch(
+                r"\s*((?:crate|super(?:\s*::\s*super)*|[A-Za-z_]\w*)(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\s*",
+                statement,
+            )
+            if simple and rooted(simple.group(1)) and simple.group(2) not in aliases:
+                aliases.add(simple.group(2))
+                changed = True
+
+            grouped = re.fullmatch(
+                r"\s*((?:crate|super(?:\s*::\s*super)*|[A-Za-z_]\w*)(?:\s*::\s*[A-Za-z_]\w*)*)\s*::\s*\{(.*)\}\s*",
+                statement,
+                flags=re.S,
+            )
+            if grouped and rooted(grouped.group(1)):
+                _, members = grouped.groups()
+                for _, alias in re.findall(
+                    r"\b([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\b",
+                    members,
+                ):
+                    if alias not in aliases:
+                        aliases.add(alias)
+                        changed = True
+
+    for statement_match in statements:
         statement = statement_match.group(1)
-        if (
-            re.match(r"\s*(?:crate|super(?:\s*::\s*super)*)(?:::|$)", statement)
-            and re.search(r"\b(?:routine|stack)\b", statement)
-        ):
+        if rooted(statement) and re.search(r"\b(?:routine|stack)\b", statement):
             line = code.count("\n", 0, statement_match.start()) + 1
             found.append((line, statement.strip().replace("\n", " ")))
-
-        match = re.fullmatch(
-            r"\s*((?:crate|super(?:\s*::\s*super)*)(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\s*",
-            statement,
-        )
-        if match:
-            aliases.add(match.group(2))
-        grouped = re.fullmatch(
-            r"\s*((?:crate|super(?:\s*::\s*super)*)(?:\s*::\s*[A-Za-z_]\w*)*)\s*::\s*\{(.*)\}\s*",
-            statement,
-            flags=re.S,
-        )
-        if grouped:
-            _, members = grouped.groups()
-            for _, alias in re.findall(
-                r"\b([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\b",
-                members,
-            ):
-                aliases.add(alias)
 
     roots = [r"crate", r"super(?:\s*::\s*super)*"]
     roots.extend(re.escape(alias) for alias in aliases)
@@ -133,7 +146,6 @@ def violations(source: str):
         if path_pattern.search(line):
             found.append((number, line.strip()))
     return found
-
 def self_test():
     forbidden = [
         "use crate::routine::Routine;",
