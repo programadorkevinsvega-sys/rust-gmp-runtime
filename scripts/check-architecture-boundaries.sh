@@ -94,3 +94,49 @@ else
   printf 'PROHIBIDO: processor no puede importar scheduler desde crate\n' >&2
   exit 1
 fi
+
+
+mapfile -t machine_sources < <(find src/machine -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
+
+if (($(find src/machine -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' | wc -l) == 0)); then
+  printf 'ERROR: no Rust machine sources found\\n' >&2
+  exit 1
+fi
+
+# Processor is an independent logical resource; it must not depend on Machine.
+if grep -nHE 'crate[[:space:]]*::[[:space:]]*machine([^[:alnum:]_]|$)' "${processor_sources[@]}"; then
+  printf 'PROHIBIDO: processor no puede depender de machine\\n' >&2
+  exit 1
+fi
+
+# Catch grouped imports such as "use crate::{processor, machine};".
+if awk '
+  function report() {
+    if (statement ~ /crate/ && statement ~ /(^|[^[:alnum:]_])machine([^[:alnum:]_]|$)/) {
+      printf "%s:%d: dependencia prohibida en import: %s\\n", FILENAME, start_line, statement
+      found = 1
+    }
+    statement = ""
+  }
+  {
+    line = $0
+    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*(\\([^)]*\\))?[[:space:]]*)?use[[:space:]]/) {
+      statement = line
+      start_line = FNR
+    } else if (statement != "") {
+      statement = statement " " line
+    }
+    if (statement != "" && statement ~ /;/) {
+      report()
+    }
+  }
+  END {
+    if (statement != "") report()
+    exit found
+  }
+' "${processor_sources[@]}"; then
+  :
+else
+  printf 'PROHIBIDO: processor no puede importar machine desde crate\\n' >&2
+  exit 1
+fi
