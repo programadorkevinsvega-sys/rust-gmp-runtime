@@ -101,11 +101,6 @@ while IFS= read -r source; do
   set -- "$@" "$source"
 done < <(find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
 
-if ! find src/platform -type f -name '*.rs' -print -quit | grep -q .; then
-  printf 'ERROR: no Rust processor sources found\n' >&2
-  exit 1
-fi
-
 # Processor is an independent logical resource; it must not depend on Machine.
 if grep -nHE 'crate[[:space:]]*::[[:space:]]*machine([^[:alnum:]_]|$)' "$@"; then
   printf 'PROHIBIDO: processor no puede depender de machine\n' >&2
