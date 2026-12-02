@@ -69,6 +69,7 @@ def self_test():
         "use super as parent;\nfn f() { parent::stack::Stack; }",
         "use crate::context as c;\nfn f() { c::routine::Routine; }",
         "use crate::{ context as c };\nfn f() { c::stack::Stack; }",
+        "use crate::{ context::{Thing}, routine::{Routine} };",
     ]
     allowed = [
         "use super::machine::MachineContext;",
