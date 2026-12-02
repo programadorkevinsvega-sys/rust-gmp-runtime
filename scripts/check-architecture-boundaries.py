@@ -209,6 +209,8 @@ def self_test():
         'const DOC: &str = "use crate::routine::Routine;"; use crate::machine::Machine;',
         'const RAW: &str = r#"// use crate::routine::Routine;"#; use crate::machine::Machine;',
         'const BLOCK: &str = "/* use crate::routine::Routine; */"; use crate::machine::Machine;',
+        '#[path = "tests.rs"] mod tests;',
+        'include!("helper.rs");',
     ]
     for sample in forbidden:
         if not violations(sample):
