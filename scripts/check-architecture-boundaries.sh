@@ -101,7 +101,7 @@ while IFS= read -r source; do
   set -- "$@" "$source"
 done < <(find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
 
-if [ "$#" -eq 0 ]; then
+if ! find src/platform -type f -name '*.rs' -print -quit | grep -q .; then
   printf 'ERROR: no Rust processor sources found\n' >&2
   exit 1
 fi
