@@ -1,9 +1,13 @@
+//! Processor-owned local queue storage; scheduling policy lives elsewhere.
+
 use std::collections::{HashSet, VecDeque};
 
 use crate::routine::{Routine, RoutineId, RoutineState};
 
 use super::ProcessorError;
 
+/// Private storage and integrity checks for one Processor's local queue.
+/// This type does not choose a Processor or decide when work is scheduled.
 #[derive(Debug, Default)]
 pub(super) struct LocalQueue {
     routines: VecDeque<Routine>,

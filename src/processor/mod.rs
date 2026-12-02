@@ -1,4 +1,7 @@
 //! Processor resources and their local runnable queues.
+//!
+//! Processor owns queue storage and its local invariants. Scheduling policy
+//! belongs to the Scheduler and must not be imported by this module.
 
 mod error;
 mod id;

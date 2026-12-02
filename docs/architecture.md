@@ -45,13 +45,18 @@ suspender G y realizar handoff de P.
   otra M. El manager registra cada worker en su TLS, conserva su P mientras
   espera y despacha trabajos one-shot a la cola local de ese P. No hay yield ni
   reanudación de G.
-- **P (processor):** capacidad lógica de ejecución con una cola local protegida.
+- **P (processor):** capacidad lógica de ejecución que posee el almacenamiento
+  de su cola local y las invariantes de esa cola (admisión de G runnable,
+  unicidad e integridad del índice). Expone operaciones acotadas de cola mediante
+  su binding. No decide qué P recibe trabajo ni cuándo se redistribuye o roba.
   Pertenece a lo sumo a una M; durante handoff puede quedar disponible para
   otra M. La implementación inicial usa un binding exclusivo y temporal al
   thread actual, y dimensiona el pool por `available_parallelism` cuando se
   solicita el valor predeterminado.
-- **Scheduler:** coordina colas, transiciones, asociación M-P, parking,
-  notificaciones y drenaje.
+- **Scheduler:** propietario de la política de planificación. Decide cuándo
+  publicar o retirar trabajo, qué P seleccionar, cómo interactúan las colas
+  local/global/injection y cuándo aplicar balanceo o work stealing. Utiliza las
+  operaciones de cola de P, pero no posee su almacenamiento local.
 - **Execution engine:** frontera aislada de contexto, stack y Assembly; retorna
   al scheduler por trampolines controlados.
 - **Platform:** APIs del sistema operativo aisladas tras contratos por

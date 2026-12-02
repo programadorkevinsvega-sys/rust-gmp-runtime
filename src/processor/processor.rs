@@ -26,7 +26,11 @@ struct ProcessorInner {
     queue: LocalQueue,
 }
 
-/// Logical execution capacity with an exclusively accessed local run queue.
+/// Logical execution capacity that owns its local queue mechanism.
+///
+/// Queue storage and queue invariants belong to Processor. Selecting a
+/// Processor, distributing work, and deciding when to enqueue or dequeue
+/// belong to the Scheduler; Processor has no dependency on that policy.
 #[derive(Debug)]
 pub struct Processor {
     id: ProcessorId,
@@ -98,7 +102,10 @@ impl Processor {
     }
 }
 
-/// Thread-bound access to a Processor and its local queue.
+/// Thread-bound access to a Processor's queue mechanisms.
+///
+/// These methods manipulate only the bound Processor's local queue. They do
+/// not make scheduling, load-balancing, or work-stealing decisions.
 #[derive(Debug)]
 pub struct ProcessorBinding<'processor> {
     processor: &'processor Processor,
