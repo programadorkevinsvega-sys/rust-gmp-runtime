@@ -145,6 +145,7 @@ def self_test():
         "use crate::context as c;\nfn f() { c::routine::Routine; }",
         "use crate::{ context as c };\nfn f() { c::stack::Stack; }",
         "use crate::{ context::{Thing}, routine::{Routine} };",
+        'const URL: &str = "http://host"; use crate::routine::Routine;',
     ]
     allowed = [
         "use super::machine::MachineContext;",
