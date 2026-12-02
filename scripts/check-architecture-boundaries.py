@@ -108,7 +108,7 @@ def violations(source: str):
         if visible.startswith("#[") or visible.startswith("include!"):
             imported_path = path_match.group(1) or path_match.group(2)
             parts = set(imported_path.replace("\\", "/").split("/"))
-            if parts.intersection({"routine", "stack", "routine.rs", "stack.rs"}):
+            if ".." in parts or parts.intersection({"routine", "stack", "routine.rs", "stack.rs"}):
                 found.append((source.count("\n", 0, path_match.start()) + 1,
                               f"external module path imports forbidden component: {imported_path}"))
 
@@ -178,7 +178,7 @@ def self_test():
         "use crate::context as c;\nfn f() { c::routine::Routine; }",
         "use crate::{ context as c };\nfn f() { c::stack::Stack; }",
         "use crate::{ context::{Thing}, routine::{Routine} };",
-        "extern crate self as root;\\nfn f() { root::routine::Routine; }",
+        "extern crate self as root;\nfn f() { root::routine::Routine; }",
         "macro_rules! m { () => { $crate::stack::Stack }; }",
         "#[path = \"../routine/handle.rs\"] mod handle;",
         'include!("../stack/mod.rs");',
