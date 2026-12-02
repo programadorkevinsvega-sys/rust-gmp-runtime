@@ -29,7 +29,7 @@ if awk '
   }
   {
     line = $0
-    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*\([^)]*\)[[:space:]]*)?use[[:space:]]/) {
+    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*(\([^)]*\))?[[:space:]]*)?use[[:space:]]/) {
       statement = line
       start_line = FNR
     } else if (statement != "") {
