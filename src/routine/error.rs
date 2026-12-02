@@ -34,7 +34,10 @@ pub enum RoutineError {
     /// A scheduling counter cannot be incremented without wrapping.
     SchedulingCounterOverflow,
     /// The requested lifecycle transition is not permitted.
-    InvalidTransition { current: RoutineState, requested: RoutineState },
+    InvalidTransition {
+        current: RoutineState,
+        requested: RoutineState,
+    },
 }
 
 impl From<ContextError> for RoutineError {

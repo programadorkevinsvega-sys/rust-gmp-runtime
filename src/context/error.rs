@@ -15,9 +15,15 @@ pub(crate) enum ContextError {
 impl fmt::Display for ContextError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidStackBounds => formatter.write_str("context stack bounds are empty or inverted"),
-            Self::InsufficientStack => formatter.write_str("context stack is too small for the initial ABI layout"),
-            Self::UnsupportedArchitecture => formatter.write_str("context switching is unsupported on this target"),
+            Self::InvalidStackBounds => {
+                formatter.write_str("context stack bounds are empty or inverted")
+            }
+            Self::InsufficientStack => {
+                formatter.write_str("context stack is too small for the initial ABI layout")
+            }
+            Self::UnsupportedArchitecture => {
+                formatter.write_str("context switching is unsupported on this target")
+            }
         }
     }
 }
