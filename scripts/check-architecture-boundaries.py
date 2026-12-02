@@ -151,7 +151,7 @@ def self_test():
         "use crate::routine::Routine;",
         "use crate::{\n    context::MachineContext,\n    routine::Routine,\n};",
         "use crate as root;\nfn f() { let _ = root::routine::Routine; }",
-        "use crate as root;\\nuse root::context as ctx;\\nuse ctx::sub as nested;\\nfn f() { nested::routine::Routine; }",
+        "use crate as root;\nuse root::context as ctx;\nuse ctx::sub as nested;\nfn f() { nested::routine::Routine; }",
         "use super::super::stack::Stack;",
         "pub use super::{ routine, machine };",
         "use super as parent;\nfn f() { parent::stack::Stack; }",
