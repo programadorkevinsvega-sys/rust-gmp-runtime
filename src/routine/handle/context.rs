@@ -66,9 +66,12 @@ impl Routine {
             None => self.try_start()?,
         };
         context.started = true;
-        let outcome =
-            crate::context::switch::run_once(&mut context.machine, initial_stack_pointer, entry)
-                .map_err(RoutineError::from)?;
+        let outcome = crate::context::switch::run_once(
+            &mut context.machine,
+            initial_stack_pointer,
+            entry,
+        )
+        .map_err(RoutineError::from)?;
         context.saved_stack_pointer = context
             .machine
             .saved_stack_pointer()

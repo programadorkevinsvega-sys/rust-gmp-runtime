@@ -9,6 +9,7 @@ pub(crate) enum ContextError {
     /// The usable stack cannot satisfy the initial ABI layout.
     InsufficientStack,
     /// No context-switch backend exists for this target.
+    #[allow(dead_code)]
     UnsupportedArchitecture,
 }
 

@@ -46,10 +46,7 @@ where
             entry_data: (&mut entry as *mut Option<F>).cast(),
             outcome: None,
         };
-        context.initialize(
-            initial_stack_pointer,
-            (&mut frame as *mut SwitchFrame).cast(),
-        );
+        context.initialize(initial_stack_pointer, (&mut frame as *mut SwitchFrame).cast());
 
         // SAFETY: The caller keeps the context and its owned stack alive and
         // exclusively locked until this one-shot transfer returns.
@@ -59,11 +56,7 @@ where
             Some(outcome) => outcome,
             None => abort_context("routine trampoline returned without an outcome"),
         };
-        if context
-            .saved_stack_pointer()
-            .and_then(NonZeroUsize::new)
-            .is_none()
-        {
+        if context.saved_stack_pointer().and_then(NonZeroUsize::new).is_none() {
             abort_context("context switch returned without saving its stack pointer");
         }
         Ok(outcome)

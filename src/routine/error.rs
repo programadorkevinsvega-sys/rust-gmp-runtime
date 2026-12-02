@@ -14,13 +14,25 @@ pub enum RoutineError {
     /// Stack allocation or configuration failed.
     Stack(StackError),
     /// The routine lifecycle lock was poisoned by a panic.
-    StateLockPoisoned { message: String },
+    StateLockPoisoned {
+        /// Description of the panic that poisoned the lock.
+        message: String,
+    },
     /// The routine stack lock was poisoned by a panic.
-    StackLockPoisoned { message: String },
+    StackLockPoisoned {
+        /// Description of the panic that poisoned the lock.
+        message: String,
+    },
     /// The routine context lock was poisoned by a panic.
-    ContextLockPoisoned { message: String },
+    ContextLockPoisoned {
+        /// Description of the panic that poisoned the lock.
+        message: String,
+    },
     /// The stack upper bound cannot represent a nonzero address.
-    InvalidContextStackBound { value: usize },
+    InvalidContextStackBound {
+        /// Invalid address value.
+        value: usize,
+    },
     /// The stack bounds are inverted or empty.
     InvalidContextStackBounds,
     /// The usable stack cannot satisfy the initial ABI stack layout.
@@ -35,7 +47,9 @@ pub enum RoutineError {
     SchedulingCounterOverflow,
     /// The requested lifecycle transition is not permitted.
     InvalidTransition {
+        /// Lifecycle state before the rejected transition.
         current: RoutineState,
+        /// Lifecycle state requested by the caller.
         requested: RoutineState,
     },
 }
