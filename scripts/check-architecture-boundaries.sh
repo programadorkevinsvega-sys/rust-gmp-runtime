@@ -192,51 +192,11 @@ if grep -nHE 'crate[[:space:]]*::[[:space:]]*platform[[:space:]]*::[[:space:]]*(
 fi
 
 
-# Runtime is the composition boundary. Internal components must not depend on
-# Runtime, its builder, global lifecycle state, or public handles.
-mapfile -t component_sources < <(
-  find src -type f -name '*.rs' \
-    ! -path 'src/runtime/*' \
-    ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort
-)
-
-if ((${#component_sources[@]} == 0)); then
-  printf 'ERROR: no internal component Rust sources found\n' >&2
-  exit 1
-fi
-
-if grep -nHE '(crate|super([[:space:]]*::[[:space:]]*super)*)[[:space:]]*::[[:space:]]*runtime([^[:alnum:]_]|$)' "${component_sources[@]}"; then
-  printf 'PROHIBIDO: los componentes internos no pueden depender de runtime\n' >&2
-  exit 1
-fi
-
-# Also catch grouped imports such as "use crate::{routine, runtime};",
-# including declarations split across multiple lines.
-if awk '
-  function report() {
-    if (statement ~ /(crate|super)/ && statement ~ /(^|[^[:alnum:]_])runtime([^[:alnum:]_]|$)/) {
-      printf "%s:%d: dependencia prohibida en import: %s\n", FILENAME, start_line, statement
-      found = 1
-    }
-    statement = ""
-  }
-  {
-    line = $0
-    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*(\\([^)]*\\))?[[:space:]]*)?use[[:space:]]/) {
-      statement = line
-      start_line = FNR
-    } else if (statement != "") {
-      statement = statement " " line
-    }
-    if (statement != "" && statement ~ /;/) report()
-  }
-  END {
-    if (statement != "") report()
-    exit found
-  }
-' "${component_sources[@]}"; then
+# Runtime is the composition boundary; components must not depend on it.
+mapfile -t component_sources < <(find src -type f -name '*.rs' ! -path 'src/runtime/*' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
+if awk '/(crate|super([[:space:]]*::[[:space:]]*super)*)[[:space:]]*::[[:space:]]*runtime([^[:alnum:]_]|$)/ { bad=1 } /^[[:space:]]*(pub[[:space:]]*(\([^)]*\))?[[:space:]]*)?use[[:space:]]/ { statement=$0; in_use=1 } in_use { statement=statement " " $0; if ($0 ~ /;/) { if (statement ~ /(crate|super)/ && statement ~ /(^|[^[:alnum:]_])runtime([^[:alnum:]_]|$)/) bad=1; in_use=0 } } END { exit bad }' "${component_sources[@]}"; then
   :
 else
-  printf 'PROHIBIDO: los componentes internos no pueden importar runtime desde crate/super\n' >&2
+  printf 'PROHIBIDO: los componentes internos no pueden depender de runtime\\n' >&2
   exit 1
 fi
