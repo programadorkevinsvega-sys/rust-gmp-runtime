@@ -1,4 +1,4 @@
-//! Native worker threads and their Machine lifecycle.
+//! Native worker threads and their Machine lifecycle.\n//! Machine owns OS-thread lifecycle and uses only Processor's public binding contract.
 
 mod error;
 mod identity;
