@@ -61,6 +61,7 @@ impl From<ContextError> for RoutineError {
         match error {
             ContextError::InvalidStackBounds => Self::InvalidContextStackBounds,
             ContextError::InsufficientStack => Self::InsufficientContextStack,
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
             ContextError::UnsupportedArchitecture => Self::UnsupportedContextArchitecture,
         }
     }
