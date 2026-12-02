@@ -96,19 +96,24 @@ else
 fi
 
 
-if ! find src/machine -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print -quit | grep -q .; then
-  printf 'ERROR: no Rust machine sources found\n' >&2
+set --
+while IFS= read -r source; do
+  set -- "$@" "$source"
+done < <(find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
+
+if [ "$#" -eq 0 ]; then
+  printf 'ERROR: no Rust processor sources found\n' >&2
   exit 1
 fi
 
 # Processor is an independent logical resource; it must not depend on Machine.
-if find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print0 | xargs -0 grep -nHE 'crate[[:space:]]*::[[:space:]]*machine([^[:alnum:]_]|$)'; then
+if grep -nHE 'crate[[:space:]]*::[[:space:]]*machine([^[:alnum:]_]|$)' "$@"; then
   printf 'PROHIBIDO: processor no puede depender de machine\n' >&2
   exit 1
 fi
 
 # Catch grouped imports such as "use crate::{processor, machine};".
-if find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -exec awk '
+if awk '
   function report() {
     if (statement ~ /crate/ && statement ~ /(^|[^[:alnum:]_])machine([^[:alnum:]_]|$)/) {
       printf "%s:%d: dependencia prohibida en import: %s\n", FILENAME, start_line, statement
@@ -132,7 +137,7 @@ if find src/processor -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.r
     if (statement != "") report()
     exit found
   }
-' {} +; then
+' "$@"; then
   :
 else
   printf 'PROHIBIDO: processor no puede importar machine desde crate\n' >&2
