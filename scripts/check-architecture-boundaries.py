@@ -21,11 +21,23 @@ def violations(source: str):
     )
     for statement in statements:
         match = re.fullmatch(
-            r"\s*(crate|super(?:\s*::\s*super)*)\s+as\s+([A-Za-z_]\w*)\s*",
+            r"\s*((?:crate|super(?:\s*::\s*super)*)(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\s*",
             statement,
         )
         if match:
             aliases.add(match.group(2))
+        grouped = re.fullmatch(
+            r"\s*((?:crate|super(?:\s*::\s*super)*)(?:\s*::\s*[A-Za-z_]\w*)*)\s*::\s*\{(.*)\}\s*",
+            statement,
+            flags=re.S,
+        )
+        if grouped:
+            prefix, members = grouped.groups()
+            for member, alias in re.findall(
+                r"\b([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\b",
+                members,
+            ):
+                aliases.add(alias)
 
     roots = [r"crate", r"super(?:\s*::\s*super)*"]
     roots.extend(re.escape(alias) for alias in aliases)
@@ -54,6 +66,8 @@ def self_test():
         "use super::super::stack::Stack;",
         "pub use super::{ routine, machine };",
         "use super as parent;\nfn f() { parent::stack::Stack; }",
+        "use crate::context as c;\nfn f() { c::routine::Routine; }",
+        "use crate::{ context as c };\nfn f() { c::stack::Stack; }",
     ]
     allowed = [
         "use super::machine::MachineContext;",
