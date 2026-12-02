@@ -30,7 +30,6 @@ fn context_lock_poisoning_is_reported() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 #[test]
 fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error>> {
     use crate::routine::{RoutineCompletion, RoutineRunError, RoutineState};
