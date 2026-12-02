@@ -59,7 +59,11 @@ where
             Some(outcome) => outcome,
             None => abort_context("routine trampoline returned without an outcome"),
         };
-        if context.saved_stack_pointer().and_then(NonZeroUsize::new).is_none() {
+        if context
+            .saved_stack_pointer()
+            .and_then(NonZeroUsize::new)
+            .is_none()
+        {
             abort_context("context switch returned without saving its stack pointer");
         }
         Ok(outcome)
