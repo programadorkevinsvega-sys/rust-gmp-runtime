@@ -135,7 +135,10 @@ fn rejects_empty_or_inverted_stack_bounds() {
         usable_end: 128,
     };
     assert!(matches!(
-        super::machine::MachineContext::initial_stack_pointer(too_small.usable_start, too_small.usable_end),
+        super::machine::MachineContext::initial_stack_pointer(
+            too_small.usable_start,
+            too_small.usable_end
+        ),
         Err(super::ContextError::InsufficientStack)
     ));
 }

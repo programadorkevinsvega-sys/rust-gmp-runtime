@@ -46,7 +46,10 @@ where
             entry_data: (&mut entry as *mut Option<F>).cast(),
             outcome: None,
         };
-        context.initialize(initial_stack_pointer, (&mut frame as *mut SwitchFrame).cast());
+        context.initialize(
+            initial_stack_pointer,
+            (&mut frame as *mut SwitchFrame).cast(),
+        );
 
         // SAFETY: The caller keeps the context and its owned stack alive and
         // exclusively locked until this one-shot transfer returns.

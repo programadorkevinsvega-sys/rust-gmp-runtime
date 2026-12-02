@@ -39,7 +39,10 @@ impl fmt::Display for RoutineError {
                 formatter.write_str("routine scheduling counter overflowed")
             }
             Self::InvalidTransition { current, requested } => {
-                write!(formatter, "invalid routine transition from {current:?} to {requested:?}")
+                write!(
+                    formatter,
+                    "invalid routine transition from {current:?} to {requested:?}"
+                )
             }
         }
     }
