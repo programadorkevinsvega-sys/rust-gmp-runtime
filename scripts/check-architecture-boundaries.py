@@ -103,14 +103,27 @@ def violations(source: str):
         r"#\s*\[\s*path\s*=\s*[\"']([^\"']+)[\"']\s*\]"
         r"|\binclude!\s*\(\s*[\"']([^\"']+)[\"']"
     )
+    matched_path_starts = set()
     for path_match in path_import.finditer(source):
         visible = code[path_match.start():path_match.start() + 16].lstrip()
         if visible.startswith("#[") or visible.startswith("include!"):
+            matched_path_starts.add(path_match.start())
             imported_path = path_match.group(1) or path_match.group(2)
             parts = set(imported_path.replace("\\", "/").split("/"))
             if ".." in parts or parts.intersection({"routine", "stack", "routine.rs", "stack.rs"}):
                 found.append((source.count("\n", 0, path_match.start()) + 1,
                               f"external module path imports forbidden component: {imported_path}"))
+
+    # Dynamic include! expressions and nonstandard path literals cannot be
+    # resolved by this lexical checker; require an explicit manual refactor.
+    for include_match in re.finditer(r"\binclude!\s*\(", code):
+        if include_match.start() not in matched_path_starts:
+            found.append((code.count("\n", 0, include_match.start()) + 1,
+                          "dynamic include! is outside the checked module tree"))
+    for attribute_match in re.finditer(r"#\s*\[\s*path\s*=", code):
+        if attribute_match.start() not in matched_path_starts:
+            found.append((code.count("\n", 0, attribute_match.start()) + 1,
+                          "unresolved #[path] attribute is outside the checked module tree"))
 
     statement_pattern = re.compile(
         r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", flags=re.S
@@ -166,6 +179,8 @@ def violations(source: str):
         if path_pattern.search(line):
             found.append((number, line.strip()))
     return found
+
+
 def self_test():
     forbidden = [
         "use crate::routine::Routine;",
@@ -182,6 +197,8 @@ def self_test():
         "macro_rules! m { () => { $crate::stack::Stack }; }",
         "#[path = \"../routine/handle.rs\"] mod handle;",
         'include!("../stack/mod.rs");',
+        'include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/routine/mod.rs"));',
+        '#[path = r#"../routine/handle.rs"#] mod handle;',
         'const URL: &str = "http://host"; use crate::routine::Routine;',
     ]
     allowed = [
