@@ -24,8 +24,8 @@ pub(crate) struct SwitchFrame {
 /// owned by the caller, must satisfy the target ABI's initial-entry alignment
 /// and layout, and must not overlap the currently executing stack. That
 /// allocation must remain alive and must not be unmapped or repurposed until
-/// this function returns. `context` must be a valid
-/// machine context exclusively borrowed for this transfer. The caller must
+/// this function returns. `context` must be valid, exclusively borrowed for
+/// this transfer, and stored outside the destination stack allocation. The caller must
 /// hold the lifecycle capability that authorizes this one-shot execution and
 /// must prevent concurrent or reentrant use of the context.
 ///
