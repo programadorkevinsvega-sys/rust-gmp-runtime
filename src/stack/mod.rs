@@ -1,4 +1,4 @@
-//! Stable, guard-protected stack reservations for runtime routines.
+//! Stable, guard-protected stack reservations for runtime routines.\n//!\n//! Stack owns reservation policy, layout, RAII lifetime, admission and allocator\n//! accounting. OS-specific mechanisms belong behind the internal Platform facade.
 #![allow(unsafe_code)]
 
 mod admission;

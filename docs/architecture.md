@@ -151,3 +151,37 @@ El diagrama es un contrato de diseño, no evidencia de implementación. Las
 pruebas y restricciones por fase están en [PHASES.md](../PHASES.md).
 
 Ver [GMP model](./gmp-model.md), [scheduler](./scheduler.md), [context switching](./context-switching.md) y [security invariants](./security-invariants.md).
+
+
+## Frontera Stack–Platform / OS
+
+- **Stack** posee el contrato y la política de stacks: tamaño usable solicitado,
+  redondeo/alineación, disposición de la reserva, límites de guardia, ownership
+  RAII, ciclo de vida de cada reserva, admisión, contabilidad y métricas propias
+  del allocator.
+- **Platform** posee los mecanismos dependientes del sistema operativo:
+  consulta de granularidad/página, reserva y liberación de memoria virtual,
+  cambio de protecciones, y observaciones del proceso/kernel que dependan de
+  interfaces del OS o de procfs.
+- La dependencia permitida es `Stack -> fachada interna de Platform`. Stack no
+  selecciona ni importa implementaciones concretas de Linux, macOS o Windows.
+  La selección de backend pertenece exclusivamente a Platform mediante
+  configuración de compilación.
+- La dependencia inversa está prohibida: Platform no importa, almacena ni
+  consulta tipos, errores ni estado de Stack. Los contratos de Platform deben
+  usar tipos neutrales y no filtrar detalles del allocator.
+- Platform no decide tamaños de stack, políticas de guardia, admisión, métricas
+  del allocator ni ownership de reservas. Devuelve resultados de operaciones
+  del OS; Stack conserva las decisiones y transiciones de su propio ciclo de
+  vida.
+- Stack no contiene declaraciones FFI ni constantes/estructuras específicas
+  del OS. Las llamadas nativas y sus detalles ABI pertenecen al backend de
+  Platform. Los errores nativos se traducen en la frontera sin ocultar la causa.
+- Esta separación no cambia la estrategia actual de reserva, protección,
+  liberación, guard pages, admisión VMA ni contabilidad. Tampoco añade soporte
+  para nuevos sistemas operativos o backends.
+
+El contrato se define aquí antes de mover implementaciones. La extracción del
+backend Linux que hoy vive en `stack::protection`, así como las lecturas
+directas de procfs en diagnósticos de Stack, queda identificada como trabajo de
+implementación posterior; no se presenta como completada por esta frontera.

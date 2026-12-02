@@ -143,3 +143,55 @@ else
   printf 'PROHIBIDO: processor no puede importar machine desde crate\n' >&2
   exit 1
 fi
+
+
+mapfile -t platform_sources < <(find src/platform -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
+
+if (("${#platform_sources[@]}" == 0)); then
+  printf 'ERROR: no Rust platform sources found\\n' >&2
+  exit 1
+fi
+
+# Platform is an OS boundary and must not depend on Stack policy or types.
+if grep -nHE 'crate[[:space:]]*::[[:space:]]*stack([^[:alnum:]_]|$)' "${platform_sources[@]}"; then
+  printf 'PROHIBIDO: platform no puede depender de stack\\n' >&2
+  exit 1
+fi
+
+# Catch grouped imports such as "use crate::{platform, stack};".
+if awk '
+  function report() {
+    if (statement ~ /crate/ && statement ~ /(^|[^[:alnum:]_])stack([^[:alnum:]_]|$)/) {
+      printf "%s:%d: dependencia prohibida en import: %s\\n", FILENAME, start_line, statement
+      found = 1
+    }
+    statement = ""
+  }
+  {
+    line = $0
+    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*(\\([^)]*\\))?[[:space:]]*)?use[[:space:]]/) {
+      statement = line
+      start_line = FNR
+    } else if (statement != "") {
+      statement = statement " " line
+    }
+    if (statement != "" && statement ~ /;/) report()
+  }
+  END {
+    if (statement != "") report()
+    exit found
+  }
+' "${platform_sources[@]}"; then
+  :
+else
+  printf 'PROHIBIDO: platform no puede importar stack desde crate\\n' >&2
+  exit 1
+fi
+
+mapfile -t stack_sources < <(find src/stack -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort)
+
+# Stack may use only the Platform facade, never a concrete OS backend.
+if grep -nHE 'crate[[:space:]]*::[[:space:]]*platform[[:space:]]*::[[:space:]]*(linux|macos|windows|syscall)([^[:alnum:]_]|$)' "${stack_sources[@]}"; then
+  printf 'PROHIBIDO: stack no puede depender de implementaciones internas de platform\\n' >&2
+  exit 1
+fi
