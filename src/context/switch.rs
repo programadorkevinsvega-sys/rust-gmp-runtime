@@ -83,8 +83,15 @@ where
     }
 }
 
+/// Enters a prepared routine context from the architecture bootstrap.
+///
+/// # Safety
+///
+/// `frame_pointer` must point to a live, initialized `SwitchFrame` on the
+/// suspended scheduler stack. Its context pointers and entry slot must remain
+/// valid and exclusively owned for the complete transfer back to the scheduler.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
+pub(crate) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
     // SAFETY: The initial context stores the address of the live frame on the
     // suspended scheduler stack.
     let (invoke_entry, entry_data) = unsafe {
@@ -106,6 +113,12 @@ pub(crate) extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
     abort_context("completed context was resumed");
 }
 
+/// Invokes the one-shot entry stored in the suspended scheduler frame.
+///
+/// # Safety
+///
+/// `entry_data` must point to a live `Option<F>` slot initialized with exactly
+/// one entry value; this function consumes that value at most once.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 unsafe fn invoke_entry<F>(entry_data: *mut ()) -> Result<(), ContextPanicPayload>
 where
