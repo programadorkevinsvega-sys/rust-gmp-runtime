@@ -39,6 +39,8 @@ pub enum RoutineError {
     InsufficientContextStack,
     /// Context switching is unavailable on the current operating system/CPU.
     UnsupportedContextArchitecture,
+    /// The supplied execution capability belongs to a different routine.
+    ExecutionPermitMismatch,
     /// A routine context has already been initialized and cannot be restarted.
     ContextAlreadyStarted,
     /// Context details are unavailable while the routine is executing.
