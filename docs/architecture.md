@@ -86,6 +86,25 @@ hacen offload transparente.
   Platform: memory, readiness/completion I/O, wake-up
 ```
 
+## Frontera Machine–Processor
+
+- **Machine** posee el ciclo de vida del thread nativo: creación, comandos del
+  worker, registro TLS, estado, dispatch y join.
+- **Processor** posee la capacidad lógica: identidad dentro del pool, binding
+  exclusivo al thread actual y almacenamiento/invariantes de la cola local.
+- **MachineManager** coordina la asociación actual entre un worker y un
+  Processor. La asociación no transfiere a Machine la propiedad del estado
+  interno ni de la cola de Processor.
+- La dependencia permitida es `Machine -> interfaz pública de Processor`.
+  Machine utiliza ProcessorPool, ProcessorId, Processor y ProcessorBinding;
+  no accede a LocalQueue ni a otros detalles privados.
+- La dependencia inversa está prohibida: Processor no importa, almacena ni
+  consulta tipos o servicios de Machine. Processor representa su asociación
+  mediante el identificador neutral del thread del sistema operativo, no con
+  MachineId.
+- La asociación actual se conserva sin cambios. Esta frontera no define
+  handoff, migración, reasignación dinámica ni política de planificación.
+
 ## Invariantes de ejecución
 
 1. Solo una M posee el token de ejecución de una G en un instante.
