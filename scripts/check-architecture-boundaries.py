@@ -16,10 +16,19 @@ def strip_comments(source: str) -> str:
 def violations(source: str):
     code = strip_comments(source)
     aliases = set()
-    statements = re.findall(
-        r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", code, flags=re.S
+    found = []
+    statement_pattern = re.compile(
+        r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", flags=re.S
     )
-    for statement in statements:
+    for statement_match in statement_pattern.finditer(code):
+        statement = statement_match.group(1)
+        if (
+            re.match(r"\s*(?:crate|super(?:\s*::\s*super)*)(?:::|$)", statement)
+            and re.search(r"\b(?:routine|stack)\b", statement)
+        ):
+            line = code.count("\n", 0, statement_match.start()) + 1
+            found.append((line, statement.strip().replace("\n", " ")))
+
         match = re.fullmatch(
             r"\s*((?:crate|super(?:\s*::\s*super)*)(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\s*",
             statement,
@@ -32,8 +41,8 @@ def violations(source: str):
             flags=re.S,
         )
         if grouped:
-            prefix, members = grouped.groups()
-            for member, alias in re.findall(
+            _, members = grouped.groups()
+            for _, alias in re.findall(
                 r"\b([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\b",
                 members,
             ):
@@ -45,18 +54,10 @@ def violations(source: str):
     path_pattern = re.compile(
         root + r"\s*::\s*(?:(?:[A-Za-z_]\w*)\s*::\s*)*(?:routine|stack)\b"
     )
-    grouped_pattern = re.compile(
-        root + r"\s*::\s*\{[^}]*\b(?:routine|stack)\b[^}]*\}", flags=re.S
-    )
-    found = []
     for number, line in enumerate(code.splitlines(), 1):
         if path_pattern.search(line):
             found.append((number, line.strip()))
-    for match in grouped_pattern.finditer(code):
-        number = code.count("\n", 0, match.start()) + 1
-        found.append((number, match.group(0).strip().replace("\n", " ")))
     return found
-
 
 def self_test():
     forbidden = [
