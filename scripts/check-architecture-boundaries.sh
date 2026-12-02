@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-mapfile -t context_sources < <(find src/context -type f -name '*.rs' -print | sort)
+mapfile -t context_sources < <(find src/context -type f -name '*.rs' ! -name 'tests.rs' ! -name '*_tests.rs' ! -name 'abi_test_support.rs' -print | sort)
 
 if (("${#context_sources[@]}" == 0)); then
   printf 'ERROR: no Rust context sources found\n' >&2
