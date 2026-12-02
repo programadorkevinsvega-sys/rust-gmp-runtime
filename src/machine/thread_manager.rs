@@ -11,7 +11,10 @@ use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
 use super::worker::Worker;
 
-/// Owns worker threads and coordinates their associations with Processors.\n///\n/// MachineManager owns worker lifecycle, not Processor internals; workers use\n/// Processor only through its public pool and binding interfaces.
+/// Owns worker threads and coordinates their associations with Processors.
+///
+/// MachineManager owns worker lifecycle, not Processor internals; workers use
+/// Processor only through its public pool and binding interfaces.
 #[derive(Debug)]
 pub struct MachineManager {
     processors: Arc<ProcessorPool>,
