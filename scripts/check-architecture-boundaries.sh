@@ -200,13 +200,13 @@ mapfile -t component_sources < <(
     ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort
 )
 
-if (("${#component_sources[@]}" == 0)); then
-  printf 'ERROR: no internal component Rust sources found\\n' >&2
+if ((${#component_sources[@]} == 0)); then
+  printf 'ERROR: no internal component Rust sources found\n' >&2
   exit 1
 fi
 
 if grep -nHE '(crate|super([[:space:]]*::[[:space:]]*super)*)[[:space:]]*::[[:space:]]*runtime([^[:alnum:]_]|$)' "${component_sources[@]}"; then
-  printf 'PROHIBIDO: los componentes internos no pueden depender de runtime\\n' >&2
+  printf 'PROHIBIDO: los componentes internos no pueden depender de runtime\n' >&2
   exit 1
 fi
 
@@ -215,7 +215,7 @@ fi
 if awk '
   function report() {
     if (statement ~ /(crate|super)/ && statement ~ /(^|[^[:alnum:]_])runtime([^[:alnum:]_]|$)/) {
-      printf "%s:%d: dependencia prohibida en import: %s\\n", FILENAME, start_line, statement
+      printf "%s:%d: dependencia prohibida en import: %s\n", FILENAME, start_line, statement
       found = 1
     }
     statement = ""
@@ -237,6 +237,6 @@ if awk '
 ' "${component_sources[@]}"; then
   :
 else
-  printf 'PROHIBIDO: los componentes internos no pueden importar runtime desde crate/super\\n' >&2
+  printf 'PROHIBIDO: los componentes internos no pueden importar runtime desde crate/super\n' >&2
   exit 1
 fi
