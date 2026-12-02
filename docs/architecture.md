@@ -185,3 +185,60 @@ El contrato se define aquí antes de mover implementaciones. La extracción del
 backend Linux que hoy vive en `stack::protection`, así como las lecturas
 directas de procfs en diagnósticos de Stack, queda identificada como trabajo de
 implementación posterior; no se presenta como completada por esta frontera.
+
+
+## Frontera Runtime–componentes internos
+
+- **Runtime** es la fachada de composición y el coordinador del ciclo de vida
+  global. Su responsabilidad arquitectónica comprende configurar y ensamblar
+  los subsistemas, exponer los puntos de entrada públicos del runtime, controlar
+  la admisión global de trabajo y coordinar el orden del drenaje y shutdown.
+  No implementa las políticas ni los mecanismos propios de cada subsistema.
+- **RuntimeBuilder** construye la configuración y valida sus parámetros antes
+  de solicitar recursos a los componentes. No reserva stacks, crea threads ni
+  manipula colas por cuenta propia.
+- **Routine** conserva la identidad, estado, lifecycle y ownership de cada G,
+  incluidos su contexto y stack según sus contratos. Runtime no administra
+  directamente esos detalles ni modifica transiciones internas.
+- **Scheduler** es propietario de la política de planificación y dispatch.
+  Runtime puede iniciar, configurar y solicitar su cierre mediante su contrato;
+  no selecciona G/P ni manipula colas locales o globales.
+- **MachineManager** conserva el ownership del ciclo de vida de workers M,
+  incluyendo creación, comunicación, join y estado del thread. Runtime coordina
+  el ciclo de vida global sin operar directamente sobre workers.
+- **ProcessorPool / Processor** conservan la identidad, binding, capacidad y
+  almacenamiento/invariantes de las colas locales. Runtime no accede a esos
+  detalles ni decide la política de asignación de P.
+- **StackManager / Stack** conservan reserva, layout, protección, ownership
+  RAII, admisión y contabilidad de stacks. Runtime no reserva, libera ni
+  inspecciona internamente stacks.
+- **Context** conserva el contrato de contexto y el mecanismo aislado de cambio
+  de contexto. Runtime no depende de sus representaciones ni de detalles ABI.
+- **Platform** conserva los mecanismos dependientes del OS detrás de su
+  fachada. Runtime no selecciona backends ni invoca FFI/syscalls directamente.
+
+La dirección permitida es **Runtime → interfaces públicas de los componentes**.
+La dirección inversa está prohibida: los componentes internos no importan,
+almacenan ni consultan Runtime, su builder, su estado global ni sus handles.
+La comunicación de retorno se realiza mediante resultados, errores, handles o
+contratos explícitos del componente; no mediante una dependencia hacia Runtime.
+
+Runtime coordina el orden de cierre, pero cada componente sigue siendo
+responsable de cerrar y liberar los recursos que posee. La orquestación global
+no transfiere a Runtime el ownership de G, M, P, colas, stacks, contextos ni
+recursos nativos. Los errores propagados a la fachada deben conservar la causa
+y el componente/operación de origen.
+
+La frontera no autoriza a Runtime a importar submódulos privados para evitar
+contratos públicos. Cuando Runtime se integre al árbol del crate, solo podrá
+usar los tipos y operaciones reexportados por cada módulo de componente; no se
+harán públicos módulos internos únicamente para permitir acceso desde Runtime.
+La privacidad de módulos de Rust debe hacer cumplir esta restricción en
+compilación.
+
+**Estado actual:** `src/runtime/` contiene únicamente archivos placeholder y
+no está declarado en `src/lib.rs`. Esta etapa documenta y hace cumplir la
+dirección de dependencia sin conectar ese módulo, añadir API, ni implementar
+builder, spawn, coordinación, ejecución o shutdown. El diagrama de Runtime en
+esta documentación sigue siendo un contrato de diseño, no evidencia de un
+runtime funcional.
