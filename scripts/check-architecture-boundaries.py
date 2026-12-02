@@ -8,13 +8,88 @@ import re
 import sys
 
 
-def strip_comments(source: str) -> str:
-    source = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), source, flags=re.S)
-    return re.sub(r"//[^\n]*", "", source)
+def mask_non_code(source: str) -> str:
+    """Blank comments and string literals while preserving source positions."""
+    chars = list(source)
+    index = 0
+    length = len(source)
 
+    def blank(begin: int, finish: int) -> None:
+        for position in range(begin, finish):
+            if chars[position] != "\n":
+                chars[position] = " "
+
+    while index < length:
+        # Line and nested block comments.
+        if source.startswith("//", index):
+            finish = source.find("\n", index)
+            if finish < 0:
+                finish = length
+            blank(index, finish)
+            index = finish
+            continue
+        if source.startswith("/*", index):
+            begin = index
+            index += 2
+            depth = 1
+            while index < length and depth:
+                if source.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif source.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            blank(begin, index)
+            continue
+
+        # Raw strings: r"...", r###"..."###, br"...", and br###"..."###.
+        raw_start = index
+        if source.startswith("br", index):
+            quote_start = index + 2
+        elif source.startswith("r", index):
+            quote_start = index + 1
+        else:
+            quote_start = -1
+        if quote_start >= 0:
+            cursor = quote_start
+            while cursor < length and source[cursor] == "#":
+                cursor += 1
+            if cursor < length and source[cursor] == '"':
+                hashes = cursor - quote_start
+                terminator = '"' + ("#" * hashes)
+                finish = source.find(terminator, cursor + 1)
+                finish = length if finish < 0 else finish + len(terminator)
+                blank(raw_start, finish)
+                index = finish
+                continue
+
+        # Ordinary, byte, and C string literals with escaped quotes.
+        quote_index = index
+        if source.startswith(("b\"", "c\""), index):
+            quote_index = index + 1
+        if quote_index < length and source[quote_index] == '"':
+            begin = index
+            cursor = quote_index + 1
+            while cursor < length:
+                if source[cursor] == "\\":
+                    cursor += 2
+                elif source[cursor] == '"':
+                    cursor += 1
+                    break
+                else:
+                    cursor += 1
+            blank(begin, min(cursor, length))
+            index = min(cursor, length)
+            continue
+
+        index += 1
+
+    return "".join(chars)
 
 def violations(source: str):
-    code = strip_comments(source)
+    code = mask_non_code(source)
     aliases = set()
     found = []
     statement_pattern = re.compile(
