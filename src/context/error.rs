@@ -9,7 +9,7 @@ pub(crate) enum ContextError {
     /// The usable stack cannot satisfy the initial ABI layout.
     InsufficientStack,
     /// No context-switch backend exists for this target.
-    #[allow(dead_code)]
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     UnsupportedArchitecture,
 }
 
@@ -22,6 +22,7 @@ impl fmt::Display for ContextError {
             Self::InsufficientStack => {
                 formatter.write_str("context stack is too small for the initial ABI layout")
             }
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
             Self::UnsupportedArchitecture => {
                 formatter.write_str("context switching is unsupported on this target")
             }
