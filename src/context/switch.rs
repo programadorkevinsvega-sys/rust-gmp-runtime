@@ -20,10 +20,10 @@ pub(crate) struct SwitchFrame {
 ///
 /// # Safety
 ///
-/// \`initial_stack_pointer\` must point into the live, writable stack allocation
+/// `initial_stack_pointer` must point into the live, writable stack allocation
 /// owned by the caller and must satisfy the target ABI's initial-entry
 /// alignment and layout. That allocation must remain alive and must not be
-/// unmapped or repurposed until this function returns. \`context\` must be a valid
+/// unmapped or repurposed until this function returns. `context` must be a valid
 /// machine context exclusively borrowed for this transfer. The caller must
 /// hold the lifecycle capability that authorizes this one-shot execution and
 /// must prevent concurrent or reentrant use of the context.
