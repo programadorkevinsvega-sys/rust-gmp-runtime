@@ -92,6 +92,26 @@ def violations(source: str):
     code = mask_non_code(source)
     aliases = set()
     found = []
+    for alias_match in re.finditer(
+        r"\b(?:pub\s*(?:\([^)]*\))?\s*)?extern\s+crate\s+self\s+as\s+([A-Za-z_]\w*)\s*;",
+        code,
+    ):
+        aliases.add(alias_match.group(1))
+
+    # A path attribute or include! can import a file outside src/context.
+    path_import = re.compile(
+        r"#\s*\[\s*path\s*=\s*[\"']([^\"']+)[\"']\s*\]"
+        r"|\binclude!\s*\(\s*[\"']([^\"']+)[\"']"
+    )
+    for path_match in path_import.finditer(source):
+        visible = code[path_match.start():path_match.start() + 16].lstrip()
+        if visible.startswith("#[") or visible.startswith("include!"):
+            imported_path = path_match.group(1) or path_match.group(2)
+            parts = set(imported_path.replace("\\", "/").split("/"))
+            if parts.intersection({"routine", "stack", "routine.rs", "stack.rs"}):
+                found.append((source.count("\n", 0, path_match.start()) + 1,
+                              f"external module path imports forbidden component: {imported_path}"))
+
     statement_pattern = re.compile(
         r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", flags=re.S
     )
@@ -136,7 +156,7 @@ def violations(source: str):
             line = code.count("\n", 0, statement_match.start()) + 1
             found.append((line, statement.strip().replace("\n", " ")))
 
-    roots = [r"crate", r"super(?:\s*::\s*super)*"]
+    roots = [r"crate", r"super(?:\s*::\s*super)*", r"\$crate"]
     roots.extend(re.escape(alias) for alias in aliases)
     root = r"(?:%s)" % "|".join(roots)
     path_pattern = re.compile(
@@ -158,6 +178,10 @@ def self_test():
         "use crate::context as c;\nfn f() { c::routine::Routine; }",
         "use crate::{ context as c };\nfn f() { c::stack::Stack; }",
         "use crate::{ context::{Thing}, routine::{Routine} };",
+        "extern crate self as root;\\nfn f() { root::routine::Routine; }",
+        "macro_rules! m { () => { $crate::stack::Stack }; }",
+        "#[path = \"../routine/handle.rs\"] mod handle;",
+        'include!("../stack/mod.rs");',
         'const URL: &str = "http://host"; use crate::routine::Routine;',
     ]
     allowed = [
