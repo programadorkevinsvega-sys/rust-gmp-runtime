@@ -51,6 +51,13 @@ impl Routine {
     where
         F: FnOnce() + std::panic::UnwindSafe,
     {
+        if supplied_permit
+            .as_ref()
+            .is_some_and(|permit| !permit.belongs_to(&self.inner))
+        {
+            return Err(RoutineError::ExecutionPermitMismatch.into());
+        }
+
         let bounds = self.stack_bounds()?;
         let initial_stack_pointer = crate::context::machine::MachineContext::initial_stack_pointer(
             bounds.usable_start,
@@ -66,9 +73,18 @@ impl Routine {
             None => self.try_start()?,
         };
         context.started = true;
-        let outcome =
-            crate::context::switch::run_once(&mut context.machine, initial_stack_pointer, entry)
-                .map_err(RoutineError::from)?;
+        // SAFETY: \`initial_stack_pointer\` was derived from this Routine's
+        // owned stack bounds; the Routine borrow keeps its allocation alive,
+        // \`context\` is exclusively locked, and \`permit\` authorizes this exact
+        // Routine for the duration of the one-shot transfer.
+        let outcome = unsafe {
+            crate::context::switch::run_once(
+                &mut context.machine,
+                initial_stack_pointer,
+                entry,
+            )
+        }
+        .map_err(RoutineError::from)?;
         context.saved_stack_pointer = context
             .machine
             .saved_stack_pointer()
