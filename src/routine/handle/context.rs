@@ -73,10 +73,10 @@ impl Routine {
             None => self.try_start()?,
         };
         context.started = true;
-        // SAFETY: `initial_stack_pointer` was derived from this Routine's
-        // owned stack bounds; the Routine borrow keeps its allocation alive,
-        // `context` is exclusively locked, and `permit` authorizes this exact
-        // Routine for the duration of the one-shot transfer.
+        // SAFETY: `initial_stack_pointer` comes from this Routine's separately
+        // allocated stack bounds, which remain live through the Routine and
+        // permit ownership. `context` is exclusively locked, and `permit`
+        // authorizes this exact Routine for the one-shot transfer.
         let outcome = unsafe {
             crate::context::switch::run_once(
                 &mut context.machine,
