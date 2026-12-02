@@ -18,10 +18,20 @@ pub(crate) struct SwitchFrame {
 /// Runs an entry on a prepared machine context. Lifecycle and stack ownership
 /// remain with the caller.
 ///
+/// # Safety
+///
+/// \`initial_stack_pointer\` must point into the live, writable stack allocation
+/// owned by the caller and must satisfy the target ABI's initial-entry
+/// alignment and layout. That allocation must remain alive and must not be
+/// unmapped or repurposed until this function returns. \`context\` must be a valid
+/// machine context exclusively borrowed for this transfer. The caller must
+/// hold the lifecycle capability that authorizes this one-shot execution and
+/// must prevent concurrent or reentrant use of the context.
+///
 /// # Errors
 ///
 /// Returns an error when the target has no supported context backend.
-pub(crate) fn run_once<F>(
+pub(crate) unsafe fn run_once<F>(
     context: &mut MachineContext,
     initial_stack_pointer: usize,
     entry: F,
