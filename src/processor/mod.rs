@@ -2,6 +2,7 @@
 //!
 //! Processor owns queue storage and its local invariants. Scheduling policy
 //! belongs to the Scheduler and must not be imported by this module.
+//! Processor is independent of Machine; ownership is represented by ThreadId.
 
 mod error;
 mod id;
