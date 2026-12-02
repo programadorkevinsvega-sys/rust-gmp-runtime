@@ -21,9 +21,10 @@ pub(crate) struct SwitchFrame {
 /// # Safety
 ///
 /// `initial_stack_pointer` must point into the live, writable stack allocation
-/// owned by the caller and must satisfy the target ABI's initial-entry
-/// alignment and layout. That allocation must remain alive and must not be
-/// unmapped or repurposed until this function returns. `context` must be a valid
+/// owned by the caller, must satisfy the target ABI's initial-entry alignment
+/// and layout, and must not overlap the currently executing stack. That
+/// allocation must remain alive and must not be unmapped or repurposed until
+/// this function returns. `context` must be a valid
 /// machine context exclusively borrowed for this transfer. The caller must
 /// hold the lifecycle capability that authorizes this one-shot execution and
 /// must prevent concurrent or reentrant use of the context.
@@ -61,9 +62,10 @@ where
             (&mut frame as *mut SwitchFrame).cast(),
         );
 
-        // SAFETY: The caller supplies an ABI-prepared pointer into a live
-        // owned stack, holds the execution permit, and keeps both contexts
-        // exclusively locked and alive until this one-shot transfer returns.
+        // SAFETY: The caller supplies an ABI-prepared pointer into a live stack
+        // allocation distinct from the scheduler stack, holds the execution
+        // permit, and keeps both contexts exclusively locked and alive until
+        // this one-shot transfer returns.
         unsafe { super::arch::x86_64::switch(&mut scheduler, context) };
 
         let outcome = match frame.outcome.take() {
