@@ -16,10 +16,10 @@ impl Routine {
     }
 
     /// Executes one published routine entry on its owned stack and returns to
-    /// the calling scheduler stack when the entry returns.
+    /// the calling stack when the entry returns.
     ///
     /// Panics are caught on the routine stack and returned with their original
-    /// payload. The entry must be `UnwindSafe`; unwind does not cross Assembly.
+    /// payload. The entry must be UnwindSafe; unwind does not cross Assembly.
     ///
     /// # Errors
     ///
@@ -29,7 +29,7 @@ impl Routine {
     where
         F: FnOnce() + std::panic::UnwindSafe,
     {
-        crate::context::switch::run_once(self, entry)
+        self.run_once_inner(entry, None)
     }
 
     pub(crate) fn run_once_with_permit<F>(
@@ -40,6 +40,50 @@ impl Routine {
     where
         F: FnOnce() + std::panic::UnwindSafe,
     {
-        crate::context::switch::run_once_with_permit(self, entry, permit)
+        self.run_once_inner(entry, Some(permit))
+    }
+
+    fn run_once_inner<F>(
+        &self,
+        entry: F,
+        supplied_permit: Option<super::super::ExecutionPermit>,
+    ) -> Result<(), super::super::RoutineRunError>
+    where
+        F: FnOnce() + std::panic::UnwindSafe,
+    {
+        let bounds = self.stack_bounds()?;
+        let initial_stack_pointer = crate::context::machine::MachineContext::initial_stack_pointer(
+            bounds.usable_start,
+            bounds.usable_end,
+        )
+        .map_err(RoutineError::from)?;
+        let mut context = self.inner.lock_context()?;
+        if context.started {
+            return Err(RoutineError::ContextAlreadyStarted.into());
+        }
+        let permit = match supplied_permit {
+            Some(permit) => permit,
+            None => self.try_start()?,
+        };
+        context.started = true;
+        let outcome = crate::context::switch::run_once(
+            &mut context.machine,
+            initial_stack_pointer,
+            entry,
+        )
+        .map_err(RoutineError::from)?;
+        context.saved_stack_pointer = context
+            .machine
+            .saved_stack_pointer()
+            .and_then(std::num::NonZeroUsize::new);
+        if outcome.is_err() {
+            permit.complete_after_panic()?;
+        } else {
+            permit.complete()?;
+        }
+        match outcome {
+            Ok(()) => Ok(()),
+            Err(payload) => Err(super::super::RoutineRunError::Panicked(payload)),
+        }
     }
 }

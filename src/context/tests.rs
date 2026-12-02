@@ -125,8 +125,8 @@ fn rejects_empty_or_inverted_stack_bounds() {
         usable_end: 64,
     };
     assert!(matches!(
-        super::machine::MachineContext::initial_stack_pointer(empty),
-        Err(RoutineError::InvalidContextStackBounds)
+        super::machine::MachineContext::initial_stack_pointer(empty.usable_start, empty.usable_end),
+        Err(super::ContextError::InvalidStackBounds)
     ));
     let too_small = StackBounds {
         guard_start: 0,
@@ -135,8 +135,8 @@ fn rejects_empty_or_inverted_stack_bounds() {
         usable_end: 128,
     };
     assert!(matches!(
-        super::machine::MachineContext::initial_stack_pointer(too_small),
-        Err(RoutineError::InsufficientContextStack)
+        super::machine::MachineContext::initial_stack_pointer(too_small.usable_start, too_small.usable_end),
+        Err(super::ContextError::InsufficientStack)
     ));
 }
 

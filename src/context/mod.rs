@@ -2,6 +2,8 @@
 
 #![allow(unsafe_code)]
 
+mod error;
+pub(crate) use error::ContextError;
 pub(crate) mod machine;
 pub(crate) mod switch;
 

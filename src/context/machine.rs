@@ -1,7 +1,6 @@
 //! Register state exchanged by the private switch backend.
 
-use crate::routine::RoutineError;
-use crate::stack::StackBounds;
+use super::error::ContextError;
 
 #[repr(C, align(16))]
 #[derive(Debug)]
@@ -38,24 +37,36 @@ impl MachineContext {
         }
     }
 
-    pub(crate) fn initial_stack_pointer(bounds: StackBounds) -> Result<usize, RoutineError> {
-        if bounds.usable_start >= bounds.usable_end {
-            return Err(RoutineError::InvalidContextStackBounds);
+    pub(crate) fn initial_stack_pointer(
+        usable_start: usize,
+        usable_end: usize,
+    ) -> Result<usize, ContextError> {
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            drop((usable_start, usable_end));
+            return Err(ContextError::UnsupportedArchitecture);
         }
-        let aligned_top = bounds.usable_end & !15;
-        let stack_pointer = aligned_top
-            .checked_sub(8)
-            .ok_or(RoutineError::InsufficientContextStack)?;
-        let entry_stack_pointer = stack_pointer
-            .checked_sub(16)
-            .ok_or(RoutineError::InsufficientContextStack)?;
-        let red_zone_start = entry_stack_pointer
-            .checked_sub(128)
-            .ok_or(RoutineError::InsufficientContextStack)?;
-        if red_zone_start < bounds.usable_start {
-            return Err(RoutineError::InsufficientContextStack);
+
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            if usable_start >= usable_end {
+                return Err(ContextError::InvalidStackBounds);
+            }
+            let aligned_top = usable_end & !15;
+            let stack_pointer = aligned_top
+                .checked_sub(8)
+                .ok_or(ContextError::InsufficientStack)?;
+            let entry_stack_pointer = stack_pointer
+                .checked_sub(16)
+                .ok_or(ContextError::InsufficientStack)?;
+            let red_zone_start = entry_stack_pointer
+                .checked_sub(128)
+                .ok_or(ContextError::InsufficientStack)?;
+            if red_zone_start < usable_start {
+                return Err(ContextError::InsufficientStack);
+            }
+            Ok(stack_pointer)
         }
-        Ok(stack_pointer)
     }
 
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
