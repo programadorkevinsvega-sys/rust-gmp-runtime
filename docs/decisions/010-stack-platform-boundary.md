@@ -1,4 +1,4 @@
-# ADR 009: Frontera Stack–Platform / OS
+# ADR 010: Frontera Stack–Platform / OS
 
 - Estado: Aceptado
 - Fecha: 2026-12-02
