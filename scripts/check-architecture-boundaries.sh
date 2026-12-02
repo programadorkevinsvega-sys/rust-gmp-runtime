@@ -3,15 +3,49 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-context_sources=(
-  src/context/error.rs
-  src/context/machine.rs
-  src/context/switch.rs
-  src/context/arch/mod.rs
-  src/context/arch/x86_64.rs
-)
+mapfile -t context_sources < <(find src/context -type f -name '*.rs' -print | sort)
 
-if grep -nE 'crate::(routine|stack)|use[[:space:]]+crate::(routine|stack)' "${context_sources[@]}"; then
+if (("${#context_sources[@]}" == 0)); then
+  printf 'ERROR: no Rust context sources found\n' >&2
+  exit 1
+fi
+
+# Catch direct paths such as crate::routine::Routine, including whitespace
+# around path separators.
+if grep -nHE 'crate[[:space:]]*::[[:space:]]*(routine|stack)([^[:alnum:]_]|$)' "${context_sources[@]}"; then
   printf 'PROHIBIDO: context no puede depender de routine ni stack\n' >&2
+  exit 1
+fi
+
+# Also inspect complete use declarations: rustfmt permits grouped imports like
+# "use crate::{ ... routine, ... };" and can split them across several lines.
+if awk '
+  function report() {
+    if (statement ~ /crate/ && statement ~ /(^|[^[:alnum:]_])(routine|stack)([^[:alnum:]_]|$)/) {
+      printf "%s:%d: dependencia prohibida en import: %s\n", FILENAME, start_line, statement
+      found = 1
+    }
+    statement = ""
+  }
+  {
+    line = $0
+    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*\([^)]*\)[[:space:]]*)?use[[:space:]]/) {
+      statement = line
+      start_line = FNR
+    } else if (statement != "") {
+      statement = statement " " line
+    }
+    if (statement != "" && statement ~ /;/) {
+      report()
+    }
+  }
+  END {
+    if (statement != "") report()
+    exit found
+  }
+' "${context_sources[@]}"; then
+  :
+else
+  printf 'PROHIBIDO: context no puede importar routine ni stack desde crate\n' >&2
   exit 1
 fi
