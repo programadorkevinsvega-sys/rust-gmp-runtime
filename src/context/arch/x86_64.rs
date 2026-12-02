@@ -72,7 +72,15 @@ pub(crate) unsafe fn switch(from: *mut MachineContext, to: *const MachineContext
     }
 }
 
+/// Assembly entry point for the initialized routine trampoline.
+///
+/// # Safety
+///
+/// `frame` must satisfy the `SwitchFrame` preconditions documented by
+/// `switch::enter_routine`.
 #[unsafe(no_mangle)]
-pub(crate) extern "C" fn oxido_context_enter(frame: *mut super::super::switch::SwitchFrame) -> ! {
-    super::super::switch::enter_routine(frame)
+pub(crate) unsafe extern "C" fn oxido_context_enter(frame: *mut super::super::switch::SwitchFrame) -> ! {
+    // SAFETY: The bootstrap receives the live frame pointer saved in r12 by
+    // `MachineContext::initialize` during the caller's unsafe `run_once`.
+    unsafe { super::super::switch::enter_routine(frame) }
 }
