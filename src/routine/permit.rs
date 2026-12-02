@@ -15,6 +15,11 @@ pub struct ExecutionPermit {
 }
 
 impl ExecutionPermit {
+    /// Returns whether this capability belongs to the supplied routine.
+    pub(super) fn belongs_to(&self, routine: &Arc<RoutineInner>) -> bool {
+        Arc::ptr_eq(&self.inner, routine)
+    }
+
     /// Returns the identifier of the exclusively claimed routine.
     pub fn routine_id(&self) -> RoutineId {
         self.inner.id
