@@ -190,3 +190,53 @@ if grep -nHE 'crate[[:space:]]*::[[:space:]]*platform[[:space:]]*::[[:space:]]*(
   printf 'PROHIBIDO: stack no puede depender de implementaciones internas de platform\n' >&2
   exit 1
 fi
+
+
+# Runtime is the composition boundary. Internal components must not depend on
+# Runtime, its builder, global lifecycle state, or public handles.
+mapfile -t component_sources < <(
+  find src -type f -name '*.rs' \
+    ! -path 'src/runtime/*' \
+    ! -name 'tests.rs' ! -name '*_tests.rs' -print | sort
+)
+
+if (("${#component_sources[@]}" == 0)); then
+  printf 'ERROR: no internal component Rust sources found\\n' >&2
+  exit 1
+fi
+
+if grep -nHE '(crate|super([[:space:]]*::[[:space:]]*super)*)[[:space:]]*::[[:space:]]*runtime([^[:alnum:]_]|$)' "${component_sources[@]}"; then
+  printf 'PROHIBIDO: los componentes internos no pueden depender de runtime\\n' >&2
+  exit 1
+fi
+
+# Also catch grouped imports such as "use crate::{routine, runtime};",
+# including declarations split across multiple lines.
+if awk '
+  function report() {
+    if (statement ~ /(crate|super)/ && statement ~ /(^|[^[:alnum:]_])runtime([^[:alnum:]_]|$)/) {
+      printf "%s:%d: dependencia prohibida en import: %s\\n", FILENAME, start_line, statement
+      found = 1
+    }
+    statement = ""
+  }
+  {
+    line = $0
+    if (statement == "" && line ~ /^[[:space:]]*(pub[[:space:]]*(\\([^)]*\\))?[[:space:]]*)?use[[:space:]]/) {
+      statement = line
+      start_line = FNR
+    } else if (statement != "") {
+      statement = statement " " line
+    }
+    if (statement != "" && statement ~ /;/) report()
+  }
+  END {
+    if (statement != "") report()
+    exit found
+  }
+' "${component_sources[@]}"; then
+  :
+else
+  printf 'PROHIBIDO: los componentes internos no pueden importar runtime desde crate/super\\n' >&2
+  exit 1
+fi
