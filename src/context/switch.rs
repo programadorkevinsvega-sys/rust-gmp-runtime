@@ -61,8 +61,9 @@ where
             (&mut frame as *mut SwitchFrame).cast(),
         );
 
-        // SAFETY: The caller keeps the context and its owned stack alive and
-        // exclusively locked until this one-shot transfer returns.
+        // SAFETY: The caller supplies an ABI-prepared pointer into a live
+        // owned stack, holds the execution permit, and keeps both contexts
+        // exclusively locked and alive until this one-shot transfer returns.
         unsafe { super::arch::x86_64::switch(&mut scheduler, context) };
 
         let outcome = match frame.outcome.take() {
