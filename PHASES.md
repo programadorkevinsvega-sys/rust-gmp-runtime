@@ -335,11 +335,12 @@ decisión y límites definidos en F9.
 **Puerta:** número de M no proporcional al número de G; asociación y apagado sin pérdida, doble ejecución ni bloqueo oculto.
 
 **Alcance implementado:** el transporte one-shot publica G y la envía a un
-Machine explícitamente seleccionado; la política round-robin se mantiene fuera
-del Machine Manager como responsabilidad del caller. El worker retira la rutina
-de la cola local de su P, adquiere el permiso exclusivo antes de marcar M como
-`Running` y
-la ejecuta una vez en su stack propio. El trampoline conserva el permiso hasta
+Machine explícitamente seleccionado; la política de selección queda fuera del
+Machine Manager. El worker recibe el comando directo, adquiere el permiso
+exclusivo antes de marcar M como `Running` y ejecuta la rutina una vez en su
+stack propio. La cola local de P permanece como mecanismo de publicación y
+consumo reservado a la integración del Scheduler; este dispatch directo no la
+usa. El trampoline conserva el permiso hasta
 que el switch vuelve al stack del worker; solo entonces G pasa a `Dead`, por lo
 que nunca aparece terminada mientras aún se ejecuta en su stack. El resultado o
 panic se entrega por `RoutineJoinHandle`. El apagado ordenado drena los comandos
