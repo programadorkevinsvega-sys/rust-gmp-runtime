@@ -79,7 +79,9 @@ pub(crate) unsafe fn switch(from: *mut MachineContext, to: *const MachineContext
 /// `frame` must satisfy the `SwitchFrame` preconditions documented by
 /// `switch::enter_routine`.
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn oxido_context_enter(frame: *mut super::super::switch::SwitchFrame) -> ! {
+pub(crate) unsafe extern "C" fn oxido_context_enter(
+    frame: *mut super::super::switch::SwitchFrame,
+) -> ! {
     // SAFETY: The bootstrap receives the live frame pointer saved in r12 by
     // `MachineContext::initialize` during the caller's unsafe `run_once`.
     unsafe { super::super::switch::enter_routine(frame) }
