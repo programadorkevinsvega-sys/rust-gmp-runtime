@@ -152,8 +152,7 @@ fn a_processor_cannot_be_bound_from_two_threads_at_once() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn Error>>
-{
+fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn Error>> {
     let pool = Arc::new(ProcessorPool::new(1)?);
     let processor = pool
         .iter()
@@ -161,7 +160,7 @@ fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn 
         .ok_or_else(|| std::io::Error::other("pool unexpectedly empty"))?;
     let routine = runnable_routine()?;
     let routine_id = routine.id();
-    let binding = processor.bind_current()?;
+    let mut binding = processor.bind_current()?
     let producer_pool = Arc::clone(&pool);
     let producer = thread::spawn(move || {
         let processor = producer_pool
