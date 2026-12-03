@@ -108,7 +108,8 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
     Ok(())
 }
 
-/// Simulates a caller-owned target-selection policy; MachineManager does not select workers.\nfn caller_target_selections(count: usize, workers: usize) -> usize {
+/// Simulates a caller-owned target-selection policy; MachineManager does not select workers.
+fn caller_target_selections(count: usize, workers: usize) -> usize {
     let next_worker = AtomicUsize::new(0);
     let mut selections = 0;
     for _ in 0..count {
