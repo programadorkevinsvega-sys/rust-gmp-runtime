@@ -46,10 +46,7 @@ pub(super) fn page_size() -> Result<usize, MemoryError> {
     })
 }
 
-pub(super) fn reserve(
-    length: usize,
-    operation: &'static str,
-) -> Result<NonNull<u8>, MemoryError> {
+pub(super) fn reserve(length: usize, operation: &'static str) -> Result<NonNull<u8>, MemoryError> {
     // SAFETY: null is an address hint; the successful anonymous mapping is owned by caller.
     let address = unsafe {
         mmap(
