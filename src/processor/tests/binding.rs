@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 
@@ -127,5 +128,36 @@ fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn 
     assert_eq!(dequeued.id(), routine_id);
     assert_eq!(binding.queue_len()?, 0);
     drop(binding);
+    Ok(())
+}
+
+#[test]
+fn legacy_dequeue_preserves_real_work_items_and_completion() -> Result<(), Box<dyn Error>> {
+    use crate::queue::WorkItem;
+
+    let pool = ProcessorPool::new(1)?;
+    let processor = pool.iter().next().ok_or("empty pool")?;
+    let routine = runnable_routine()?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&executions);
+    let mut item = WorkItem::new(routine, move || {
+        observed.fetch_add(1, Ordering::SeqCst);
+    });
+    let completion = item.take_completion_handle().ok_or("missing completion handle")?;
+    processor.enqueue_work_item(item).map_err(|rejected| {
+        std::io::Error::other(rejected.error().to_string())
+    })?;
+
+    let mut binding = processor.bind_current()?;
+    let error = binding.dequeue().expect_err("legacy dequeue must reject a payload-bearing item");
+    let ProcessorError::WorkItemRequiresFullDequeue(item) = error else {
+        return Err("unexpected dequeue error".into());
+    };
+    let (_routine, entry, sender) = item.into_parts();
+    entry();
+    sender.send(Ok(()))?;
+    completion.join()?;
+    assert_eq!(executions.load(Ordering::SeqCst), 1);
+    assert_eq!(binding.queue_len()?, 0);
     Ok(())
 }
