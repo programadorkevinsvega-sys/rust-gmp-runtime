@@ -41,10 +41,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::SchedulerClosed,
-                item,
-            ));
+            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
         }
         self.admission.admit_global(item)
     }
