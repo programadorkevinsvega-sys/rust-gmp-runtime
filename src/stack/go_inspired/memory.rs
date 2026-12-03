@@ -39,8 +39,7 @@ impl SpanMapping {
             AtomicMetrics::record_elapsed(&metrics.mmap_ns, started);
             AtomicMetrics::record_call(&metrics.mmap_calls);
         }
-        let address =
-            reservation.map_err(crate::stack::protection::dispatch::map_error)?;
+        let address = reservation.map_err(crate::stack::protection::dispatch::map_error)?;
         Ok(Self {
             base: address.as_ptr() as usize,
             length,
