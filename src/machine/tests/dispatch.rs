@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use crate::machine::{MachineError, MachineId, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
-use crate::runtime::MachineProcessorManager;
 use crate::routine::RoutineCompletion;
+use crate::runtime::MachineProcessorManager;
 use crate::stack::{StackConfig, StackManager};
 
 use super::new_routine;

@@ -5,8 +5,8 @@ use std::sync::{Arc, mpsc};
 
 use crate::machine::{MachineState, RoutineJoinHandle};
 use crate::processor::{ProcessorPool, ProcessorState};
-use crate::runtime::MachineProcessorManager;
 use crate::routine::{Routine, RoutineCompletion, RoutineMetadata, RoutineState};
+use crate::runtime::MachineProcessorManager;
 use crate::stack::{StackConfig, StackManager};
 
 #[test]

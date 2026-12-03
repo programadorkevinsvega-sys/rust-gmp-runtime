@@ -7,8 +7,8 @@ use crate::machine::{
     MachineWorkerLease,
 };
 use crate::processor::{ProcessorPool, ProcessorState};
-use crate::runtime::MachineProcessorManager;
 use crate::routine::{Routine, RoutineMetadata};
+use crate::runtime::MachineProcessorManager;
 use crate::stack::StackManager;
 
 #[path = "tests/dispatch.rs"]
