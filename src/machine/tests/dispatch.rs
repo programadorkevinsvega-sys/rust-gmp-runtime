@@ -27,6 +27,7 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
     let mut releases = Vec::new();
     let mut handles = Vec::new();
     let mut routines = Vec::new();
+    let machine_ids = machines.machine_ids().collect::<Vec<_>>();
 
     for index in 0..2 {
         let routine = new_routine(&stack_manager)?;
@@ -39,7 +40,7 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
         let execution_count = Arc::clone(&execution_count);
         let routine_state = routine.clone();
         let invalid_state_in_entry = Arc::clone(&invalid_state);
-        handles.push(machines.dispatch(routine, move || {
+        handles.push(machines.dispatch_to(machine_ids[index], routine, move || {
             execution_count.fetch_add(1, Ordering::SeqCst);
             if !matches!(
                 routine_state.state(),
@@ -69,11 +70,11 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
             .all(|machine| matches!(machine.state, MachineState::Running { .. }))
     );
 
-    for _ in 2..20 {
+    for index in 2..20 {
         let routine = new_routine(&stack_manager)?;
         routines.push(routine.clone());
         let execution_count = Arc::clone(&execution_count);
-        handles.push(machines.dispatch(routine, move || {
+        handles.push(machines.dispatch_to(machine_ids[index % machine_ids.len()], routine, move || {
             execution_count.fetch_add(1, Ordering::SeqCst);
         })?);
     }
@@ -125,8 +126,9 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineManager::start(processors)?;
     let panicked = new_routine(&stack_manager)?;
+    let machine_id = machines.machine_ids().next().ok_or(MachineError::EmptyProcessorPool)?;
     let panic_result = machines
-        .dispatch(panicked.clone(), || {
+        .dispatch_to(machine_id, panicked.clone(), || {
             std::panic::resume_unwind(Box::new("routine failure"))
         })?
         .join();
@@ -140,7 +142,7 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
     assert_eq!(panicked.completion()?, Some(RoutineCompletion::Panicked));
 
     let completed = new_routine(&stack_manager)?;
-    machines.dispatch(completed.clone(), || {})?.join()?;
+    machines.dispatch_to(machine_id, completed.clone(), || {})?.join()?;
     assert_eq!(completed.completion()?, Some(RoutineCompletion::Completed));
     machines.shutdown()?;
     Ok(())
@@ -154,7 +156,7 @@ fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), 
     machines.shutdown()?;
     let routine = new_routine(&stack_manager)?;
     assert!(matches!(
-        machines.dispatch(routine.clone(), || {}),
+        machines.dispatch_to(machine_id, routine.clone(), || {}),
         Err(MachineError::DispatchRejected { .. })
     ));
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
