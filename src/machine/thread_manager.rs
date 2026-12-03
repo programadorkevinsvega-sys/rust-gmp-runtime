@@ -1,7 +1,7 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 
-use crate::routine::Routine;
+use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineWorkerBootstrap;
 use super::error::MachineError;
@@ -62,20 +62,26 @@ impl MachineManager {
         self.workers.iter().map(|worker| worker.id)
     }
 
-    /// Publishes a routine and sends it to the explicitly selected Machine.
+    /// Transfers an already-claimed routine to a selected Machine.
     ///
-    /// This is a transport/execution handoff, not a scheduling decision. The
-    /// caller must choose the target Machine. The routine executes once and
-    /// returns to the worker stack; yield and context resumption are absent.
+    /// The caller (normally Scheduler) owns selection and must obtain the
+    /// exclusive permit from Routine before calling this method. Machine only
+    /// transports and executes the supplied work; it never publishes or claims
+    /// the routine on this path.
+    ///
+    /// The permit is consumed by this call. If validation or worker transport
+    /// fails, dropping the permit marks its claimed routine as Abandoned; the
+    /// capability cannot be retried or silently returned to the runnable set.
     ///
     /// # Errors
     ///
-    /// Returns an error if the Machine identifier is unknown, publication
-    /// fails, or the selected worker no longer accepts commands.
-    pub fn dispatch_to<F>(
+    /// Returns an error if the target is unknown, the permit belongs to a
+    /// different routine, or the selected worker no longer accepts commands.
+    pub fn dispatch_claimed_to<F>(
         &self,
         machine_id: MachineId,
         routine: Routine,
+        permit: ExecutionPermit,
         entry: F,
     ) -> Result<RoutineJoinHandle, MachineError>
     where
@@ -86,18 +92,12 @@ impl MachineManager {
             .get(machine_id.index())
             .filter(|worker| worker.id == machine_id)
             .ok_or(MachineError::UnknownMachine { machine_id })?;
-        routine.publish()?;
-        match worker.dispatch(routine, entry) {
-            Ok(handle) => Ok(handle),
-            Err((error, routine)) => match routine.discard() {
-                Ok(()) => Err(error),
-                Err(cleanup) => Err(MachineError::DispatchRejected {
-                    machine_id: worker.id,
-                    routine_id: routine.id(),
-                    message: format!("{error}; routine rollback failed: {cleanup}"),
-                }),
-            },
+        if permit.routine_id() != routine.id() {
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
         }
+        worker.dispatch(routine, permit, entry)
     }
 
     /// Returns lifecycle snapshots in stable Machine ID order.

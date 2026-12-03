@@ -83,12 +83,12 @@ fn execute_routine(
     control: &WorkerControl,
 ) -> Result<Result<(), RoutineRunError>, MachineError> {
     let routine = task.routine.clone();
-    let permit = routine
-        .try_start()
-        .map_err(|error| MachineError::WorkerFailed {
+    let permit = task
+        .take_permit()
+        .ok_or_else(|| MachineError::WorkerFailed {
             machine_id,
             message: format!(
-                "could not claim routine {} before context transfer: {error}",
+                "dispatch for routine {} arrived without an execution permit",
                 routine.id().get()
             ),
         })?;

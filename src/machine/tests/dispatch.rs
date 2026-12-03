@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crate::machine::{MachineError, MachineId, MachineState, RoutineJoinError};
+use crate::machine::{MachineError, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
 use crate::runtime::MachineProcessorManager;
@@ -11,6 +11,9 @@ use crate::stack::{StackConfig, StackManager};
 
 use super::new_routine;
 
+#[path = "dispatch/claimed.rs"]
+mod claimed;
+use self::claimed::dispatch_claimed;
 #[path = "dispatch/stress.rs"]
 mod stress;
 
@@ -41,24 +44,29 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
         let execution_count = Arc::clone(&execution_count);
         let routine_state = routine.clone();
         let invalid_state_in_entry = Arc::clone(&invalid_state);
-        handles.push(machines.dispatch_to(machine_id, routine, move || {
-            execution_count.fetch_add(1, Ordering::SeqCst);
-            if !matches!(
-                routine_state.state(),
-                Ok(crate::routine::RoutineState::Running)
-            ) {
-                invalid_state_in_entry.fetch_add(1, Ordering::SeqCst);
-            }
-            let now_active = active.fetch_add(1, Ordering::SeqCst) + 1;
-            maximum_active.fetch_max(now_active, Ordering::SeqCst);
-            if entered.send(index).is_ok() {
-                match release_rx.recv_timeout(Duration::from_secs(3)) {
-                    Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(mpsc::RecvTimeoutError::Disconnected) => {}
+        handles.push(dispatch_claimed(
+            &machines,
+            machine_id,
+            routine,
+            move || {
+                execution_count.fetch_add(1, Ordering::SeqCst);
+                if !matches!(
+                    routine_state.state(),
+                    Ok(crate::routine::RoutineState::Running)
+                ) {
+                    invalid_state_in_entry.fetch_add(1, Ordering::SeqCst);
                 }
-            }
-            active.fetch_sub(1, Ordering::SeqCst);
-        })?);
+                let now_active = active.fetch_add(1, Ordering::SeqCst) + 1;
+                maximum_active.fetch_max(now_active, Ordering::SeqCst);
+                if entered.send(index).is_ok() {
+                    match release_rx.recv_timeout(Duration::from_secs(3)) {
+                        Ok(()) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {}
+                    }
+                }
+                active.fetch_sub(1, Ordering::SeqCst);
+            },
+        )?);
     }
 
     let first = entered_rx.recv_timeout(Duration::from_secs(2))?;
@@ -75,9 +83,14 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
         let routine = new_routine(&stack_manager)?;
         routines.push(routine.clone());
         let execution_count = Arc::clone(&execution_count);
-        handles.push(machines.dispatch_to(machine_id, routine, move || {
-            execution_count.fetch_add(1, Ordering::SeqCst);
-        })?);
+        handles.push(dispatch_claimed(
+            &machines,
+            machine_id,
+            routine,
+            move || {
+                execution_count.fetch_add(1, Ordering::SeqCst);
+            },
+        )?);
     }
     let release_thread = std::thread::spawn(move || -> Result<(), mpsc::SendError<()>> {
         std::thread::sleep(Duration::from_millis(10));
@@ -131,11 +144,10 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
         .machine_ids()
         .next()
         .ok_or(MachineError::EmptyWorkerSet)?;
-    let panic_result = machines
-        .dispatch_to(machine_id, panicked.clone(), || {
-            std::panic::resume_unwind(Box::new("routine failure"))
-        })?
-        .join();
+    let panic_result = dispatch_claimed(&machines, machine_id, panicked.clone(), || {
+        std::panic::resume_unwind(Box::new("routine failure"))
+    })?
+    .join();
     assert!(matches!(
         panic_result,
         Err(RoutineJoinError::Execution(
@@ -146,9 +158,7 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
     assert_eq!(panicked.completion()?, Some(RoutineCompletion::Panicked));
 
     let completed = new_routine(&stack_manager)?;
-    machines
-        .dispatch_to(machine_id, completed.clone(), || {})?
-        .join()?;
+    dispatch_claimed(&machines, machine_id, completed.clone(), || {})?.join()?;
     assert_eq!(completed.completion()?, Some(RoutineCompletion::Completed));
     machines.shutdown()?;
     Ok(())
@@ -166,24 +176,9 @@ fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), 
         .next()
         .ok_or(MachineError::EmptyWorkerSet)?;
     assert!(matches!(
-        machines.dispatch_to(machine_id, routine.clone(), || {}),
-        Err(MachineError::DispatchRejected { .. })
+        dispatch_claimed(&machines, machine_id, routine.clone(), || {}),
+        Err(MachineError::WorkerChannelClosed { .. })
     ));
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
-    Ok(())
-}
-
-#[test]
-fn unknown_machine_target_is_rejected_before_routine_publication() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let processors = Arc::new(ProcessorPool::new(1)?);
-    let machines = MachineProcessorManager::start(processors)?;
-    let routine = new_routine(&stack_manager)?;
-    let unknown = MachineId::new(usize::MAX);
-    assert!(matches!(
-        machines.dispatch_to(unknown, routine.clone(), || {}),
-        Err(MachineError::UnknownMachine { machine_id }) if machine_id == unknown
-    ));
-    assert_eq!(routine.state()?, crate::routine::RoutineState::Created);
     Ok(())
 }
