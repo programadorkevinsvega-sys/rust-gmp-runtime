@@ -49,10 +49,10 @@ Scheduler es el único dueño de la política. Runtime conserva la topología. L
 - Los fallos de destino/worker consumen y abandonan el permiso; no hay retorno silencioso a Runnable.
 
 ### Implementado en F5.1
-- WorkItem posee conjuntamente Routine y payload FnOnce. La cola no posee lifecycle, stack, contexto ni permiso.
+- WorkItem posee conjuntamente Routine, payload FnOnce y sender del canal de completion. El completion handle se extrae una sola vez antes de admitir el item. La cola no posee lifecycle, stack, contexto ni permiso.
 - Processor posee su cola local; Scheduler posee GlobalQueue e InjectionQueue.
 - Todas las colas tienen capacidad no nula configurable, FIFO, protección contra duplicados y Mutex.
-- Rechazo por overflow, estado no Runnable, duplicado o mutex envenenado devuelve el WorkItem exacto para retry/rollback.
+- Rechazo por overflow, estado no Runnable, duplicado o mutex envenenado devuelve el WorkItem exacto, incluido el sender de completion y el payload, para retry/rollback.
 - ProcessorPool permite configurar la capacidad local por Processor; el valor por defecto es 1024.
 - La publicación concurrente se valida con pruebas de productores concurrentes y contabilidad de IDs.
 - La API de compatibilidad `Processor::enqueue(&Routine)` crea un payload no-op; nuevo código debe usar `enqueue_work_item`.
