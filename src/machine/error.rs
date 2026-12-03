@@ -10,6 +10,11 @@ use crate::routine::{RoutineError, RoutineId};
 pub enum MachineError {
     /// The Processor pool contains no execution capacity.
     EmptyProcessorPool,
+    /// The requested Machine identifier is not owned by this manager.
+    UnknownMachine {
+        /// Identifier that could not be resolved.
+        machine_id: MachineId,
+    },
     /// A routine lifecycle transition failed during dispatch admission.
     Routine(RoutineError),
     /// The worker's command channel is no longer available.
@@ -68,6 +73,9 @@ impl fmt::Display for MachineError {
         match self {
             Self::EmptyProcessorPool => {
                 formatter.write_str("Machine manager requires at least one Processor")
+            }
+            Self::UnknownMachine { machine_id } => {
+                write!(formatter, "Machine {} is not managed here", machine_id.index())
             }
             Self::Routine(error) => write!(formatter, "routine dispatch admission failed: {error}"),
             Self::WorkerChannelClosed {
@@ -128,6 +136,7 @@ impl Error for MachineError {
             Self::ThreadSpawn { source, .. } => Some(source as &(dyn Error + 'static)),
             Self::Routine(error) => Some(error as &(dyn Error + 'static)),
             Self::EmptyProcessorPool
+            | Self::UnknownMachine { .. }
             | Self::WorkerChannelClosed { .. }
             | Self::DispatchRejected { .. }
             | Self::StartupCleanup { .. }
