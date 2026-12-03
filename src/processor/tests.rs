@@ -90,7 +90,7 @@ fn local_queue_rejects_routines_before_publication() -> Result<(), Box<dyn Error
         .ok_or_else(|| std::io::Error::other("pool unexpectedly empty"))?;
     let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let routine = Routine::new(&manager, RoutineMetadata::new())?;
-    let mut binding = processor.bind_current()?;
+    let binding = processor.bind_current()?;
     assert!(matches!(
         processor.enqueue(&routine),
         Err(ProcessorError::RoutineNotRunnable { .. })
