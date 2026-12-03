@@ -2,7 +2,7 @@
 
 **Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. La etapa 3 —Machine ↔ Processor— tiene implementación y validación técnica completas en la rama `stage-3/machine-processor-boundary`, mediante el [PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18). El PR permanece abierto, en borrador y sin fusionar; el cierre administrativo requiere aprobación humana explícita. La evidencia vigente corresponde al HEAD `b8070c8d894bad097eab61aeafea11d43677644c`, con CI push #287 y pull_request #288, ambos 6/6. Ver plan, informe y ADR 009. La fase funcional F5 sigue bloqueada hasta completar y aprobar las etapas de desacoplamiento. El informe técnico de etapa 3 registra alcance, seguridad, limitaciones y evidencia CI; el PR permanece sin fusionar hasta aprobación humana. Ver [plan de etapa 3](./docs/phases/decoupling-stage-3-plan.md) y [ADR 009](./docs/decisions/009-machine-processor-boundary.md). La fase funcional F5 sigue bloqueada hasta completar las etapas de desacoplamiento requeridas.
+**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación y auditoría técnica completadas en `stage-3/machine-processor-boundary`, PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana explícita. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
 
 ## Fase funcional actual
 
@@ -14,7 +14,7 @@
 
 - **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
 - **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada en `main` mediante [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- **Etapa 3 — Machine ↔ Processor:** autorizada e iniciada en `stage-3/machine-processor-boundary`; auditoría y planificación en curso. El plan y ADR 009 definen la capa de composición que preserva la asociación M-P de F4 mientras separa los managers.
+- **Etapa 3 — Machine ↔ Processor:** implementación y auditoría técnica completadas; PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana.
 
 ## Estado de implementación
 
