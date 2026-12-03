@@ -1,43 +1,19 @@
-use std::collections::{HashSet, VecDeque};
+use crate::queue::{LocalWorkQueue, QueueError, RejectedWorkItem, WorkItem};
 
-use crate::routine::{Routine, RoutineId, RoutineState};
-
-use super::ProcessorError;
-
-#[derive(Debug, Default)]
-pub(super) struct LocalQueue {
-    routines: VecDeque<Routine>,
-    ids: HashSet<RoutineId>,
-}
-
+/// Processor-owned local queue.
+#[derive(Debug)]
+pub(super) struct LocalQueue(LocalWorkQueue);
 impl LocalQueue {
-    pub(super) fn push(&mut self, routine: &Routine) -> Result<(), ProcessorError> {
-        let id = routine.id();
-        let state = routine.state()?;
-        if state != RoutineState::Runnable {
-            return Err(ProcessorError::RoutineNotRunnable {
-                routine_id: id,
-                state,
-            });
-        }
-        if !self.ids.insert(id) {
-            return Err(ProcessorError::DuplicateRoutine(id));
-        }
-        self.routines.push_back(routine.clone());
-        Ok(())
+    pub(super) fn new(capacity: usize) -> Result<Self, QueueError> {
+        LocalWorkQueue::new(capacity).map(Self)
     }
-
-    pub(super) fn pop(&mut self) -> Result<Option<Routine>, ProcessorError> {
-        let Some(routine) = self.routines.pop_front() else {
-            return Ok(None);
-        };
-        if !self.ids.remove(&routine.id()) {
-            return Err(ProcessorError::QueueInvariantViolation(routine.id()));
-        }
-        Ok(Some(routine))
+    pub(super) fn push(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
+        self.0.try_push(item)
     }
-
-    pub(super) fn len(&self) -> usize {
-        self.routines.len()
+    pub(super) fn pop(&self) -> Result<Option<WorkItem>, QueueError> {
+        self.0.try_pop()
+    }
+    pub(super) fn len(&self) -> Result<usize, QueueError> {
+        self.0.len()
     }
 }

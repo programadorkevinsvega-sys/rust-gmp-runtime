@@ -1,6 +1,6 @@
 # F5 — auditoría de entrada y mapa de dependencias
 
-- Estado: auditoría de entrada; F5.0 establece el contrato de handoff, pero F5 como Scheduler funcional aún no está implementada.
+- Estado: F5.0 y F5.1 implementadas; F5 como Scheduler completo aún no está implementada.
 - Base auditada: `main` al iniciar F5.
 - Alcance: F5 one-shot G-M-P; no incluye yield, Waiting, suspensión/reanudación, wake-up de G ni preemption (F6).
 - Plataforma: Linux x86_64, conforme al alcance vigente.
@@ -11,10 +11,10 @@
 | Componente | Código existente | Autoridad actual | Trabajo requerido para F5 |
 |---|---|---|---|
 | Routine (G) | `Routine::publish`, `try_start`, `ExecutionPermit`, `complete`, estados y métricas | Única autoridad sobre lifecycle y reclamación exclusiva mediante el lock de lifecycle | Exponer solo las operaciones controladas mínimas que necesite el Scheduler; no exponer mutación interna |
-| Processor (P) | `LocalQueue` FIFO con `Mutex`, índice de IDs, binding exclusivo por thread | Posee la cola local y su consumo mecánico | Añadir extracción/publicación necesarias para stealing y notificación sin transferir autoridad sobre G |
+| Processor (P) | `LocalQueue` FIFO acotada de WorkItem con `Mutex`, índice de IDs y binding exclusivo | Posee la cola local y su consumo mecánico | F5.2 añadirá selección/claim; no adquiere lifecycle de G |
 | Machine (M) | worker nativo por thread, canal de comandos, ejecución one-shot, join handle | Posee thread y transporte; consume un trabajo ya reclamado | Mantener el handoff basado en `ExecutionPermit`; no introducir selección ni reclamación dentro de Machine |
 | Runtime | `MachineProcessorManager` compone un P por M | Posee composición/topología M-P | Integrar Scheduler sin alterar topología ni absorber política |
-| Scheduler | `src/scheduler/*` son placeholders | No hay política funcional | Implementar política, colas global/injection, selección, stealing y parking |
+| Scheduler | `AdmissionQueues` con colas global e injection acotadas | Dueño de admisión global e injection | F5.2 añade selección/dispatch; F5.3 parking |
  
 ## 2. Dependencias permitidas
 
@@ -30,15 +30,15 @@
 Routine, Processor y Machine -X-> Scheduler
 ```
 
-Scheduler es el único dueño de la política. Runtime conserva la topología. Las colas solo transportan referencias/handles/IDs de G y nunca conceden permiso de ejecución.
+Scheduler es el único dueño de la política. Runtime conserva la topología. Las colas transportan WorkItem y nunca conceden permiso de ejecución.
 
 ## 3. Hallazgos bloqueantes antes del loop
 
 1. **Resuelto en F5.0:** `Machine::execute_routine` consume el `ExecutionPermit` recibido y no llama a `Routine::try_start`. `MachineManager::dispatch_claimed_to` y `MachineProcessorManager::dispatch_claimed_to` son las únicas entradas de despacho; los métodos `dispatch_to` que publicaban y reclamaban implícitamente fueron eliminados. Los callers deben publicar y reclamar mediante Routine antes de transferir el permiso.
 2. **Resuelto en F5.0:** Machine/Runtime ya no publican ni reclaman rutinas. La admisión/publicación y el claim pertenecen al caller de scheduling; Machine solo acepta el handoff reclamado.
-3. **Pendiente para F5.1:** la cola local solo transporta Routine. La closure `FnOnce` y el canal de completion viven en `DispatchTask` dentro del dominio Machine. Hace falta definir un WorkItem estable que mantenga asociado el payload de ejecución y el resultado sin hacer que Processor adquiera ownership del lifecycle de G.
-4. **Pendiente para F5.1/F5.2:** no hay colas globales ni de inyección, ni operaciones de stealing. Los módulos bajo `src/scheduler` siguen sin scheduler loop.
-5. **Pendiente para F5.3:** el parking actual es parcial. El worker queda bloqueado esperando comandos en el canal estándar, pero no existe coordinación de idle workers, publicación y notificación por Scheduler.
+3. **Resuelto en F5.1:** WorkItem asocia Routine, closure `FnOnce + Send + UnwindSafe` y canal de completion one-shot. Processor almacena WorkItem en su cola local sin adquirir ownership del lifecycle de G.
+4. **Resuelto en F5.1:** Scheduler posee colas global e injection FIFO y acotadas. **Pendiente para F5.2:** selección, claim, dispatch y stealing; todavía no hay scheduler loop.
+5. **Pendiente para F5.3:** no existe coordinación de idle workers, publicación y notificación por Scheduler.
 
 ## 4. Contrato de handoff y trabajo posterior
 
@@ -50,10 +50,19 @@ Scheduler es el único dueño de la política. Runtime conserva la topología. L
 - Si el destino no existe, el permiso no corresponde a la Routine o el worker rechaza el envío, el permiso se consume/abandona de forma terminal; no se reintroduce silenciosamente en Runnable.
 - No hay loop, colas globales/injection, stealing ni parking en esta entrega.
 
+### Implementado en F5.1
+
+- WorkItem posee Routine, payload FnOnce y sender del canal de completion. El handle de resultado se extrae exactamente una vez antes de la admisión.
+- Processor posee la cola local; Scheduler posee GlobalQueue e InjectionQueue. Todas son FIFO, acotadas y sincronizadas con Mutex.
+- Las colas validan estado Runnable y evitan duplicados por RoutineId.
+- Overflow, rutina no Runnable, duplicado o mutex envenenado devuelve el WorkItem original, sin consumir el payload ni el sender de completion.
+- ProcessorPool permite configurar la capacidad local por Processor; el valor por defecto es 1024.
+- Las pruebas cubren recuperación del payload y completion tras rechazo, FIFO, independencia de global/injection y publicación concurrente.
+
 ### Requisitos de las subfases posteriores
 
-- Definir WorkItem y su ownership fuera de locks de colas. Processor mantiene entradas de G y su índice de duplicados; no posee lifecycle, stack, contexto ni permiso.
-- Scheduler conserva la asociación entre Routine y payload one-shot mientras el trabajo está en las colas, con ownership explícito y rollback probado para errores de admisión, publicación, selección y envío.
+- F5.1 define WorkItem y su ownership fuera de locks de colas. Processor mantiene WorkItem y su índice de duplicados; no posee lifecycle, stack, contexto ni permiso.
+- F5.1 devuelve el WorkItem completo en errores de admisión. F5.2 deberá probar rollback para selección y envío.
 - La cola global y la cola de inyección usan sincronización convencional de `std` (Mutex/Condvar o canal cuando su semántica encaje); no lock-free ni spinlocks.
 - Orden de selección baseline: cola local del P; global/injection; stealing acotado desde otros P.
 - El parking serializa la condición «sin trabajo» con publicación/notificación; no usa sleeps ni polling y solo estaciona M, nunca cambia el estado de G.
@@ -61,11 +70,11 @@ Scheduler es el único dueño de la política. Runtime conserva la topología. L
 
 ## 5. Orden de implementación por entregas
 
-1. **F5.0 — Contrato de handoff:** establecer la frontera de propiedad: Routine publica y valida el claim mediante `ExecutionPermit`; el caller de scheduling selecciona el destino; Machine recibe una Routine ya reclamada y solo transporta/ejecuta; Runtime reenvía el handoff sin alterar la topología. Incluye pruebas del permiso, mismatch, rechazo de transporte y abandono. No incluye WorkItem/colas, loop, stealing, parking ni benchmarks.
-2. **F5.1 — WorkItem y admisión/colas:** definir ownership del payload one-shot y su asociación con Routine; implementar colas local/global/injection, overflow, rollback y publicación concurrente.
+1. **F5.0 — Contrato de handoff:** completada. Routine publica y valida el claim mediante `ExecutionPermit`; Machine recibe trabajo reclamado y solo transporta/ejecuta; Runtime conserva la topología. Incluye pruebas de permiso, mismatch, rechazo y abandono.
+2. **F5.1 — WorkItem y admisión/colas:** completada. WorkItem, payload y completion one-shot; colas local/global/injection; overflow con devolución del item; pruebas concurrentes.
 3. **F5.2 — Selección/dispatch:** implementar el loop del Scheduler, reclamación exactamente una vez, dispatch one-shot y stealing acotado.
 4. **F5.3 — Parking/shutdown/métricas:** parking sin busy waiting/lost wake-up y drenaje seguro.
-5. **F5.4 — Aceptación final:** pruebas concurrentes, modelo secuencial con semilla fija, benchmarks reproducibles, análisis de fairness/throughput/latencia e informe final. Los benchmarks se ejecutan exclusivamente en esta fase.
+5. **F5.4 — Aceptación final:** modelo secuencial con semilla fija, benchmarks reproducibles, análisis de fairness/throughput/latencia e informe final. Los benchmarks se ejecutan exclusivamente en esta fase.
 
 Cada entrega requiere CI. El CI de cada subfase ejecuta formato, documentación, Clippy y las pruebas funcionales/arquitectónicas que correspondan; los benchmarks quedan reservados a F5.4. El CI es evidencia de aceptación, no una afirmación manual.
 
@@ -91,3 +100,12 @@ Fuera de F5: yield, Running -> Runnable por cesión, Waiting, wake-up de G, susp
 - La selección del destino continúa siendo responsabilidad del caller; esta entrega no implementa todavía la política del Scheduler.
 - El permiso se consume en el handoff. Si el destino no existe o el worker rechaza el envío, el permiso se abandona y la Routine queda terminal; no se reintroduce implícitamente en Runnable.
 - CI de F5.0 valida library tests, formato, documentación, Clippy y límites arquitectónicos; no compila ni ejecuta targets de benchmark.
+
+
+## 9. Evidencia de F5.1
+
+- WorkItem contiene Routine, payload one-shot y completion one-shot; el handle se extrae antes de encolar.
+- Processor almacena WorkItem; Scheduler es dueño de las colas global e injection.
+- El rechazo conserva el ownership y devuelve el WorkItem completo al productor.
+- CI de F5.1: Formatting, Documentation, Clippy, Tests, Forbidden patterns y Architectural boundaries en verde.
+- Benchmarks no se compilan ni ejecutan en F5.1; quedan reservados a F5.4.
