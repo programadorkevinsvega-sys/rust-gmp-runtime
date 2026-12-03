@@ -78,7 +78,7 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 - En el HEAD anterior `185097dcadfff916af961adadbba29ed8ed78551`, GitHub Actions terminó con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 - Después de esa ejecución se reforzó el guard arquitectónico, se renombró y amplió la prueba de publicación remota, se actualizaron STATUS.md y los benchmarks.
-- Una ejecución intermedia detectó que el binding de la prueba ampliada debía ser mutable y que rustfmt exigía ajustar la firma de la función. Ambos defectos se corrigieron en commits posteriores; esa ejecución fallida no se considera validación.
+- Una ejecución intermedia detectó que el binding de la prueba ampliada debía ser mutable y que rustfmt exigía ajustar la firma de la función. La siguiente ejecución reveló que la corrección del binding había quedado sin punto y coma. Se corrigieron ambos defectos de compilación/formato; las ejecuciones fallidas no se consideran validación.
 - **El CI del HEAD final debe confirmarse antes de aprobar o cerrar la etapa.** No se toma el CI de commits anteriores como evidencia del HEAD actual.
 
 ## 9. Memory considerations
