@@ -78,11 +78,7 @@ impl Routine {
         // permit ownership. `context` is exclusively locked, and `permit`
         // authorizes this exact Routine for the one-shot transfer.
         let outcome = unsafe {
-            crate::context::switch::run_once(
-                &mut context.machine,
-                initial_stack_pointer,
-                entry,
-            )
+            crate::context::switch::run_once(&mut context.machine, initial_stack_pointer, entry)
         }
         .map_err(RoutineError::from)?;
         context.saved_stack_pointer = context
