@@ -26,32 +26,34 @@ impl Scheduler {
 
         std::thread::scope(|scope| {
             for _ in 0..coordinator_count {
-                scope.spawn(|| loop {
-                    let reserved = remaining
-                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                            count.checked_sub(1)
-                        })
-                        .is_ok();
-                    if !reserved {
-                        break;
-                    }
+                scope.spawn(|| {
+                    loop {
+                        let reserved = remaining
+                            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                                count.checked_sub(1)
+                            })
+                            .is_ok();
+                        if !reserved {
+                            break;
+                        }
 
-                    match self.dispatch_one() {
-                        Ok(true) => {
-                            dispatched.fetch_add(1, Ordering::Relaxed);
-                        }
-                        Ok(false) => {
-                            remaining.fetch_add(1, Ordering::Release);
-                            break;
-                        }
-                        Err(error) => {
-                            remaining.fetch_add(1, Ordering::Release);
-                            if let Ok(mut first) = first_error.lock() {
-                                if first.is_none() {
-                                    *first = Some(error);
-                                }
+                        match self.dispatch_one() {
+                            Ok(true) => {
+                                dispatched.fetch_add(1, Ordering::Relaxed);
                             }
-                            break;
+                            Ok(false) => {
+                                remaining.fetch_add(1, Ordering::Release);
+                                break;
+                            }
+                            Err(error) => {
+                                remaining.fetch_add(1, Ordering::Release);
+                                if let Ok(mut first) = first_error.lock() {
+                                    if first.is_none() {
+                                        *first = Some(error);
+                                    }
+                                }
+                                break;
+                            }
                         }
                     }
                 });
