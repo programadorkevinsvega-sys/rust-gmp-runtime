@@ -1,64 +1,69 @@
 # ADR 009: Frontera de ownership entre Machine y Processor
 
-- Estado: Propuesta aceptada para implementación en la etapa 3; su cierre depende de las pruebas y CI del PR de etapa 3.
+- Estado: Decisión arquitectónica aceptada para implementación en etapa 3; cierre sujeto a pruebas y CI del PR.
 - Etapa: 3 — Machine ↔ Processor.
 - Base: `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 
 ## Contexto
 
-La etapa 2 separó la entrada del Processor de la política de selección/transporte de Machine. Aun así, la implementación conserva una asociación estructural permanente: `MachineManager` recibe y retiene `Arc<ProcessorPool>`; crea exactamente un Worker por Processor; cada Worker recibe el pool, resuelve un `ProcessorId` y mantiene un `ProcessorBinding` durante toda la vida del thread. `MachineSnapshot` y `WorkerControl` también exponen/conservan `ProcessorId`.
+La etapa 2 separó la entrada del Processor de la política de selección/transporte de Machine. Sin embargo, `MachineManager` aún recibe y retiene `Arc<ProcessorPool>`, enumera Processors y crea un Worker por Processor. `Worker` y `WorkerControl` conocen `ProcessorId`; el loop del worker resuelve el Processor y mantiene su `ProcessorBinding` durante toda la vida del thread. `MachineSnapshot` mezcla identidad/estado de M con identidad de P.
 
-Esa asociación pertenece al composition/scheduling layer, no al ciclo de vida del thread nativo. Además, el dispatch one-shot actual no consume `ProcessorBinding` ni la cola local; por tanto, la asociación no participa en el camino de ejecución existente.
+F4.2 y F4.3 establecieron explícitamente la asociación M-P y su ciclo de vida. La etapa 3 no puede borrar esa semántica ni alterar la topología ya aceptada. Debe separar quién administra cada recurso y quién compone su asociación.
 
 ## Decisión
 
-1. **Machine** posee exclusivamente el ciclo de vida del thread nativo: spawn, canal de comandos, estado del worker, dispatch one-shot explícito, stop y join.
-2. **Processor** posee exclusivamente capacidad lógica, cola local, exclusión del binding y operaciones de enqueue/dequeue. No conoce Machine, Worker ni ThreadManager.
-3. El módulo Machine no debe importar `Processor`, `ProcessorId`, `ProcessorPool` ni `ProcessorBinding`. El módulo Processor no debe importar tipos de Machine.
-4. Se elimina la asociación permanente M-P de los metadatos y del ciclo de vida del Worker. Machine IDs y Processor IDs conservan espacios de identidad independientes.
-5. La topología inicial de workers se expresa con un número explícito de Machines; la cardinalidad de ProcessorPool se configura independientemente. No se introduce un coordinador de asignación en esta etapa.
-6. `ProcessorBinding` se conserva como contrato local de ownership del consumidor; no se crea scheduler loop ni se conecta la cola a la ejecución one-shot.
-7. `MachineManager::dispatch_to(MachineId, ...)` conserva su semántica one-shot y no adquiere, selecciona ni consume un Processor.
+1. **MachineManager** administra exclusivamente threads nativos: creación, canal de comandos, estado de Machine, dispatch dirigido, stop y join. Sus tipos internos no importan Processor.
+2. **ProcessorPool/Processor** administran exclusivamente capacidad lógica, cola local, ownership del binding y operaciones de enqueue/dequeue. Sus tipos no importan Machine.
+3. Se introduce una capa de composición explícita **MachineProcessorManager** (nombre provisional sujeto a coherencia del API) que posee/coordina ambos managers y la relación M-P. Es la única capa autorizada a depender de ambos dominios.
+4. La composición mantiene la topología actual de un Processor asociado a cada worker Machine durante su vida, con binding adquirido en el thread propietario y liberado antes de que el worker termine.
+5. El Worker de Machine recibe un bootstrap/entrypoint abstracto para el thread. El código de composición proporciona el bootstrap que resuelve Processor y mantiene vivo el ProcessorBinding; Machine no conoce los tipos concretos de Processor.
+6. `MachineSnapshot` describe únicamente identidad, thread y estado de Machine. La relación M-P se expone desde la capa de composición mediante un snapshot compuesto, si los consumidores necesitan observarla.
+7. La fachada de composición conserva el comportamiento público necesario para dispatch one-shot y shutdown. El dispatch sigue dirigido por `MachineId`; no consume la cola P ni introduce planificación.
+8. Se preservan la cantidad y el ciclo de vida M-P establecidos por F4. No se introduce asignación dinámica ni cardinalidades independientes en la ejecución integrada de esta etapa.
 
 ## No objetivos
 
-- Scheduler, selección o asignación dinámica M-P.
+- Eliminar la asociación M-P aceptada por F4 o cambiar su topología.
+- Scheduler, selección/asignación dinámica M-P o scheduler loop.
 - Global/injection queues, work stealing, fairness, parking/unparking o wake-up.
 - Yield, reanudación, preemption, timers o I/O.
 - Cambios al context switching, stacks, ciclo de vida de G o resultado de dispatch.
 - Afinidad de CPU del sistema operativo o virtualización de TLS.
-- Optimización de rendimiento o nuevas asignaciones de memoria.
+- Optimización de rendimiento o nuevas dependencias.
 
-## Migración y compatibilidad
+## Migración
 
-La API de construcción de MachineManager dejará de recibir ProcessorPool y recibirá la cantidad de Machines. Los call sites que requieran igual cardinalidad deberán pasar explícitamente el mismo valor a ambos constructores. `MachineSnapshot` dejará de publicar `processor_id`; los tests verificarán de forma independiente el ciclo de vida de Machines y el ownership de Processors. Antes de cambiar la API se inventariarán todos los call sites públicos, internos, tests y benchmarks.
+Los consumidores que actualmente crean `MachineManager` con un `ProcessorPool` migrarán a la fachada de composición para el modo integrado M-P. Los tests unitarios de Machine podrán construir un MachineManager sin Processor; los tests de Processor seguirán probando ProcessorPool/binding sin Machine. Benchmarks integrados usarán la fachada de composición. Se revisarán todos los call sites antes de cambiar firmas.
 
 ## Invariantes de seguridad
 
-- Cada Processor admite como máximo un binding propietario; el binding no se transfiere entre threads.
-- El guard del binding se libera al salir el thread propietario; no se puede soltar desde otro thread.
-- Cada Machine conserva stop/join transaccional y despacho exactamente una vez según el contrato actual.
-- La eliminación de la asociación no puede dejar referencias a Processor dentro de tareas, canales o snapshots de Machine.
-- No se descartan errores ni se relajan los protocolos de rollback, panic o shutdown.
+- Cada Processor admite como máximo un binding propietario; el guard no se transfiere entre threads.
+- El bootstrap adquiere el binding dentro del worker thread y lo libera en ese mismo thread al finalizar el loop.
+- Si el bootstrap falla, startup debe reportarlo y revertir/joinear los workers ya iniciados.
+- Machine conserva stop/join transaccional y dispatch exactly-once, panic y rollback.
+- La separación no puede introducir referencias colgantes, doble liberación, pérdida de rutina ni liberación de P antes de finalizar el worker.
+- No se descartan errores ni se relajan protocolos existentes.
 
 ## Validación y criterios de cierre
 
-- Guard de CI que impida imports/referencias Machine → Processor y Processor → Machine en código de producción, con fixtures para imports, alias y falsos positivos léxicos.
-- Tests de ProcessorPool, binding exclusivo, enqueue remoto y dequeue del propietario sin Machine.
-- Tests de MachineManager con cardinalidad explícita, dispatch dirigido, ejecución exactly-once, panic, shutdown, startup rollback y worker failure sin ProcessorPool.
-- Tests que prueben que cardinalidades distintas de Machines y Processors son válidas e independientes.
-- Actualización de tests/benchmarks/documentación y matriz de módulos.
+- Guard de CI bidireccional que impida imports/referencias Machine ↔ Processor en los dominios puros y permita la dependencia explícita solo en la capa de composición.
+- Tests de Machine sin ProcessorPool: startup, dispatch dirigido, exactly-once, panic, shutdown, startup rollback y worker failure.
+- Tests de Processor sin Machine: binding exclusivo, enqueue remoto, dequeue del propietario y liberación RAII.
+- Tests de composición: asociación uno-a-uno, binding adquirido en el thread correcto, binding liberado en shutdown, rollback ante fallo parcial y dispatch concurrente.
+- Tests de regresión de topología y snapshots compuestos.
+- Actualización de todos los call sites, tests, benchmarks, documentación y mapa de módulos.
 - `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --all-targets`, `cargo doc --no-deps`, `./scripts/check-forbidden.sh` y guardas arquitectónicos en CI.
 - Informe de etapa con archivos, pruebas reales, memoria, rendimiento (sin alegar mejora), seguridad, limitaciones y commit exacto.
-- Cierre solo con CI completo verde y auditoría de todos los criterios; no se fusiona ni se inicia etapa 4 sin autorización explícita.
+- Cierre solo con CI completo verde y auditoría de criterios; no se fusiona ni se inicia etapa 4 sin autorización explícita.
 
 ## Alternativas descartadas
 
-- Mantener `Arc<ProcessorPool>` en MachineManager: perpetúa ownership y ciclo de vida acoplados.
-- Crear un coordinador M-P o un Scheduler mínimo: añade una capa de asignación sin consumidor funcional y adelanta la etapa de Scheduler.
-- Hacer que Machine consuma la cola local: cambia el camino de ejecución y constituye funcionalidad de Scheduler fuera del alcance.
-- Conservar `ProcessorId` en MachineSnapshot solo por diagnóstico: mantiene una dependencia conceptual que el snapshot no necesita para describir un thread.
+- Mantener `Arc<ProcessorPool>` dentro de MachineManager: perpetúa el acoplamiento que se quiere retirar.
+- Eliminar el binding M-P: contradice el contrato de F4.2/F4.3.
+- Hacer que Machine consuma la cola local: implementa parte de Scheduler, fuera de alcance.
+- Crear un Scheduler mínimo para componer M-P: adelanta comportamiento y responsabilidades de una etapa posterior.
+- Duplicar `ProcessorId` en snapshots de Machine: mezcla dominios; la relación pertenece al snapshot compuesto.
 
 ## Consecuencias
 
-Machine y Processor pasan a tener ciclos de vida e identidades independientes. El caller que construye ambos recursos es responsable de configurar sus cantidades; cualquier asignación futura deberá introducirse en una etapa posterior y explícita. El camino de dispatch actual sigue siendo one-shot y no usa la cola Processor.
+Machine y Processor tendrán ownership y APIs separados, mientras la capa de composición conserva explícitamente la asociación ya existente. El cambio es de arquitectura y ubicación de responsabilidades, no de comportamiento observable. La cola Processor seguirá sin conectarse al dispatch one-shot.
