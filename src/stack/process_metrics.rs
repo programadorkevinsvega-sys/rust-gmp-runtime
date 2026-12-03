@@ -7,12 +7,11 @@ pub(super) struct ProcessMetrics {
 }
 
 pub(super) fn read_process_metrics(page_size: usize) -> Result<ProcessMetrics, StackError> {
-    let Some(contents) = procfs::read_process_statm().map_err(|source| {
-        StackError::ProcessMetrics {
+    let Some(contents) =
+        procfs::read_process_statm().map_err(|source| StackError::ProcessMetrics {
             path: PROCESS_STATM_PATH,
             source,
-        }
-    })?
+        })?
     else {
         return Ok(ProcessMetrics {
             virtual_bytes: None,
