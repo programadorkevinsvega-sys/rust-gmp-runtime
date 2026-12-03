@@ -86,7 +86,7 @@ fn execute_routine(
     machine_id: MachineId,
     control: &WorkerControl,
 ) -> Result<Result<(), RoutineRunError>, MachineError> {
-    let routine = &task.routine;
+    let routine = task.routine.clone();
     let permit = routine
         .try_start()
         .map_err(|error| MachineError::WorkerFailed {
