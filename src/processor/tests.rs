@@ -152,7 +152,7 @@ fn a_processor_cannot_be_bound_from_two_threads_at_once() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn scheduler_thread_can_enqueue_while_worker_holds_processor_binding() -> Result<(), Box<dyn Error>>
+fn producer_thread_can_enqueue_while_worker_holds_processor_binding() -> Result<(), Box<dyn Error>>
 {
     let pool = Arc::new(ProcessorPool::new(1)?);
     let processor = pool
