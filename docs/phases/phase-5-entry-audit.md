@@ -1,6 +1,6 @@
 # F5 — auditoría de entrada y mapa de dependencias
 
-- Estado: auditoría de entrada; no declara F5 implementada.
+- Estado: auditoría de entrada; F5.0 establece el contrato de handoff, pero F5 como Scheduler funcional aún no está implementada.
 - Base auditada: `main` al iniciar F5.
 - Alcance: F5 one-shot G-M-P; no incluye yield, Waiting, suspensión/reanudación, wake-up de G ni preemption (F6).
 - Plataforma: Linux x86_64, conforme al alcance vigente.
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | Routine (G) | `Routine::publish`, `try_start`, `ExecutionPermit`, `complete`, estados y métricas | Única autoridad sobre lifecycle y reclamación exclusiva mediante el lock de lifecycle | Exponer solo las operaciones controladas mínimas que necesite el Scheduler; no exponer mutación interna |
 | Processor (P) | `LocalQueue` FIFO con `Mutex`, índice de IDs, binding exclusivo por thread | Posee la cola local y su consumo mecánico | Añadir extracción/publicación necesarias para stealing y notificación sin transferir autoridad sobre G |
-| Machine (M) | worker nativo por thread, canal de comandos, ejecución one-shot, join handle | Posee thread y transporte; actualmente reclama G en el worker | Separar transporte/ejecución de la decisión de scheduling; aceptar un trabajo ya seleccionado y reclamado sin seleccionar G/P |
+| Machine (M) | worker nativo por thread, canal de comandos, ejecución one-shot, join handle | Posee thread y transporte; consume un trabajo ya reclamado | Mantener el handoff basado en `ExecutionPermit`; no introducir selección ni reclamación dentro de Machine |
 | Runtime | `MachineProcessorManager` compone un P por M | Posee composición/topología M-P | Integrar Scheduler sin alterar topología ni absorber política |
 | Scheduler | `src/scheduler/*` son placeholders | No hay política funcional | Implementar política, colas global/injection, selección, stealing y parking |
  
@@ -34,21 +34,29 @@ Scheduler es el único dueño de la política. Runtime conserva la topología. L
 
 ## 3. Hallazgos bloqueantes antes del loop
 
-1. **La reclamación está actualmente dentro de Machine.** `Machine::execute_routine` llama `Routine::try_start` después de recibir el comando. ADR 010 exige que Scheduler coordine la reclamación validada por Routine antes de dispatch. La frontera debe cambiar para transferir al worker un permiso válido, sin que Machine elija o reclame G.
-2. **La publicación está acoplada a MachineManager.** `MachineManager::dispatch_to` publica la Routine y luego envía el comando a una M explícita. No sirve como interfaz del Scheduler sin separar admisión/publicación de la entrega de un trabajo ya admitido.
-3. **La cola local solo transporta Routine.** La closure `FnOnce` y el canal de completion viven en `DispatchTask` dentro del dominio Machine. F5 necesita definir un WorkItem estable que mantenga asociado el payload de ejecución y el resultado sin hacer que Processor adquiera ownership del lifecycle de G.
-4. **No hay colas globales ni de inyección, ni operaciones de stealing.** Los módulos bajo `src/scheduler` son placeholders; no existe scheduler loop.
-5. **El parking actual es parcial.** El worker queda bloqueado esperando comandos en el canal estándar, pero el scheduler todavía no tiene coordinación de idle workers, publicación y notificación. Reutilizar el bloqueo de canal solo si se demuestra que resuelve lost wake-up, concurrencia de publicación y shutdown en la arquitectura integrada.
+1. **Resuelto en F5.0:** `Machine::execute_routine` consume el `ExecutionPermit` recibido y no llama a `Routine::try_start`. `MachineManager::dispatch_claimed_to` y `MachineProcessorManager::dispatch_claimed_to` son las únicas entradas de despacho; los métodos `dispatch_to` que publicaban y reclamaban implícitamente fueron eliminados. Los callers deben publicar y reclamar mediante Routine antes de transferir el permiso.
+2. **Resuelto en F5.0:** Machine/Runtime ya no publican ni reclaman rutinas. La admisión/publicación y el claim pertenecen al caller de scheduling; Machine solo acepta el handoff reclamado.
+3. **Pendiente para F5.1:** la cola local solo transporta Routine. La closure `FnOnce` y el canal de completion viven en `DispatchTask` dentro del dominio Machine. Hace falta definir un WorkItem estable que mantenga asociado el payload de ejecución y el resultado sin hacer que Processor adquiera ownership del lifecycle de G.
+4. **Pendiente para F5.1/F5.2:** no hay colas globales ni de inyección, ni operaciones de stealing. Los módulos bajo `src/scheduler` siguen sin scheduler loop.
+5. **Pendiente para F5.3:** el parking actual es parcial. El worker queda bloqueado esperando comandos en el canal estándar, pero no existe coordinación de idle workers, publicación y notificación por Scheduler.
 
-## 4. Contrato propuesto para resolver los bloqueos
+## 4. Contrato de handoff y trabajo posterior
 
-- Routine conserva la transición atómica Runnable -> Running y entrega un `ExecutionPermit` exclusivo. Scheduler solo puede pedir la reclamación mediante la API controlada de Routine.
-- El transporte Machine recibe un paquete ya reclamado (Routine + permit + entry + completion sender) y no vuelve a reclamar ni a publicar.
-- El paquete de ejecución se crea y destruye fuera de locks de colas. Processor mantiene entradas de G y su índice de duplicados; no posee lifecycle, stack, contexto ni permiso.
+### Implementado en F5.0
+
+- Routine conserva la transición atómica Runnable -> Running y entrega un `ExecutionPermit` exclusivo. El caller de scheduling publica y reclama mediante la API controlada de Routine antes del handoff.
+- Machine recibe Routine + permit + entry + completion, consume el permiso y no vuelve a publicar ni reclamar.
+- Runtime reenvía el handoff sin alterar la topología M-P.
+- Si el destino no existe, el permiso no corresponde a la Routine o el worker rechaza el envío, el permiso se consume/abandona de forma terminal; no se reintroduce silenciosamente en Runnable.
+- No hay loop, colas globales/injection, stealing ni parking en esta entrega.
+
+### Requisitos de las subfases posteriores
+
+- Definir WorkItem y su ownership fuera de locks de colas. Processor mantiene entradas de G y su índice de duplicados; no posee lifecycle, stack, contexto ni permiso.
 - Scheduler conserva la asociación entre Routine y payload one-shot mientras el trabajo está en las colas, con ownership explícito y rollback probado para errores de admisión, publicación, selección y envío.
 - La cola global y la cola de inyección usan sincronización convencional de `std` (Mutex/Condvar o canal cuando su semántica encaje); no lock-free ni spinlocks.
-- Orden de selección baseline: cola local del P; global/injection; stealing acotado desde otros P. Los parámetros de lote y fairness se fijan con pruebas/benchmark, no por intuición.
-- El parking debe serializar la condición «sin trabajo» con publicación/notificación; no usar sleeps ni polling. Solo estaciona M, nunca cambia el estado de G.
+- Orden de selección baseline: cola local del P; global/injection; stealing acotado desde otros P.
+- El parking serializa la condición «sin trabajo» con publicación/notificación; no usa sleeps ni polling y solo estaciona M, nunca cambia el estado de G.
 - Runtime integra y drena admisión/colas antes de detener y unir M. No se modifica la topología M-P.
 
 ## 5. Orden de implementación por entregas
@@ -74,3 +82,12 @@ Fuera de F5: yield, Running -> Runnable por cesión, Waiting, wake-up de G, susp
 - Parking no realiza busy waiting y no pierde notificaciones durante publicación/shutdown.
 - Fairness básica, throughput y latencia tienen mediciones reproducibles y límites declarados.
 - CI completo en verde y diff auditado contra el alcance de F5.
+
+
+## 8. Evidencia de F5.0 — eliminación del despacho implícito
+
+- `MachineManager` y `MachineProcessorManager` exponen únicamente `dispatch_claimed_to` para el handoff de ejecución.
+- No existe `dispatch_to` en las APIs de producción. Las pruebas funcionales publican la Routine, obtienen `ExecutionPermit` y llaman explícitamente a `dispatch_claimed_to`; los benchmarks permanecen sin migrar hasta F5.4.
+- La selección del destino continúa siendo responsabilidad del caller; esta entrega no implementa todavía la política del Scheduler.
+- El permiso se consume en el handoff. Si el destino no existe o el worker rechaza el envío, el permiso se abandona y la Routine queda terminal; no se reintroduce implícitamente en Runnable.
+- CI de F5.0 valida library tests, formato, documentación, Clippy y límites arquitectónicos; no compila ni ejecuta targets de benchmark.
