@@ -30,6 +30,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
     let completion = item.take_completion_handle().ok_or("completion missing")?;
 
     scheduler.enqueue_local(processor, item)?;
+    assert_eq!(scheduler.queued_len()?, 1);
     assert_eq!(scheduler.run_until_idle(4)?, 1);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
@@ -137,7 +138,7 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
     let routine = published(&stacks)?;
     let item = WorkItem::without_payload(routine);
     let rejection = scheduler.submit(item).unwrap_err();
-    assert!(matches!(rejection.error(), QueueError::SchedulerClosed));
+    assert!(matches!(rejection.error(), QueueError::AdmissionClosed));
     assert!(matches!(
         scheduler.dispatch_one(),
         Err(super::super::SchedulerError::Shutdown)
