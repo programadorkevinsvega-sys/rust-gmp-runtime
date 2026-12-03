@@ -1,6 +1,6 @@
 # PHASE REPORT
 
-**Estado:** implementación de la etapa 2 en revisión; no aprobada ni cerrada.
+**Estado:** criterios técnicos satisfechos y cierre de etapa 2 aprobado por el usuario en esta conversación. PR #17 permanece abierto y sin fusionar; la etapa 3 sigue bloqueada hasta integrar este PR.
 **PR:** [#17 — refactor(scheduler): separate Processor ingress from Machine routing](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17).
 **Alcance:** etapa 2 del plan de desacoplamiento arquitectónico. No corresponde a la F2 funcional de rutinas y stacks, que ya tiene su propio informe.
 
@@ -116,11 +116,11 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 13. Pending work
 
-- Obtener aprobación humana explícita de la etapa 2 una vez revisados todos los criterios. Antes de aprobar, confirmar que los seis jobs del CI están verdes en el HEAD exacto del PR; cualquier commit nuevo invalida esa comprobación.
-- No fusionar el PR ni iniciar la etapa 3 antes de satisfacer los puntos anteriores.
+- Integrar el PR #17 en `main` antes de iniciar la etapa 3. La aprobación conversacional cierra la etapa en cuanto a alcance y aceptación, pero no sustituye la integración del cambio.
+- Si se añade cualquier commit antes del merge, volver a exigir los seis jobs verdes en el HEAD exacto.
 
 ## 14. Next phase
 
-Etapa 3 del desacoplamiento arquitectónico, únicamente después del cierre y aprobación explícita de esta etapa. La fase funcional F5 —Scheduler G-M-P— permanece bloqueada hasta completar las etapas de desacoplamiento requeridas.
+Etapa 3 del desacoplamiento arquitectónico, únicamente después de integrar el PR #17 en `main`. La fase funcional F5 —Scheduler G-M-P— permanece bloqueada hasta completar las etapas de desacoplamiento requeridas.
 
-**Aprobación humana:** pendiente. Este informe no constituye una aprobación ni un cierre automático.
+**Aprobación humana:** cierre aprobado por el usuario en esta conversación. Esta aprobación no registra una review de GitHub ni ejecuta el merge.
