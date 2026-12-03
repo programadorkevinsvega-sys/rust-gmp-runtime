@@ -123,3 +123,20 @@ fn claimed_dispatch_to_stopped_worker_abandons_the_claimed_routine() -> Result<(
     assert_eq!(routine.completion()?, Some(RoutineCompletion::Abandoned));
     Ok(())
 }
+
+#[test]
+fn unknown_machine_target_abandons_claimed_routine() -> Result<(), Box<dyn Error>> {
+    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let processors = Arc::new(ProcessorPool::new(1)?);
+    let machines = MachineProcessorManager::start(processors)?;
+    let routine = new_routine(&stack_manager)?;
+    let unknown = MachineId::new(usize::MAX);
+
+    assert!(matches!(
+        dispatch_claimed(&machines, unknown, routine.clone(), || {}),
+        Err(MachineError::UnknownMachine { machine_id }) if machine_id == unknown
+    ));
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    assert_eq!(routine.completion()?, Some(RoutineCompletion::Abandoned));
+    Ok(())
+}
