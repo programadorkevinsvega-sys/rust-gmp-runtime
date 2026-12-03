@@ -127,3 +127,26 @@ El diagrama es un contrato de diseño, no evidencia de implementación. Las
 pruebas y restricciones por fase están en [PHASES.md](../PHASES.md).
 
 Ver [GMP model](./gmp-model.md), [scheduler](./scheduler.md), [context switching](./context-switching.md) y [security invariants](./security-invariants.md).
+
+
+## Frontera Stack–Platform
+
+- **Stack** conserva el contrato y la política del allocator: tamaño usable,
+  alineación, layout, guard pages, admisión, contabilidad, ownership RAII y
+  ciclo de vida de cada reserva.
+- **Platform** concentra los mecanismos dependientes del sistema operativo:
+  granularidad de página, reserva/liberación de memoria virtual, protección y
+  observaciones del proceso/kernel dependientes del OS.
+- La dependencia permitida es `Stack -> fachada interna de Platform`. Stack no
+  selecciona ni importa backends concretos; Platform no depende de Stack ni de
+  sus tipos, errores o políticas.
+- Stack no filtra FFI, ABI ni constantes específicas del OS. Platform devuelve
+  resultados neutrales y conserva la causa de los errores nativos.
+- Esta frontera no afirma que la extracción esté implementada. No cambia la
+  estrategia actual de reserva, protección, liberación, guard pages, admisión
+  VMA ni contabilidad.
+
+La decisión y sus límites están registrados en
+[ADR 011](./decisions/011-stack-platform-boundary.md). La extracción de FFI y
+observaciones OS queda pendiente de su etapa autorizada; este documento no la
+inicia ni modifica el alcance de F5/F6.
