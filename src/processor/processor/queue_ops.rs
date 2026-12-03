@@ -34,5 +34,4 @@ impl Processor {
         let inner = self.lock_inner()?;
         inner.queue.steal().map_err(ProcessorError::Queue)
     }
-
 }
