@@ -70,7 +70,7 @@ struct Lifecycle {
 pub struct Scheduler {
     admission: AdmissionQueues,
     processors: Arc<ProcessorPool>,
-    runtime: MachineProcessorManager,
+    runtime: Mutex<MachineProcessorManager>,
     machine_ids: Vec<MachineId>,
     next_machine: AtomicUsize,
     next_source: AtomicUsize,
@@ -117,7 +117,7 @@ impl Scheduler {
         Ok(Self {
             admission,
             processors,
-            runtime,
+            runtime: Mutex::new(runtime),
             machine_ids,
             next_machine: AtomicUsize::new(0),
             next_source: AtomicUsize::new(0),
