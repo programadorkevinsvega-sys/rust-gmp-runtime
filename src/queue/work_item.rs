@@ -121,6 +121,9 @@ impl WorkItem {
     ///
     /// Conversion is allowed only when the item was created without a payload and
     /// its completion handle was never taken. Otherwise the original item is returned.
+    ///
+    /// # Errors
+    /// Returns the original WorkItem when it contains a real payload or an extracted completion handle.
     pub fn into_legacy_routine(self) -> Result<Routine, Self> {
         if !self.legacy_routine_only || self.completion_receiver.is_none() {
             return Err(self);
