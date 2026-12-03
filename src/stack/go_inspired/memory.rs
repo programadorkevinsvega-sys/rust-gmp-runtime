@@ -57,7 +57,9 @@ impl SpanMapping {
         if end > self.length {
             return Err(StackError::SizeOverflow);
         }
-        self.base.checked_add(offset).ok_or(StackError::SizeOverflow)
+        self.base
+            .checked_add(offset)
+            .ok_or(StackError::SizeOverflow)
     }
 
     pub(super) fn enable(
@@ -106,12 +108,9 @@ impl SpanMapping {
             });
         }
         let started = self.instrumented.then(Instant::now);
-        let result = memory::release_address(
-            self.base,
-            self.length,
-            "munmap(Go-inspired stack span)",
-        )
-        .map_err(crate::stack::protection::dispatch::map_error);
+        let result =
+            memory::release_address(self.base, self.length, "munmap(Go-inspired stack span)")
+                .map_err(crate::stack::protection::dispatch::map_error);
         if let Some(started) = started {
             AtomicMetrics::record_elapsed(&self.metrics.munmap_ns, started);
             AtomicMetrics::record_call(&self.metrics.munmap_calls);
