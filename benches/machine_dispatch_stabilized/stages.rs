@@ -35,7 +35,7 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
 
         let queue_started = Instant::now();
         for routine in &routines {
-            binding.enqueue(routine)?;
+            processor.enqueue(routine)?;
         }
         let mut queued = Vec::with_capacity(TASK_COUNT);
         while let Some(routine) = binding.dequeue()? {
