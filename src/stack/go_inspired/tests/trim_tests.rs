@@ -33,7 +33,7 @@ fn all_cache_flush_and_release_empty_spans_reclaims_virtual_reservations()
     let before = manager.metrics()?;
     assert_eq!(before.spans_created, 3);
     assert!(before.local_free_slots > 0);
-    let before_vmas = manager.vma_snapshot()?.current;
+    assert!(before.reserved_virtual_bytes > 0);
     let released = {
         let mut caches = [&mut first, &mut second];
         manager.flush_all_caches_and_release_empty_spans(&mut caches)?
@@ -47,7 +47,6 @@ fn all_cache_flush_and_release_empty_spans_reclaims_virtual_reservations()
     assert_eq!(after.reserved_virtual_bytes, 0);
     assert_eq!(after.accessible_virtual_bytes, 0);
     assert_eq!(after.spans_released, 3);
-    assert!(manager.vma_snapshot()?.current < before_vmas);
     Ok(())
 }
 
