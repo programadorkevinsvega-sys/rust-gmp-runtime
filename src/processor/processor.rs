@@ -115,7 +115,28 @@ impl Processor {
                 }
             })
     }
-    /// Removes the oldest local item selected by Scheduler policy.\n    ///\n    /// This is a mechanical queue operation; it does not claim the Routine.\n    ///\n    /// # Errors\n    /// Returns an error if the Processor lock or local queue invariant fails.\n    pub fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {\n        let inner = self.lock_inner()?;\n        inner.queue.pop().map_err(ProcessorError::Queue)\n    }\n    /// Removes one newest queued item for a Scheduler-selected thief.\n    ///\n    /// This operation is mechanical and does not claim the Routine; Scheduler\n    /// must still obtain its exclusive execution permit before dispatch.\n    ///\n    /// # Errors\n    /// Returns an error if the Processor lock or local queue invariant fails.\n    pub fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {\n        let inner = self.lock_inner()?;\n        inner.queue.steal().map_err(ProcessorError::Queue)\n    }\n    fn lock_inner(&self) -> Result<MutexGuard<'_, ProcessorInner>, ProcessorError> {
+    /// Removes the oldest local item selected by Scheduler policy.
+    ///
+    /// This is a mechanical queue operation; it does not claim the Routine.
+    ///
+    /// # Errors
+    /// Returns an error if the Processor lock or local queue invariant fails.
+    pub fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
+        let inner = self.lock_inner()?;
+        inner.queue.pop().map_err(ProcessorError::Queue)
+    }
+    /// Removes one newest queued item for a Scheduler-selected thief.
+    ///
+    /// This operation is mechanical and does not claim the Routine; Scheduler
+    /// must still obtain its exclusive execution permit before dispatch.
+    ///
+    /// # Errors
+    /// Returns an error if the Processor lock or local queue invariant fails.
+    pub fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
+        let inner = self.lock_inner()?;
+        inner.queue.steal().map_err(ProcessorError::Queue)
+    }
+    fn lock_inner(&self) -> Result<MutexGuard<'_, ProcessorInner>, ProcessorError> {
         self.inner
             .lock()
             .map_err(|error| ProcessorError::LockPoisoned(error.to_string()))
