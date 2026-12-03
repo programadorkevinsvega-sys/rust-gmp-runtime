@@ -14,7 +14,7 @@ F4.2 y F4.3 establecieron explícitamente la asociación M-P y su ciclo de vida.
 
 1. **MachineManager** administra exclusivamente threads nativos: creación, canal de comandos, estado de Machine, dispatch dirigido, stop y join. Sus tipos internos no importan Processor.
 2. **ProcessorPool/Processor** administran exclusivamente capacidad lógica, cola local, ownership del binding y operaciones de enqueue/dequeue. Sus tipos no importan Machine.
-3. Se introduce una capa de composición explícita **MachineProcessorManager** (nombre provisional sujeto a coherencia del API) que posee/coordina ambos managers y la relación M-P. Es la única capa autorizada a depender de ambos dominios.
+3. Se introduce una capa de composición explícita **runtime::MachineProcessorManager**, ubicada en el dominio `runtime` ya reservado en el árbol del proyecto. El módulo `src/runtime` hoy contiene solo scaffolding no compilado; se activará para componer ambos managers sin convertirlo en Scheduler. Es la única capa autorizada a depender de ambos dominios.
 4. La composición mantiene la topología actual de un Processor asociado a cada worker Machine durante su vida, con binding adquirido en el thread propietario y liberado antes de que el worker termine.
 5. El Worker de Machine recibe un bootstrap/entrypoint abstracto para el thread. El código de composición proporciona el bootstrap que resuelve Processor y mantiene vivo el ProcessorBinding; Machine no conoce los tipos concretos de Processor.
 6. `MachineSnapshot` describe únicamente identidad, thread y estado de Machine. La relación M-P se expone desde la capa de composición mediante un snapshot compuesto, si los consumidores necesitan observarla.
@@ -33,7 +33,7 @@ F4.2 y F4.3 establecieron explícitamente la asociación M-P y su ciclo de vida.
 
 ## Migración
 
-Los consumidores que actualmente crean `MachineManager` con un `ProcessorPool` migrarán a la fachada de composición para el modo integrado M-P. Los tests unitarios de Machine podrán construir un MachineManager sin Processor; los tests de Processor seguirán probando ProcessorPool/binding sin Machine. Benchmarks integrados usarán la fachada de composición. Se revisarán todos los call sites antes de cambiar firmas.
+Los consumidores que actualmente crean `MachineManager` con un `ProcessorPool` migrarán a `runtime::MachineProcessorManager` para el modo integrado M-P. Los tests unitarios de Machine podrán construir un MachineManager sin Processor; los tests de Processor seguirán probando ProcessorPool/binding sin Machine. Benchmarks integrados usarán la fachada de composición. Se revisarán todos los call sites antes de cambiar firmas.
 
 ## Invariantes de seguridad
 
