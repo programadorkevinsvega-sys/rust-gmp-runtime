@@ -168,6 +168,11 @@ impl Scheduler {
         self.admission.admit_global(item)
     }
 
+    /// Returns stable Processor identifiers accepted by this scheduler.
+    pub fn processor_ids(&self) -> impl ExactSizeIterator<Item = ProcessorId> + '_ {
+        self.processors.ids()
+    }
+
     /// Publishes work to a selected Processor's bounded local queue.
     ///
     /// # Errors
@@ -194,10 +199,10 @@ impl Scheduler {
                 item,
             ));
         }
-        match self.processors.get(processor_id) {
+        match self.processors.iter().find(|processor| processor.id() == processor_id) {
             Some(processor) => processor.enqueue_work_item(item),
             None => Err(RejectedWorkItem::new(
-                QueueError::InvalidCapacity,
+                QueueError::UnknownProcessor(processor_id.index()),
                 item,
             )),
         }
