@@ -10,7 +10,7 @@ use super::{Scheduler, SchedulerError};
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
         let local_index =
-            self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
+            self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
 
         // Rotate the first-choice source so sustained external injection cannot
