@@ -1,7 +1,7 @@
 //! Scheduler admission and Processor queue publication API.
 use crate::processor::ProcessorId;
 use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
-use super::{Scheduler, SchedulerError};
+use super::Scheduler;
 
 impl Scheduler {
     /// Publishes externally submitted work into the bounded injection queue.
