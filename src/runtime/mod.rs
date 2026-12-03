@@ -9,7 +9,7 @@ use crate::machine::{
     MachineWorkerLease, RoutineJoinHandle,
 };
 use crate::processor::{ProcessorBinding, ProcessorId, ProcessorPool};
-use crate::routine::Routine;
+use crate::routine::{ExecutionPermit, Routine};
 
 /// Explicitly composes native Machines with logical Processors.
 ///
@@ -88,21 +88,26 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Dispatches a routine to a caller-selected Machine.
+    /// Transfers a routine already claimed by Scheduler to a selected Machine.
+    ///
+    /// Runtime preserves the established M-P composition and forwards the
+    /// execution capability without inspecting or changing Routine lifecycle.
     ///
     /// # Errors
     ///
-    /// Returns the same publication, target-resolution, or worker-channel errors as Machine.
-    pub fn dispatch_to<F>(
+    /// Returns target-resolution, permit-validation, or worker transport errors.
+    pub fn dispatch_claimed_to<F>(
         &self,
         machine_id: MachineId,
         routine: Routine,
+        permit: ExecutionPermit,
         entry: F,
     ) -> Result<RoutineJoinHandle, MachineError>
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        self.machines.dispatch_to(machine_id, routine, entry)
+        self.machines
+            .dispatch_claimed_to(machine_id, routine, permit, entry)
     }
 
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
