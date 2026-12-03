@@ -49,7 +49,7 @@ Scheduler.
 - F5 conserva topología M-P; asignación dinámica requiere ADR posterior.
 - F5.2 implementa colas global/injection/local, selección, reclamación exclusiva,
   dispatch one-shot, stealing acotado, un pump finito con coordinadores
-  concurrentes limitados por el número de Machines y cierre coordinado. Un
+  concurrentes limitados por el número de Machines, drenaje/cancelación de trabajo pendiente y cierre coordinado. Un
   scheduler autónomo en segundo plano y su política completa de
   parking/notificación quedan sujetos a la siguiente etapa F5. El parking de M
   no equivale a suspender G.
