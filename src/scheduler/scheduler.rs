@@ -6,8 +6,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::sync::atomic::AtomicUsize;
 
 use crate::machine::{MachineError, MachineId};
-use crate::processor::{ProcessorError, ProcessorId, ProcessorPool};
-use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
+use crate::processor::{ProcessorError, ProcessorPool};
+use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
 
 use super::AdmissionQueues;
@@ -173,6 +173,4 @@ impl Scheduler {
         })?;
         Ok(ActiveDispatch { scheduler: self })
     }
-
-
 }
