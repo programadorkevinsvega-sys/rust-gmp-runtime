@@ -32,12 +32,12 @@ impl SpanMapping {
             return Err(StackError::InvalidSize { requested_bytes: length });
         }
         let started = instrumented.then(Instant::now);
-        let address = memory::reserve_with_operation(length, "mmap(Go-inspired stack span)")
-            .map_err(crate::stack::protection::dispatch::map_error)?;
+        let reservation = memory::reserve_with_operation(length, "mmap(Go-inspired stack span)");
         if let Some(started) = started {
             AtomicMetrics::record_elapsed(&metrics.mmap_ns, started);
             AtomicMetrics::record_call(&metrics.mmap_calls);
         }
+        let address = reservation.map_err(crate::stack::protection::dispatch::map_error)?;
         Ok(Self {
             base: address.as_ptr() as usize,
             length,
