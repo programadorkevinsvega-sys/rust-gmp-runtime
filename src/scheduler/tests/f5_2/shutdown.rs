@@ -1,6 +1,7 @@
 //! Scheduler shutdown integration coverage.
 
 use std::error::Error;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, mpsc};
 
 use crate::queue::WorkItem;
@@ -45,5 +46,43 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
         .join()
         .map_err(|_| "shutdown thread panicked")?;
     assert!(shutdown_receiver.recv()?.is_ok());
+    Ok(())
+}
+
+
+#[test]
+fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error>> {
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let processor = scheduler.processor_ids().next().ok_or("processor missing")?;
+    let mut completions = Vec::new();
+    let mut routines = Vec::new();
+
+    for queue in 0..3 {
+        let routine = published(&stacks)?;
+        let observed = Arc::clone(&executions);
+        let mut item = WorkItem::new(routine.clone(), move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+        });
+        completions.push(item.take_completion_handle().ok_or("completion missing")?);
+        routines.push(routine);
+        match queue {
+            0 => scheduler.enqueue_local(processor, item)?,
+            1 => scheduler.publish(item)?,
+            _ => scheduler.submit(item)?,
+        }
+    }
+
+    assert_eq!(scheduler.queued_len()?, 3);
+    scheduler.shutdown()?;
+    assert_eq!(scheduler.queued_len()?, 0);
+    assert_eq!(executions.load(Ordering::SeqCst), 0);
+    for completion in completions {
+        assert!(completion.join().is_err());
+    }
+    for routine in routines {
+        assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    }
     Ok(())
 }
