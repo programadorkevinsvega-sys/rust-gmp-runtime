@@ -83,3 +83,29 @@ fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<d
     assert_eq!(second.state()?, crate::routine::RoutineState::Runnable);
     Ok(())
 }
+
+
+#[test]
+fn scheduler_pump_dispatches_concurrently_up_to_machine_capacity() -> Result<(), Box<dyn Error>> {
+    use std::sync::Barrier;
+
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
+    let barrier = Arc::new(Barrier::new(2));
+    let mut completions = Vec::new();
+
+    for _ in 0..2 {
+        let rendezvous = Arc::clone(&barrier);
+        let mut item = WorkItem::new(published(&stacks)?, move || {
+            rendezvous.wait();
+        });
+        completions.push(item.take_completion_handle().ok_or("completion missing")?);
+        scheduler.submit(item)?;
+    }
+
+    assert_eq!(scheduler.run_until_idle(2)?, 2);
+    for completion in completions {
+        assert!(completion.join().is_ok());
+    }
+    Ok(())
+}
