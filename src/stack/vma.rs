@@ -37,6 +37,14 @@ pub(super) fn read_vma_snapshot() -> Result<VmaSnapshot, StackError> {
     VmaSnapshot::from_counts(limit, current)
 }
 
+#[cfg(test)]
+pub(super) const MAPS_PATH: &str = PROCESS_MAPS_PATH;
+
+#[cfg(test)]
+pub(super) fn read_file(path: &'static str) -> Result<String, StackError> {
+    procfs::read_file(path).map_err(|source| StackError::VmaProcfs { path, source })
+}
+
 pub(super) fn read_vma_count() -> Result<u64, StackError> {
     let file = procfs::open_process_maps().map_err(|source| {
         StackError::VmaProcfs { path: PROCESS_MAPS_PATH, source }
