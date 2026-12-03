@@ -1,16 +1,37 @@
-//! Task scheduling and policy coordination.
+//! Scheduler-owned admission policy and queue coordination.
 //!
-//! F5 establishes the following ownership boundary:
-//! - Scheduler chooses runnable routines and target Processors/Machines.
-//! - Routine alone validates lifecycle transitions and issues exclusive
-//!   [`crate::routine::ExecutionPermit`] capabilities.
-//! - Processor owns queue storage and binding, but queue membership is not an
-//!   execution capability.
-//! - Machine accepts an already-claimed routine through
-//!   [`crate::machine::MachineManager::dispatch_claimed_to`] and performs only
-//!   transport and one-shot execution.
-//!
-//! This module intentionally contains no scheduling loop, global/injection
-//! queues, work stealing, or parking implementation yet. Those are subsequent
-//! F5 deliveries. Yield, Waiting, wake-up, suspension/resumption, and
-//! preemption remain outside this module's F5 scope (F6).
+//! F5.1 provides bounded local/global/injection admission and ownership-safe
+//! WorkItem transport. Routine remains the sole lifecycle/claim authority;
+//! Processor owns its local queue; Scheduler owns global and injection queues.
+//! This module deliberately does not implement selection loops, stealing,
+//! parking, shutdown coordination, or benchmarks (F5.2-F5.4).
+
+use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, WorkItem};
+
+/// Scheduler-owned shared admission queues. Capacity is explicit and bounded.
+#[derive(Debug)]
+pub struct AdmissionQueues {
+    global: GlobalQueue,
+    injection: InjectionQueue,
+}
+impl AdmissionQueues {
+    /// Creates global and external-injection queues with independent capacities.
+    pub fn new(global_capacity: usize, injection_capacity: usize) -> Result<Self, QueueError> {
+        Ok(Self { global: GlobalQueue::new(global_capacity)?, injection: InjectionQueue::new(injection_capacity)? })
+    }
+    /// Admits work submitted by the scheduler's internal producers.
+    pub fn admit_global(&self, item: WorkItem) -> Result<(), RejectedWorkItem> { self.global.try_push(item) }
+    /// Admits work submitted from outside the scheduler.
+    pub fn admit_injection(&self, item: WorkItem) -> Result<(), RejectedWorkItem> { self.injection.try_push(item) }
+    /// Takes the oldest globally admitted item.
+    pub fn take_global(&self) -> Result<Option<WorkItem>, QueueError> { self.global.try_pop() }
+    /// Takes the oldest externally injected item.
+    pub fn take_injection(&self) -> Result<Option<WorkItem>, QueueError> { self.injection.try_pop() }
+    /// Returns the number of globally queued items.
+    pub fn global_len(&self) -> Result<usize, QueueError> { self.global.len() }
+    /// Returns the number of externally injected items.
+    pub fn injection_len(&self) -> Result<usize, QueueError> { self.injection.len() }
+}
+
+#[cfg(test)]
+mod tests;
