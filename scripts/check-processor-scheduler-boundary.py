@@ -152,8 +152,8 @@ def violations(source: str):
         r")\s*::\s*(?:(?:[A-Za-z_]\w*)\s*::\s*)*scheduler\b"
     )
     for match in path_pattern.finditer(code):
-        line_number = code.count("\\n", 0, match.start()) + 1
-        found.append((line_number, match.group(0).replace("\\n", " ")))
+        line_number = code.count("\n", 0, match.start()) + 1
+        found.append((line_number, match.group(0).replace("\n", " ")))
     return found
 
 
@@ -167,7 +167,7 @@ def self_test():
         "use crate as root; use root::scheduler::Scheduler;",
         "use crate::{scheduler as sched}; fn f() { sched::Scheduler; }",
         "fn f() { crate::scheduler::Scheduler::new(); }",
-        "fn f() { crate\\n            ::scheduler::Scheduler::new(); }",
+        "fn f() { crate\n            ::scheduler::Scheduler::new(); }",
     ]
     allowed = [
         "// use crate::scheduler::Scheduler;\nuse crate::machine::Machine;",
