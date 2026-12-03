@@ -198,3 +198,30 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
     assert!(matches!(scheduler.dispatch_one(), Err(super::SchedulerError::Shutdown)));
     Ok(())
 }
+
+
+#[test]
+fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn Error>> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    let global_executions = Arc::new(AtomicUsize::new(0));
+
+    for _ in 0..2 {
+        let routine = published(&stacks)?;
+        let item = WorkItem::new(routine, || {});
+        scheduler.submit(item)?;
+    }
+
+    let observed = Arc::clone(&global_executions);
+    let global = WorkItem::new(published(&stacks)?, move || {
+        observed.fetch_add(1, Ordering::SeqCst);
+    });
+    scheduler.publish(global)?;
+
+    assert_eq!(scheduler.run_until_idle(3)?, 3);
+    assert_eq!(global_executions.load(Ordering::SeqCst), 1);
+    Ok(())
+}
