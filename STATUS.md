@@ -2,7 +2,7 @@
 
 **Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11); etapa 2 en revisión en el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). La etapa 2 permanece abierta y no se ha iniciado la etapa 3 ni la fase funcional F5.
+**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). La etapa 2 cumple sus criterios y su cierre fue aprobado por el usuario; el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17) permanece abierto y sin fusionar. La etapa 3 y la fase funcional F5 siguen bloqueadas hasta integrar el PR #17 en `main`.
 
 ## Fase funcional actual
 
@@ -13,8 +13,8 @@
 ## Etapas de desacoplamiento
 
 - **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
-- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** en curso; [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- Las etapas posteriores permanecen bloqueadas hasta el cierre completo y aprobación explícita de la etapa 2.
+- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** criterios cumplidos y cierre aprobado; integración pendiente en [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
+- La etapa 3 permanece bloqueada hasta que el PR #17 se integre en `main`.
 
 ## Estado de implementación
 
