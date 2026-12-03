@@ -49,13 +49,15 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
     Ok(())
 }
 
-
 #[test]
 fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
     let executions = Arc::new(AtomicUsize::new(0));
-    let processor = scheduler.processor_ids().next().ok_or("processor missing")?;
+    let processor = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("processor missing")?;
     let mut completions = Vec::new();
     let mut routines = Vec::new();
 
