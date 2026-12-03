@@ -2,8 +2,8 @@
 
 use std::sync::atomic::Ordering;
 
-use crate::machine::{MachineId, RoutineJoinError};
-use crate::queue::{WorkItem, WorkItemError};
+use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
+use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
 use super::{Scheduler, SchedulerError};
 
@@ -70,6 +70,16 @@ impl Scheduler {
     }
 
     pub(super) fn dispatch_item(&self, item: WorkItem, machine_id: MachineId) {
+        if let Some((completion, join)) = self.prepare_dispatch(item, machine_id) {
+            self.complete_dispatch(completion, join);
+        }
+    }
+
+    pub(super) fn prepare_dispatch(
+        &self,
+        item: WorkItem,
+        machine_id: MachineId,
+    ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
         let (routine, entry, completion) = item.into_parts();
         let routine_id = routine.id();
         let permit = match routine.try_start() {
@@ -79,7 +89,7 @@ impl Scheduler {
                     "routine {} could not be claimed: {error}",
                     routine_id.get()
                 )))));
-                return;
+                return None;
             }
         };
         let dispatched = match self.runtime.lock() {
@@ -88,16 +98,23 @@ impl Scheduler {
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "runtime manager lock poisoned: {error}"
                 )))));
-                return;
+                return None;
             }
         };
-        let join = match dispatched {
-            Ok(join) => join,
+        match dispatched {
+            Ok(join) => Some((completion, join)),
             Err(error) => {
                 drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
-                return;
+                None
             }
-        };
+        }
+    }
+
+    pub(super) fn complete_dispatch(
+        &self,
+        completion: WorkCompletionSender,
+        join: RoutineJoinHandle,
+    ) {
         let outcome = match join.join() {
             Ok(()) => Ok(()),
             Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
