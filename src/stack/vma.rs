@@ -1,4 +1,6 @@
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
+#[cfg(test)]
+use std::io::BufReader;
 
 use super::error::StackError;
 use crate::platform::procfs::{self, PROCESS_MAPS_PATH, VMA_LIMIT_PATH};
@@ -52,7 +54,7 @@ fn parse_maps_reader(reader: impl BufRead) -> Result<u64, StackError> {
             path: PROCESS_MAPS_PATH, source,
         })?;
         if bytes == 0 { break; }
-        let content = line.trim_end_matches(['\\n', '\\r']);
+        let content = line.trim_end_matches(['\n', '\r']);
         if !valid_maps_line(content) {
             return Err(StackError::MalformedVmaMaps {
                 line: count.checked_add(1).ok_or(StackError::MetricsOverflow)?,
