@@ -84,10 +84,12 @@ impl Scheduler {
         };
         let dispatched = match self.runtime.lock() {
             Ok(runtime) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
-            Err(error) => Err(crate::machine::MachineError::WorkerFailed {
-                machine_id,
-                message: format!("runtime manager lock poisoned: {error}"),
-            }),
+            Err(error) => {
+                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
+                    "runtime manager lock poisoned: {error}"
+                )))));
+                return;
+            }
         };
         let join = match dispatched {
             Ok(join) => join,
