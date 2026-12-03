@@ -68,4 +68,4 @@ pub struct GoInspiredStackMetrics {
 }
 
 mod atomic;
-pub(super) use atomic::{AtomicMetrics, RefillGuard};
+pub(super) use atomic::AtomicMetrics;

@@ -1,35 +1,11 @@
+use crate::platform::memory::{self, Access};
 use crate::stack::StackError;
-use std::ffi::{c_int, c_void};
-use std::io;
-use std::ptr;
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use super::metrics::AtomicMetrics;
-
-const PROT_NONE: c_int = 0;
-const PROT_READ: c_int = 1;
-const PROT_WRITE: c_int = 2;
-const MAP_PRIVATE: c_int = 2;
-const MAP_ANONYMOUS: c_int = 0x20;
-
-// SAFETY: Linux mmap/mprotect/munmap signatures follow their documented C ABI.
-// The mapping owner validates ranges and releases only its exact reservation.
-// Source: https://man7.org/linux/man-pages/man2/mmap.2.html
-unsafe extern "C" {
-    fn mmap(
-        address: *mut c_void,
-        length: usize,
-        protection: c_int,
-        flags: c_int,
-        file_descriptor: c_int,
-        offset: i64,
-    ) -> *mut c_void;
-    fn mprotect(address: *mut c_void, length: usize, protection: c_int) -> c_int;
-    fn munmap(address: *mut c_void, length: usize) -> c_int;
-}
 
 #[derive(Debug)]
 pub(super) struct SpanMapping {
@@ -52,42 +28,20 @@ impl SpanMapping {
         metrics: Arc<AtomicMetrics>,
         instrumented: bool,
     ) -> Result<Self, StackError> {
-        if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            return Err(StackError::UnsupportedPlatform);
-        }
         if length == 0 {
             return Err(StackError::InvalidSize {
                 requested_bytes: length,
             });
         }
         let started = instrumented.then(Instant::now);
-        // SAFETY: The nonzero length is checked and the anonymous private mapping
-        // is initially inaccessible; ownership is transferred to SpanMapping.
-        let address = unsafe {
-            mmap(
-                ptr::null_mut(),
-                length,
-                PROT_NONE,
-                MAP_PRIVATE | MAP_ANONYMOUS,
-                -1,
-                0,
-            )
-        };
+        let reservation = memory::reserve_with_operation(length, "mmap(Go-inspired stack span)");
         if let Some(started) = started {
             AtomicMetrics::record_elapsed(&metrics.mmap_ns, started);
             AtomicMetrics::record_call(&metrics.mmap_calls);
         }
-        if address as usize == usize::MAX {
-            return Err(StackError::SystemCall {
-                operation: "mmap(Go-inspired stack span)",
-                source: io::Error::last_os_error(),
-            });
-        }
-        if address.is_null() {
-            return Err(release_null_mapping(length));
-        }
+        let address = reservation.map_err(crate::stack::protection::dispatch::map_error)?;
         Ok(Self {
-            base: address as usize,
+            base: address.as_ptr() as usize,
             length,
             metrics,
             instrumented,
@@ -127,20 +81,18 @@ impl SpanMapping {
             return Err(StackError::SizeOverflow);
         }
         let started = self.instrumented.then(Instant::now);
-        // SAFETY: This page-aligned usable range lies within the live PROT_NONE
-        // span; its leading guard remains untouched and inaccessible.
-        let result = unsafe { mprotect(start as *mut c_void, usable_size, PROT_READ | PROT_WRITE) };
+        let result = memory::protect_range(
+            start,
+            usable_size,
+            Access::ReadWrite,
+            "mprotect(Go-inspired stack slot)",
+        )
+        .map_err(crate::stack::protection::dispatch::map_error);
         if let Some(started) = started {
             AtomicMetrics::record_elapsed(&self.metrics.mprotect_ns, started);
             AtomicMetrics::record_call(&self.metrics.mprotect_calls);
         }
-        if result == 0 {
-            return Ok(());
-        }
-        Err(StackError::SystemCall {
-            operation: "mprotect(Go-inspired stack slot)",
-            source: io::Error::last_os_error(),
-        })
+        result
     }
 
     pub(super) fn release(&mut self) -> Result<(), StackError> {
@@ -151,24 +103,21 @@ impl SpanMapping {
         if self.fail_release.swap(false, Ordering::SeqCst) {
             return Err(StackError::SystemCall {
                 operation: "munmap(Go-inspired stack span)",
-                source: io::Error::other("injected test failure"),
+                source: std::io::Error::other("injected test failure"),
             });
         }
         let started = self.instrumented.then(Instant::now);
-        // SAFETY: `base` and `length` are the exact reservation owned by `self`.
-        let result = unsafe { munmap(self.base as *mut c_void, self.length) };
+        let result =
+            memory::release_address(self.base, self.length, "munmap(Go-inspired stack span)")
+                .map_err(crate::stack::protection::dispatch::map_error);
         if let Some(started) = started {
             AtomicMetrics::record_elapsed(&self.metrics.munmap_ns, started);
             AtomicMetrics::record_call(&self.metrics.munmap_calls);
         }
-        if result == 0 {
+        if result.is_ok() {
             self.base = 0;
-            return Ok(());
         }
-        Err(StackError::CleanupFailure {
-            operation: "munmap(Go-inspired stack span)",
-            source: io::Error::last_os_error(),
-        })
+        result
     }
 }
 
@@ -185,6 +134,3 @@ impl Drop for SpanMapping {
         }
     }
 }
-
-mod null_mapping;
-use null_mapping::release_null_mapping;

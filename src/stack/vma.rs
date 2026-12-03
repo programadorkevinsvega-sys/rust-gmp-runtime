@@ -1,10 +1,9 @@
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::BufRead;
+#[cfg(test)]
+use std::io::BufReader;
 
 use super::error::StackError;
-
-const LIMIT_PATH: &str = "/proc/sys/vm/max_map_count";
-pub(super) const MAPS_PATH: &str = "/proc/self/maps";
+use crate::platform::procfs::{self, PROCESS_MAPS_PATH, VMA_LIMIT_PATH};
 
 /// One Linux procfs observation of the process VMA limit and current count.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,29 +33,38 @@ impl VmaSnapshot {
 }
 
 pub(super) fn read_vma_snapshot() -> Result<VmaSnapshot, StackError> {
-    let limit = parse_limit(&read_file(LIMIT_PATH)?)?;
+    let limit_contents = procfs::read_vma_limit().map_err(|source| StackError::VmaProcfs {
+        path: VMA_LIMIT_PATH,
+        source,
+    })?;
+    let limit = parse_limit(&limit_contents)?;
     let current = read_vma_count()?;
     VmaSnapshot::from_counts(limit, current)
 }
 
-fn read_file(path: &'static str) -> Result<String, StackError> {
-    fs::read_to_string(path).map_err(|source| StackError::VmaProcfs { path, source })
+#[cfg(test)]
+pub(super) fn read_file(path: &'static str) -> Result<String, StackError> {
+    procfs::read_file(path).map_err(|source| StackError::VmaProcfs { path, source })
 }
 
 pub(super) fn read_vma_count() -> Result<u64, StackError> {
-    let file = File::open(MAPS_PATH).map_err(|source| StackError::VmaProcfs {
-        path: MAPS_PATH,
+    let file = procfs::open_process_maps().map_err(|source| StackError::VmaProcfs {
+        path: PROCESS_MAPS_PATH,
         source,
     })?;
-    let mut reader = BufReader::new(file);
+    parse_maps_reader(file)
+}
+
+fn parse_maps_reader(reader: impl BufRead) -> Result<u64, StackError> {
     let mut line = String::new();
     let mut count = 0_u64;
+    let mut reader = reader;
     loop {
         line.clear();
         let bytes = reader
             .read_line(&mut line)
             .map_err(|source| StackError::VmaProcfs {
-                path: MAPS_PATH,
+                path: PROCESS_MAPS_PATH,
                 source,
             })?;
         if bytes == 0 {
@@ -95,21 +103,7 @@ pub(super) fn parse_maps_count(contents: &str) -> Result<u64, StackError> {
     if contents.is_empty() {
         return Err(StackError::MalformedVmaMaps { line: 0 });
     }
-    let mut count = 0_u64;
-    for (index, line) in contents.lines().enumerate() {
-        if !valid_maps_line(line) {
-            let line = u64::try_from(index)
-                .ok()
-                .and_then(|index| index.checked_add(1))
-                .ok_or(StackError::MetricsOverflow)?;
-            return Err(StackError::MalformedVmaMaps { line });
-        }
-        count = count.checked_add(1).ok_or(StackError::MetricsOverflow)?;
-    }
-    if count == 0 {
-        return Err(StackError::MalformedVmaMaps { line: 0 });
-    }
-    Ok(count)
+    parse_maps_reader(BufReader::new(contents.as_bytes()))
 }
 
 fn valid_maps_line(line: &str) -> bool {

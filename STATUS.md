@@ -11,7 +11,7 @@ merge commit 5a7c69aa5a79a23d87eab902d8c32e50585a113c. Etapa 3 —Machine ↔
 Processor— cerrada e integrada mediante
 [PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18),
 merge commit 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd. CI post-merge sobre ese
-commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474).
+commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474). Etapa 4 — Stack ↔ Platform — cerrada mediante PR #23; CI PR #23 run #407, 7/7 jobs, incluida cobertura all-features.
 
 ## Fase funcional actual
 
@@ -60,6 +60,7 @@ patterns. Evidencia: [workflow run #311](https://github.com/programadorkevinsveg
 - [Informe de F1](./docs/phases/phase-1-report.md).
 - [Informe de etapa 2](./docs/phases/decoupling-stage-2-report.md).
 - [Informe de etapa 3](./docs/phases/decoupling-stage-3-report.md).
+- [Informe de etapa 4](./docs/phases/decoupling-stage-4-report.md).
 - [ADR 004](./docs/decisions/004-scheduler-design.md).
 - [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md).
 - [ADR 009](./docs/decisions/009-machine-processor-boundary.md).

@@ -1,5 +1,4 @@
 use std::error::Error;
-use std::fs;
 use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -8,7 +7,8 @@ use super::StackManager;
 use super::admission::VmaAdmission;
 use super::config::StackConfig;
 use super::protection::dispatch;
-use super::vma::{MAPS_PATH, VmaSnapshot, parse_maps_count, read_vma_count, read_vma_snapshot};
+use super::vma::{VmaSnapshot, parse_maps_count, read_vma_count, read_vma_snapshot};
+use crate::platform::procfs::read_process_maps_contents;
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 1_000;
@@ -16,9 +16,9 @@ const OPERATIONS: usize = 1_000;
 #[test]
 #[ignore = "manual VMA preflight component benchmark"]
 fn vma_preflight_component_costs() -> Result<(), Box<dyn Error>> {
-    let maps = fs::read_to_string(MAPS_PATH)?;
+    let maps = read_process_maps_contents()?;
     report("procfs_read_maps", SAMPLES, || {
-        fs::read(MAPS_PATH)?;
+        read_process_maps_contents()?;
         Ok(())
     })?;
     report("parse_maps_snapshot", SAMPLES, || {

@@ -131,22 +131,24 @@ Ver [GMP model](./gmp-model.md), [scheduler](./scheduler.md), [context switching
 
 ## Frontera Stack–Platform
 
+La frontera Stack–Platform está implementada y protegida por CI (ADR 011).
+
 - **Stack** conserva el contrato y la política del allocator: tamaño usable,
   alineación, layout, guard pages, admisión, contabilidad, ownership RAII y
   ciclo de vida de cada reserva.
 - **Platform** concentra los mecanismos dependientes del sistema operativo:
-  granularidad de página, reserva/liberación de memoria virtual, protección y
-  observaciones del proceso/kernel dependientes del OS.
+  consulta de página, reserva/liberación de memoria virtual, protección y
+  acceso a observaciones procfs.
 - La dependencia permitida es `Stack -> fachada interna de Platform`. Stack no
-  selecciona ni importa backends concretos; Platform no depende de Stack ni de
-  sus tipos, errores o políticas.
-- Stack no filtra FFI, ABI ni constantes específicas del OS. Platform devuelve
-  resultados neutrales y conserva la causa de los errores nativos.
-- Esta frontera no afirma que la extracción esté implementada. No cambia la
-  estrategia actual de reserva, protección, liberación, guard pages, admisión
-  VMA ni contabilidad.
+  importa backends concretos; Platform no depende de Stack ni de sus tipos,
+  errores o políticas.
+- Las declaraciones FFI y syscalls Linux están aisladas en
+  `src/platform/memory/linux.rs`; Stack no declara FFI ni accede directamente
+  a procfs o filesystem para estas observaciones.
+- El guard `scripts/check-stack-platform-boundary.py` hace cumplir la
+  separación. La cobertura automatizada incluye los allocators feature-gated.
+- La implementación preserva la estrategia actual de reserva, protección,
+  liberación, guard pages, admisión VMA y contabilidad. No añade soporte para
+  otros sistemas operativos.
 
-La decisión y sus límites están registrados en
-[ADR 011](./decisions/011-stack-platform-boundary.md). La extracción de FFI y
-observaciones OS queda pendiente de su etapa autorizada; este documento no la
-inicia ni modifica el alcance de F5/F6.
+La implementación se integró mediante [PR #23](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/23).

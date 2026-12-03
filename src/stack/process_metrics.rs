@@ -1,7 +1,5 @@
-use std::fs;
-use std::io;
-
 use super::error::StackError;
+use crate::platform::procfs::{self, PROCESS_STATM_PATH};
 
 pub(super) struct ProcessMetrics {
     pub(super) virtual_bytes: Option<u64>,
@@ -9,55 +7,51 @@ pub(super) struct ProcessMetrics {
 }
 
 pub(super) fn read_process_metrics(page_size: usize) -> Result<ProcessMetrics, StackError> {
-    let (virtual_bytes, resident_bytes) = read_process_memory(page_size)?;
+    let Some(contents) =
+        procfs::read_process_statm().map_err(|source| StackError::ProcessMetrics {
+            path: PROCESS_STATM_PATH,
+            source,
+        })?
+    else {
+        return Ok(ProcessMetrics {
+            virtual_bytes: None,
+            resident_bytes: None,
+        });
+    };
+    let (virtual_bytes, resident_bytes) = parse_process_memory(&contents, page_size)?;
     Ok(ProcessMetrics {
-        virtual_bytes,
-        resident_bytes,
+        virtual_bytes: Some(virtual_bytes),
+        resident_bytes: Some(resident_bytes),
     })
 }
 
-fn read_process_memory(page_size: usize) -> Result<(Option<u64>, Option<u64>), StackError> {
-    const PATH: &str = "/proc/self/statm";
-
-    let contents = match fs::read_to_string(PATH) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((None, None)),
-        Err(source) => return Err(StackError::ProcessMetrics { path: PATH, source }),
-    };
-
-    // Linux documents statm's resident-page value as an approximation.
+fn parse_process_memory(contents: &str, page_size: usize) -> Result<(u64, u64), StackError> {
     let mut fields = contents.split_whitespace();
-    let virtual_pages = parse_process_pages(fields.next(), PATH)?;
-    let resident_pages = parse_process_pages(fields.next(), PATH)?;
-    let page_size = match u64::try_from(page_size) {
-        Ok(page_size) => page_size,
-        Err(source) => {
-            return Err(StackError::IntegerConversion {
-                operation: "system page size",
-                source,
-            });
-        }
-    };
+    let virtual_pages = parse_process_pages(fields.next(), PROCESS_STATM_PATH)?;
+    let resident_pages = parse_process_pages(fields.next(), PROCESS_STATM_PATH)?;
+    let page_size = u64::try_from(page_size).map_err(|source| StackError::IntegerConversion {
+        operation: "system page size",
+        source,
+    })?;
     let virtual_bytes = virtual_pages
         .checked_mul(page_size)
         .ok_or(StackError::MetricsOverflow)?;
     let resident_bytes = resident_pages
         .checked_mul(page_size)
         .ok_or(StackError::MetricsOverflow)?;
-    Ok((Some(virtual_bytes), Some(resident_bytes)))
+    Ok((virtual_bytes, resident_bytes))
 }
 
 fn parse_process_pages(value: Option<&str>, path: &'static str) -> Result<u64, StackError> {
     let value = value.ok_or(StackError::MalformedProcessMetrics { path })?;
-    match value.parse() {
-        Ok(pages) => Ok(pages),
-        Err(source) => Err(StackError::ProcessMetricsParse { path, source }),
-    }
+    value
+        .parse()
+        .map_err(|source| StackError::ProcessMetricsParse { path, source })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{StackError, parse_process_pages, read_process_metrics};
+    use super::{StackError, parse_process_memory, parse_process_pages, read_process_metrics};
 
     #[test]
     fn reads_linux_process_metrics() -> Result<(), StackError> {
@@ -71,11 +65,17 @@ mod tests {
 
     #[test]
     fn rejects_malformed_process_page_counts() {
-        assert!(parse_process_pages(None, "/proc/self/statm").is_err());
-        assert!(parse_process_pages(Some("bad"), "/proc/self/statm").is_err());
+        assert!(parse_process_pages(None, super::PROCESS_STATM_PATH).is_err());
+        assert!(parse_process_pages(Some("bad"), super::PROCESS_STATM_PATH).is_err());
         assert!(matches!(
-            parse_process_pages(Some("42"), "/proc/self/statm"),
+            parse_process_pages(Some("42"), super::PROCESS_STATM_PATH),
             Ok(42)
         ));
+    }
+
+    #[test]
+    fn converts_process_pages_without_losing_units() -> Result<(), StackError> {
+        assert_eq!(parse_process_memory("10 4 0 0", 4096)?, (40960, 16384));
+        Ok(())
     }
 }

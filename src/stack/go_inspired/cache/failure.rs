@@ -53,7 +53,7 @@ pub(super) fn combine_failure(
     }
 }
 
-pub(super) fn record_failure(
+pub(in crate::stack::go_inspired) fn record_failure(
     metrics: &AtomicMetrics,
     original: StackError,
     allocation: bool,

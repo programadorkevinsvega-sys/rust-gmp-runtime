@@ -1,53 +1,49 @@
 use std::ptr::NonNull;
 
-use super::StackError;
+use super::super::error::StackError;
+use crate::platform::memory::{self, MemoryError};
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(in crate::stack) fn page_size() -> Result<usize, StackError> {
-    super::linux_x86_64::page_size()
+    memory::page_size().map_err(map_error)
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(in crate::stack) fn page_size() -> Result<usize, StackError> {
-    Err(StackError::UnsupportedPlatform)
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(in crate::stack) fn reserve(length: usize) -> Result<NonNull<u8>, StackError> {
-    super::linux_x86_64::reserve(length)
+    memory::reserve(length).map_err(map_error)
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(in crate::stack) fn reserve(_length: usize) -> Result<NonNull<u8>, StackError> {
-    Err(StackError::UnsupportedPlatform)
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(in crate::stack) fn enable_stack(
     base: NonNull<u8>,
     guard_size: usize,
     usable_size: usize,
 ) -> Result<(), StackError> {
-    super::linux_x86_64::enable_stack(base, guard_size, usable_size)
+    memory::enable_stack(base, guard_size, usable_size).map_err(map_error)
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(in crate::stack) fn enable_stack(
-    _base: NonNull<u8>,
-    _guard_size: usize,
-    _usable_size: usize,
-) -> Result<(), StackError> {
-    Err(StackError::UnsupportedPlatform)
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(in crate::stack) fn release(base: NonNull<u8>, length: usize) -> Result<(), StackError> {
-    super::linux_x86_64::release(base, length)
+    memory::release(base, length).map_err(map_error)
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(in crate::stack) fn release(_base: NonNull<u8>, _length: usize) -> Result<(), StackError> {
-    Err(StackError::UnsupportedPlatform)
+pub(in crate::stack) fn map_error(error: MemoryError) -> StackError {
+    match error {
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        MemoryError::UnsupportedPlatform => StackError::UnsupportedPlatform,
+        MemoryError::InvalidSystemValue { operation, value } => {
+            StackError::InvalidSystemValue { operation, value }
+        }
+        MemoryError::SystemCall { operation, source } => {
+            StackError::SystemCall { operation, source }
+        }
+        MemoryError::CleanupFailure { operation, source } => {
+            StackError::CleanupFailure { operation, source }
+        }
+        MemoryError::IntegerConversion { operation, source } => {
+            StackError::IntegerConversion { operation, source }
+        }
+        MemoryError::CleanupAfterFailure { original, cleanup } => StackError::CleanupAfterFailure {
+            original: Box::new(map_error(*original)),
+            cleanup: Box::new(map_error(*cleanup)),
+        },
+    }
 }
 
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
