@@ -60,11 +60,10 @@ fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), B
     Ok(())
 }
 
-
 #[test]
 fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Box<dyn Error>> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
@@ -82,7 +81,7 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     assert_eq!(scheduler.queued_len()?, 1);
     assert!(scheduler.dispatch_one()?);
     assert!(!scheduler.dispatch_one()?);
-    assert_eq!(completion.join(), Ok(()));
+    assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     Ok(())
