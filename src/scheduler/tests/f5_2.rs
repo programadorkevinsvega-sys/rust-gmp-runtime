@@ -4,7 +4,6 @@ use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
 
-
 fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
     let routine = Routine::new(stacks, RoutineMetadata::new())?;
     routine.publish()?;
@@ -18,7 +17,10 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
-    let processor = scheduler.processor_ids().next().ok_or("processor missing")?;
+    let processor = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("processor missing")?;
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
@@ -61,8 +63,8 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
 
 #[test]
 fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box<dyn Error>> {
-    use std::sync::{Arc, Barrier};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::Scheduler::new(2, 4, 4, 4)?);
@@ -73,14 +75,24 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     let mut first = WorkItem::new(routine.clone(), move || {
         first_count.fetch_add(1, Ordering::SeqCst);
     });
-    let first_completion = first.take_completion_handle().ok_or("first completion missing")?;
-    scheduler.enqueue_local(scheduler.processor_ids().next().ok_or("processor missing")?, first)?;
+    let first_completion = first
+        .take_completion_handle()
+        .ok_or("first completion missing")?;
+    scheduler.enqueue_local(
+        scheduler
+            .processor_ids()
+            .next()
+            .ok_or("processor missing")?,
+        first,
+    )?;
 
     let second_count = Arc::clone(&executions);
     let mut second = WorkItem::new(routine.clone(), move || {
         second_count.fetch_add(1, Ordering::SeqCst);
     });
-    let second_completion = second.take_completion_handle().ok_or("second completion missing")?;
+    let second_completion = second
+        .take_completion_handle()
+        .ok_or("second completion missing")?;
     scheduler.submit(second)?;
 
     let barrier = Arc::new(Barrier::new(3));
@@ -98,8 +110,16 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     });
 
     barrier.wait();
-    assert!(first_thread.join().map_err(|_| "first dispatcher panicked")??);
-    assert!(second_thread.join().map_err(|_| "second dispatcher panicked")??);
+    assert!(
+        first_thread
+            .join()
+            .map_err(|_| "first dispatcher panicked")??
+    );
+    assert!(
+        second_thread
+            .join()
+            .map_err(|_| "second dispatcher panicked")??
+    );
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
     assert_eq!(executions.load(Ordering::SeqCst), 1);
@@ -118,10 +138,12 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
     let item = WorkItem::without_payload(routine);
     let rejection = scheduler.submit(item).unwrap_err();
     assert!(matches!(rejection.error(), QueueError::SchedulerClosed));
-    assert!(matches!(scheduler.dispatch_one(), Err(super::super::SchedulerError::Shutdown)));
+    assert!(matches!(
+        scheduler.dispatch_one(),
+        Err(super::super::SchedulerError::Shutdown)
+    ));
     Ok(())
 }
-
 
 #[test]
 fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn Error>> {
@@ -181,8 +203,14 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
 
     assert!(shutdown_receiver.try_recv().is_err());
     release.wait();
-    assert!(dispatch_thread.join().map_err(|_| "dispatcher panicked")??);
-    shutdown_thread.join().map_err(|_| "shutdown thread panicked")?;
+    assert!(
+        dispatch_thread
+            .join()
+            .map_err(|_| "dispatcher panicked")??
+    );
+    shutdown_thread
+        .join()
+        .map_err(|_| "shutdown thread panicked")?;
     assert!(shutdown_receiver.recv()?.is_ok());
     Ok(())
 }
