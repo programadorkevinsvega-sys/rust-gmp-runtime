@@ -18,6 +18,7 @@ pub(crate) fn open_process_maps() -> Result<BufReader<File>, io::Error> {
     File::open(PROCESS_MAPS_PATH).map(BufReader::new)
 }
 
+#[cfg(test)]
 pub(crate) fn read_process_maps_contents() -> Result<String, io::Error> {
     read_file(PROCESS_MAPS_PATH)
 }
