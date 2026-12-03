@@ -105,6 +105,11 @@ def violations(source: str):
     code = mask_non_code(source)
     aliases = set()
     found = []
+    for alias_match in re.finditer(
+        r"\\b(?:pub\\s*(?:\\([^)]*\\))?\\s*)?extern\\s+crate\\s+self\\s+as\\s+([A-Za-z_]\\w*)\\s*;",
+        code,
+    ):
+        aliases.add(alias_match.group(1))
     statements = list(re.finditer(
         r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);", code, flags=re.S
     ))
@@ -165,6 +170,7 @@ def self_test():
         "use super::scheduler::Scheduler;",
         "use crate::scheduler as sched;",
         "use crate as root; use root::scheduler::Scheduler;",
+        "extern crate self as root; fn f() { root::scheduler::Scheduler; }",
         "use crate::{scheduler as sched}; fn f() { sched::Scheduler; }",
         "fn f() { crate::scheduler::Scheduler::new(); }",
         "fn f() { crate\n            ::scheduler::Scheduler::new(); }",
