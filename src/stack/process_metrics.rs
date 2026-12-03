@@ -8,12 +8,22 @@ pub(super) struct ProcessMetrics {
 
 pub(super) fn read_process_metrics(page_size: usize) -> Result<ProcessMetrics, StackError> {
     let Some(contents) = procfs::read_process_statm().map_err(|source| {
-        StackError::ProcessMetrics { path: PROCESS_STATM_PATH, source }
-    })? else {
-        return Ok(ProcessMetrics { virtual_bytes: None, resident_bytes: None });
+        StackError::ProcessMetrics {
+            path: PROCESS_STATM_PATH,
+            source,
+        }
+    })?
+    else {
+        return Ok(ProcessMetrics {
+            virtual_bytes: None,
+            resident_bytes: None,
+        });
     };
     let (virtual_bytes, resident_bytes) = parse_process_memory(&contents, page_size)?;
-    Ok(ProcessMetrics { virtual_bytes: Some(virtual_bytes), resident_bytes: Some(resident_bytes) })
+    Ok(ProcessMetrics {
+        virtual_bytes: Some(virtual_bytes),
+        resident_bytes: Some(resident_bytes),
+    })
 }
 
 fn parse_process_memory(contents: &str, page_size: usize) -> Result<(u64, u64), StackError> {
@@ -21,16 +31,23 @@ fn parse_process_memory(contents: &str, page_size: usize) -> Result<(u64, u64), 
     let virtual_pages = parse_process_pages(fields.next(), PROCESS_STATM_PATH)?;
     let resident_pages = parse_process_pages(fields.next(), PROCESS_STATM_PATH)?;
     let page_size = u64::try_from(page_size).map_err(|source| StackError::IntegerConversion {
-        operation: "system page size", source,
+        operation: "system page size",
+        source,
     })?;
-    let virtual_bytes = virtual_pages.checked_mul(page_size).ok_or(StackError::MetricsOverflow)?;
-    let resident_bytes = resident_pages.checked_mul(page_size).ok_or(StackError::MetricsOverflow)?;
+    let virtual_bytes = virtual_pages
+        .checked_mul(page_size)
+        .ok_or(StackError::MetricsOverflow)?;
+    let resident_bytes = resident_pages
+        .checked_mul(page_size)
+        .ok_or(StackError::MetricsOverflow)?;
     Ok((virtual_bytes, resident_bytes))
 }
 
 fn parse_process_pages(value: Option<&str>, path: &'static str) -> Result<u64, StackError> {
     let value = value.ok_or(StackError::MalformedProcessMetrics { path })?;
-    value.parse().map_err(|source| StackError::ProcessMetricsParse { path, source })
+    value
+        .parse()
+        .map_err(|source| StackError::ProcessMetricsParse { path, source })
 }
 
 #[cfg(test)]
@@ -51,7 +68,10 @@ mod tests {
     fn rejects_malformed_process_page_counts() {
         assert!(parse_process_pages(None, super::PROCESS_STATM_PATH).is_err());
         assert!(parse_process_pages(Some("bad"), super::PROCESS_STATM_PATH).is_err());
-        assert!(matches!(parse_process_pages(Some("42"), super::PROCESS_STATM_PATH), Ok(42)));
+        assert!(matches!(
+            parse_process_pages(Some("42"), super::PROCESS_STATM_PATH),
+            Ok(42)
+        ));
     }
 
     #[test]
