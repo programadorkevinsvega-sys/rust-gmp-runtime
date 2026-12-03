@@ -8,7 +8,7 @@ use crate::routine::{RoutineId, RoutineState};
 #[derive(Debug)]
 pub enum QueueError {
     /// Scheduler admission has been closed.
-    SchedulerClosed,
+    AdmissionClosed,
     /// Requested Processor identity does not exist in the owning pool.
     UnknownProcessor(usize),
     /// Queue capacity was configured as zero.
@@ -37,7 +37,7 @@ pub enum QueueError {
 impl fmt::Display for QueueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SchedulerClosed => f.write_str("scheduler admission is closed"),
+            Self::AdmissionClosed => f.write_str("queue admission is closed"),
             Self::UnknownProcessor(index) => write!(f, "unknown Processor index {index}"),
             Self::InvalidCapacity => f.write_str("queue capacity must be non-zero"),
             Self::Full { capacity } => write!(f, "queue is full (capacity {capacity})"),
