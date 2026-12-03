@@ -1,6 +1,6 @@
 # PHASE REPORT
 
-**Estado:** criterios técnicos satisfechos y cierre de etapa 2 aprobado por el usuario en esta conversación. PR #17 permanece abierto y sin fusionar; la etapa 3 sigue bloqueada hasta integrar este PR.
+**Estado:** etapa 2 cerrada, aprobada e integrada en `main` mediante el PR #17. Merge commit: `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. La etapa 3 queda habilitada para planificación, pero no se inicia sin la autorización correspondiente.
 **PR:** [#17 — refactor(scheduler): separate Processor ingress from Machine routing](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17).
 **Alcance:** etapa 2 del plan de desacoplamiento arquitectónico. No corresponde a la F2 funcional de rutinas y stacks, que ya tiene su propio informe.
 
@@ -116,11 +116,11 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 13. Pending work
 
-- Integrar el PR #17 en `main` antes de iniciar la etapa 3. La aprobación conversacional cierra la etapa en cuanto a alcance y aceptación, pero no sustituye la integración del cambio.
-- Si se añade cualquier commit antes del merge, volver a exigir los seis jobs verdes en el HEAD exacto.
+- La integración de esta etapa quedó completada mediante el merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`.
+- La etapa 3 requiere planificación y autorización explícita; no se inicia automáticamente por el merge.
 
 ## 14. Next phase
 
-Etapa 3 del desacoplamiento arquitectónico, únicamente después de integrar el PR #17 en `main`. La fase funcional F5 —Scheduler G-M-P— permanece bloqueada hasta completar las etapas de desacoplamiento requeridas.
+Etapa 3 del desacoplamiento arquitectónico. La fase funcional F5 —Scheduler G-M-P— permanece bloqueada hasta completar las etapas de desacoplamiento requeridas.
 
-**Aprobación humana:** cierre aprobado por el usuario en esta conversación. Esta aprobación no registra una review de GitHub ni ejecuta el merge.
+**Aprobación humana:** cierre e integración autorizados explícitamente por el usuario. PR #17 fusionado en `main`.
