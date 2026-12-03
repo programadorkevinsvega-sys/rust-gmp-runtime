@@ -1,6 +1,6 @@
 # Informe de planificación — Etapa 3: Machine ↔ Processor
 
-**Estado:** implementación en curso en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador. La primera ronda de CI detectó call sites residuales y formato; se corrigieron en commits posteriores y la validación se está repitiendo.
+**Estado:** implementación y validación técnica completadas en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador, sin merge y pendiente de aprobación humana.
 **Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 **CI de base:** run #247, 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
@@ -83,7 +83,8 @@ El guard arquitectónico debe permitir la única capa de composición y no debe 
 - [x] Implementación inicial: MachineManager desacoplado de Processor mediante bootstrap thread-bound; composición y snapshot M-P trasladados a runtime.
 - [x] Tests de integración migrados a MachineProcessorManager y test unitario de MachineManager sin Processor.
 - [x] Guard bidireccional Machine ↔ Processor integrado al job de fronteras arquitectónicas.
-- [ ] Validación de CI 6/6 y corrección de todos los hallazgos.
-- [ ] Informe final y aprobación humana.
+- [x] CI 6/6 verde en push run #269 y pull_request run #270 sobre `4895b7b30abd191e3a36279489ed0d131846fc35`.
+- [x] Informe técnico de etapa 3 publicado.
+- [ ] Aprobación humana para retirar el borrador y autorizar merge.
 
-**Nota:** la implementación inicial está en validación. Este documento no declara la etapa cerrada ni autoriza merge.
+**Nota:** el cierre técnico está listo para revisión humana. La etapa no se declara cerrada ni se fusiona sin aprobación explícita.
