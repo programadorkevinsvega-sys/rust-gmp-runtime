@@ -96,6 +96,7 @@ fn concurrent_workers_cannot_claim_the_same_routine() -> Result<(), Box<dyn Erro
                     | RoutineError::InvalidContextStackBounds
                     | RoutineError::InsufficientContextStack
                     | RoutineError::UnsupportedContextArchitecture
+                    | RoutineError::ExecutionPermitMismatch
                     | RoutineError::ContextAlreadyStarted
                     | RoutineError::ContextUnavailableWhileRunning
                     | RoutineError::SchedulingCounterOverflow) => Err(other),

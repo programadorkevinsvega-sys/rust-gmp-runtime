@@ -1,170 +1,134 @@
-//! Checked routine entry and return around the architecture switch.
+//! Low-level context transfer, independent from routines and scheduling.
 
+use super::error::ContextError;
 use super::machine::MachineContext;
-use crate::routine::{Routine, RoutineError, RoutinePanicPayload, RoutineRunError};
 use std::num::NonZeroUsize;
+
+pub(crate) type ContextPanicPayload = Box<dyn std::any::Any + Send + 'static>;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) struct SwitchFrame {
     pub(crate) scheduler: *mut MachineContext,
     pub(crate) routine: *mut MachineContext,
-    pub(crate) invoke_entry: unsafe fn(*mut ()) -> Result<(), RoutinePanicPayload>,
+    pub(crate) invoke_entry: unsafe fn(*mut ()) -> Result<(), ContextPanicPayload>,
     pub(crate) entry_data: *mut (),
-    pub(crate) outcome: Option<Result<(), RoutinePanicPayload>>,
-    pub(crate) permit: Option<crate::routine::ExecutionPermit>,
+    pub(crate) outcome: Option<Result<(), ContextPanicPayload>>,
 }
 
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(crate) fn run_once<F>(_routine: &Routine, _entry: F) -> Result<(), RoutineRunError>
-where
-    F: FnOnce() + std::panic::UnwindSafe,
-{
-    Err(RoutineError::UnsupportedContextArchitecture.into())
-}
-
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-pub(crate) fn run_once_with_permit<F>(
-    _routine: &Routine,
-    _entry: F,
-    _permit: crate::routine::ExecutionPermit,
-) -> Result<(), RoutineRunError>
-where
-    F: FnOnce() + std::panic::UnwindSafe,
-{
-    Err(RoutineError::UnsupportedContextArchitecture.into())
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) fn run_once<F>(routine: &Routine, entry: F) -> Result<(), RoutineRunError>
-where
-    F: FnOnce() + std::panic::UnwindSafe,
-{
-    run_once_inner(routine, entry, None)
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) fn run_once_with_permit<F>(
-    routine: &Routine,
+/// Runs an entry on a prepared machine context. Lifecycle and stack ownership
+/// remain with the caller.
+///
+/// # Safety
+///
+/// `initial_stack_pointer` must point into the live, writable stack allocation
+/// owned by the caller, must satisfy the target ABI's initial-entry alignment
+/// and layout, and must not overlap the currently executing stack. That
+/// allocation must remain alive and must not be unmapped or repurposed until
+/// this function returns. `context` must be valid, exclusively borrowed for
+/// this transfer, and stored outside the destination stack allocation. The caller must
+/// hold the lifecycle capability that authorizes this one-shot execution and
+/// must prevent concurrent or reentrant use of the context.
+///
+/// # Errors
+///
+/// Returns an error when the target has no supported context backend.
+pub(crate) unsafe fn run_once<F>(
+    context: &mut MachineContext,
+    initial_stack_pointer: usize,
     entry: F,
-    permit: crate::routine::ExecutionPermit,
-) -> Result<(), RoutineRunError>
+) -> Result<Result<(), ContextPanicPayload>, ContextError>
 where
     F: FnOnce() + std::panic::UnwindSafe,
 {
-    run_once_inner(routine, entry, Some(permit))
-}
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    {
+        drop((context, initial_stack_pointer, entry));
+        return Err(ContextError::UnsupportedArchitecture);
+    }
 
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn run_once_inner<F>(
-    routine: &Routine,
-    entry: F,
-    supplied_permit: Option<crate::routine::ExecutionPermit>,
-) -> Result<(), RoutineRunError>
-where
-    F: FnOnce() + std::panic::UnwindSafe,
-{
-    let bounds = routine.stack_bounds()?;
-    let initial_stack_pointer = MachineContext::initial_stack_pointer(bounds)?;
-    let mut context = routine.inner.lock_context()?;
-    if context.started {
-        return Err(RoutineError::ContextAlreadyStarted.into());
-    }
-    let permit = match supplied_permit {
-        Some(permit) => permit,
-        None => routine.try_start()?,
-    };
-    let mut scheduler = MachineContext::empty();
-    let routine_context = &mut context.machine as *mut MachineContext;
-    let mut entry = Some(entry);
-    let mut frame = SwitchFrame {
-        scheduler: &mut scheduler,
-        routine: routine_context,
-        invoke_entry: invoke_entry::<F>,
-        entry_data: (&mut entry as *mut Option<F>).cast(),
-        outcome: None,
-        permit: Some(permit),
-    };
-    context.started = true;
-    context
-        .machine
-        .initialize(initial_stack_pointer, &mut frame as *mut _ as *mut ());
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let mut scheduler = MachineContext::empty();
+        let mut entry = Some(entry);
+        let mut frame = SwitchFrame {
+            scheduler: &mut scheduler,
+            routine: context,
+            invoke_entry: invoke_entry::<F>,
+            entry_data: (&mut entry as *mut Option<F>).cast(),
+            outcome: None,
+        };
+        context.initialize(
+            initial_stack_pointer,
+            (&mut frame as *mut SwitchFrame).cast(),
+        );
 
-    // SAFETY: The permit has moved the routine to Running; its owned stack and
-    // context stay locked and stable until the trampoline marks it Dead.
-    unsafe {
-        super::arch::x86_64::switch(&mut scheduler, &context.machine);
-    }
-    let outcome = frame
-        .outcome
-        .take()
-        .unwrap_or_else(|| abort_context("routine trampoline returned without an outcome"));
-    let permit = match frame.permit.take() {
-        Some(permit) => permit,
-        None => abort_context("scheduler resumed before the routine completed its permit"),
-    };
-    let completion = if outcome.is_err() {
-        permit.complete_after_panic()
-    } else {
-        permit.complete()
-    };
-    if let Err(error) = completion {
-        abort_context(&format!(
-            "routine completion failed after scheduler return: {error}"
-        ));
-    }
-    context.saved_stack_pointer = Some(
-        context
-            .machine
+        // SAFETY: The caller supplies an ABI-prepared pointer into a live stack
+        // allocation distinct from the scheduler stack, holds the execution
+        // permit, and keeps both contexts exclusively locked and alive until
+        // this one-shot transfer returns.
+        unsafe { super::arch::x86_64::switch(&mut scheduler, context) };
+
+        let outcome = match frame.outcome.take() {
+            Some(outcome) => outcome,
+            None => abort_context("routine trampoline returned without an outcome"),
+        };
+        if context
             .saved_stack_pointer()
             .and_then(NonZeroUsize::new)
-            .ok_or(RoutineError::InvalidContextStackBound { value: 0 })?,
-    );
-    match outcome {
-        Ok(()) => Ok(()),
-        Err(payload) => Err(RoutineRunError::Panicked(payload)),
+            .is_none()
+        {
+            abort_context("context switch returned without saving its stack pointer");
+        }
+        Ok(outcome)
     }
 }
 
+/// Enters a prepared routine context from the architecture bootstrap.
+///
+/// # Safety
+///
+/// `frame_pointer` must point to a live, initialized `SwitchFrame` on the
+/// suspended scheduler stack. Its context pointers and entry slot must remain
+/// valid and exclusively owned for the complete transfer back to the scheduler.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
-    // SAFETY: The scheduler frame remains live on its suspended stack until
-    // this routine switches back; the initial context stores its exact address.
+pub(crate) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
+    // SAFETY: The initial context stores the address of the live frame on the
+    // suspended scheduler stack.
     let (invoke_entry, entry_data) = unsafe {
         let frame = &*frame_pointer;
         (frame.invoke_entry, frame.entry_data)
     };
-    // The Rust callback catches unwind before returning to this extern "C"
-    // frame, so no panic can cross the assembly boundary.
-    // SAFETY: The entry pointer references the live typed slot on the suspended
-    // scheduler stack and is invoked exactly once.
+    // SAFETY: The entry slot remains live until the callback returns.
     let outcome = unsafe { invoke_entry(entry_data) };
-    // SAFETY: The scheduler frame remains live and suspended until we switch
-    // back; the routine owns the frame exclusively while executing.
+    // SAFETY: The frame remains live and exclusively owned by this routine.
     let frame = unsafe { &mut *frame_pointer };
     frame.outcome = Some(outcome);
-
-    // SAFETY: The live frame owns both contexts and the execution permit until
-    // control has returned to the scheduler stack.
+    // SAFETY: Both contexts are owned by the live frame and the scheduler stack
+    // remains suspended until this transfer completes.
     let routine_context = unsafe { &mut *frame.routine };
-    // SAFETY: The suspended scheduler frame remains live during this transfer.
+    // SAFETY: The scheduler context is valid and does not alias the routine.
     let scheduler_context = unsafe { &*frame.scheduler };
-    // SAFETY: Completion has moved the routine to Dead, and both contexts are
-    // valid and nonaliasing for the duration of this switch.
+    // SAFETY: The saved scheduler context and routine context remain live.
     unsafe { super::arch::x86_64::switch(routine_context, scheduler_context) };
-    abort_context("completed routine context was resumed");
+    abort_context("completed context was resumed");
 }
 
+/// Invokes the one-shot entry stored in the suspended scheduler frame.
+///
+/// # Safety
+///
+/// `entry_data` must point to a live `Option<F>` slot initialized with exactly
+/// one entry value; this function consumes that value at most once.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-unsafe fn invoke_entry<F>(entry_data: *mut ()) -> Result<(), RoutinePanicPayload>
+unsafe fn invoke_entry<F>(entry_data: *mut ()) -> Result<(), ContextPanicPayload>
 where
     F: FnOnce() + std::panic::UnwindSafe,
 {
-    // SAFETY: `run_once` keeps the typed entry slot alive on the suspended
-    // scheduler stack until this callback has returned.
+    // SAFETY: run_once keeps the typed entry slot alive on the scheduler stack.
     let entry = unsafe { (*entry_data.cast::<Option<F>>()).take() };
     let entry = match entry {
         Some(entry) => entry,
-        None => abort_context("routine trampoline invoked an empty entry"),
+        None => abort_context("context trampoline invoked an empty entry"),
     };
     std::panic::catch_unwind(entry)
 }

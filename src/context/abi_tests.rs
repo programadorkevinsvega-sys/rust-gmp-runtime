@@ -67,7 +67,10 @@ fn context_switch_preserves_callee_saved_registers() -> Result<(), Box<dyn Error
         .map_err(|error| format!("context test lock poisoned: {error}"))?;
     let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let stack = manager.allocate()?;
-    let stack_pointer = MachineContext::initial_stack_pointer(stack.bounds())?;
+    let stack_pointer = MachineContext::initial_stack_pointer(
+        stack.bounds().usable_start,
+        stack.bounds().usable_end,
+    )?;
     let mut scheduler = MachineContext::empty();
     let mut routine = MachineContext::empty();
     let mut frame = ContextSwitchFrame {
