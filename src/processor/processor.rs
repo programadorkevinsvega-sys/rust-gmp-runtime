@@ -105,7 +105,8 @@ impl Processor {
                     QueueError::RoutineNotRunnable { routine_id, state } => {
                         ProcessorError::RoutineNotRunnable { routine_id, state }
                     }
-                    QueueError::InvalidCapacity
+                    QueueError::UnknownProcessor(_)
+                    | QueueError::InvalidCapacity
                     | QueueError::Full { .. }
                     | QueueError::Routine(_)
                     | QueueError::LockPoisoned(_)
