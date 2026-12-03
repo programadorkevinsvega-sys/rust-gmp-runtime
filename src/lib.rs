@@ -1,5 +1,7 @@
 //! Rust GMP runtime building blocks.
 
+mod platform;
+
 mod context;
 /// Native worker Machines and their Processor lifecycle.
 pub mod machine;
