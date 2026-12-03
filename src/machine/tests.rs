@@ -125,6 +125,19 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
     let mut machines = MachineManager::start(2, Arc::new(NoopBootstrap))?;
     assert_eq!(machines.machine_ids().count(), 2);
     assert_eq!(machines.machines()?.len(), 2);
+
+    let stack_manager =
+        StackManager::new(crate::stack::StackConfig::new(32 * 1024)?)?;
+    let routine = new_routine(&stack_manager)?;
+    let target = machines
+        .machine_ids()
+        .next()
+        .ok_or(MachineError::EmptyWorkerSet)?;
+    machines
+        .dispatch_to(target, routine.clone(), || {})?
+        .join()?;
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+
     machines.shutdown()?;
     assert!(
         machines
