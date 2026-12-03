@@ -1,9 +1,9 @@
 # Informe de planificación — Etapa 3: Machine ↔ Processor
 
-**Estado:** implementación y validación técnica completadas en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador, sin merge y pendiente de aprobación humana.
+**Estado:** implementación, auditoría técnica y validación CI completadas en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador, sin merge y pendiente de aprobación humana.
 **Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
-**CI de base:** run #247, 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
+**CI vigente del HEAD `b8070c8d894bad097eab61aeafea11d43677644c`:** push run #287 (`47046209083`) y pull_request run #288 (`47046211823`), ambos 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
 **Decisión:** [ADR 009](../decisions/009-machine-processor-boundary.md).
 
 ## 1. Objetivo
