@@ -166,7 +166,6 @@ impl Scheduler {
     }
 }
 
-
 impl Drop for Scheduler {
     fn drop(&mut self) {
         if let Err(error) = self.shutdown() {
