@@ -115,7 +115,15 @@ impl Processor {
                 }
             })
     }
-    /// Returns the number of items waiting in this Processor's local queue.\n    ///\n    /// # Errors\n    /// Returns an error if the Processor lock or local queue lock is poisoned.\n    pub fn local_queue_len(&self) -> Result<usize, ProcessorError> {\n        let inner = self.lock_inner()?;\n        inner.queue.len().map_err(ProcessorError::Queue)\n    }\n    /// Removes the oldest local item selected by Scheduler policy.
+    /// Returns the number of items waiting in this Processor's local queue.
+    ///
+    /// # Errors
+    /// Returns an error if the Processor lock or local queue lock is poisoned.
+    pub fn local_queue_len(&self) -> Result<usize, ProcessorError> {
+        let inner = self.lock_inner()?;
+        inner.queue.len().map_err(ProcessorError::Queue)
+    }
+    /// Removes the oldest local item selected by Scheduler policy.
     ///
     /// This is a mechanical queue operation; it does not claim the Routine.
     ///
