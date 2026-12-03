@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crate::machine::{MachineError, MachineManager, MachineState, RoutineJoinError};
+use crate::machine::{MachineError, MachineId, MachineManager, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
 use crate::stack::{StackConfig, StackManager};
@@ -161,5 +161,20 @@ fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), 
         Err(MachineError::DispatchRejected { .. })
     ));
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    Ok(())
+}
+
+#[test]
+fn unknown_machine_target_is_rejected_before_routine_publication() -> Result<(), Box<dyn Error>> {
+    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let processors = Arc::new(ProcessorPool::new(1)?);
+    let machines = MachineManager::start(processors)?;
+    let routine = new_routine(&stack_manager)?;
+    let unknown = MachineId::new(usize::MAX);
+    assert!(matches!(
+        machines.dispatch_to(unknown, routine.clone(), || {}),
+        Err(MachineError::UnknownMachine { machine_id }) if machine_id == unknown
+    ));
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Created);
     Ok(())
 }
