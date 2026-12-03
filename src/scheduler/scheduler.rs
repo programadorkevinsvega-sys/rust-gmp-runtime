@@ -12,6 +12,8 @@ use crate::runtime::MachineProcessorManager;
 
 use super::AdmissionQueues;
 
+mod admission;
+mod lifecycle;
 mod selection;
 
 /// Errors returned by scheduler construction or a dispatch operation.
@@ -122,94 +124,6 @@ impl Scheduler {
         })
     }
 
-    /// Publishes externally submitted work into the bounded injection queue.
-    ///
-    /// # Errors
-    /// Returns the exact WorkItem on capacity/queue errors, or Shutdown after closure.
-    pub fn submit(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        let lifecycle = match self.lifecycle.lock() {
-            Ok(lifecycle) => lifecycle,
-            Err(error) => {
-                drop(error.into_inner());
-                return Err(RejectedWorkItem::new(
-                    QueueError::LockPoisoned("scheduler lifecycle lock poisoned".into()),
-                    item,
-                ));
-            }
-        };
-        if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::SchedulerClosed,
-                item,
-            ));
-        }
-        self.admission.admit_injection(item)
-    }
-
-    /// Publishes scheduler-internal work into the bounded global queue.
-    ///
-    /// # Errors
-    /// Returns the exact WorkItem if admission fails or the scheduler is closed.
-    pub fn publish(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        let lifecycle = match self.lifecycle.lock() {
-            Ok(lifecycle) => lifecycle,
-            Err(error) => {
-                drop(error.into_inner());
-                return Err(RejectedWorkItem::new(
-                    QueueError::LockPoisoned("scheduler lifecycle lock poisoned".into()),
-                    item,
-                ));
-            }
-        };
-        if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::LockPoisoned("scheduler is shut down".into()),
-                item,
-            ));
-        }
-        self.admission.admit_global(item)
-    }
-
-    /// Returns stable Processor identifiers accepted by this scheduler.
-    pub fn processor_ids(&self) -> impl ExactSizeIterator<Item = ProcessorId> + '_ {
-        self.processors.ids()
-    }
-
-    /// Publishes work to a selected Processor's bounded local queue.
-    ///
-    /// # Errors
-    /// Returns the original item if the Processor is unknown, queue admission fails,
-    /// or scheduler admission has closed.
-    pub fn enqueue_local(
-        &self,
-        processor_id: ProcessorId,
-        item: WorkItem,
-    ) -> Result<(), RejectedWorkItem> {
-        let lifecycle = match self.lifecycle.lock() {
-            Ok(lifecycle) => lifecycle,
-            Err(error) => {
-                drop(error.into_inner());
-                return Err(RejectedWorkItem::new(
-                    QueueError::LockPoisoned("scheduler lifecycle lock poisoned".into()),
-                    item,
-                ));
-            }
-        };
-        if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::LockPoisoned("scheduler is shut down".into()),
-                item,
-            ));
-        }
-        match self.processors.iter().find(|processor| processor.id() == processor_id) {
-            Some(processor) => processor.enqueue_work_item(item),
-            None => Err(RejectedWorkItem::new(
-                QueueError::UnknownProcessor(processor_id.index()),
-                item,
-            )),
-        }
-    }
-
     /// Selects one item, claims its Routine, dispatches it, and waits for its outcome.
     ///
     /// Selection prefers the next Processor's local queue, then injection/global
@@ -245,36 +159,6 @@ impl Scheduler {
             dispatched += 1;
         }
         Ok(dispatched)
-    }
-
-    /// Returns the number of queued external and internal work items.
-    ///
-    /// # Errors
-    /// Returns an error if either admission queue lock is poisoned.
-    pub fn queued_len(&self) -> Result<usize, SchedulerError> {
-        let injection = self.admission.injection_len().map_err(SchedulerError::Queue)?;
-        let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        Ok(injection.saturating_add(global))
-    }
-
-    /// Closes admission, waits for active dispatch operations, then stops and
-    /// joins every Machine worker. Repeated shutdown is safe.
-    ///
-    /// # Errors
-    /// Returns the first lifecycle synchronization or Machine shutdown failure.
-    pub fn shutdown(&mut self) -> Result<(), SchedulerError> {
-        {
-            let mut lifecycle = self.lifecycle.lock().map_err(|error| {
-                SchedulerError::Synchronization(error.to_string())
-            })?;
-            lifecycle.closed = true;
-            while lifecycle.active_dispatches != 0 {
-                lifecycle = self.idle.wait(lifecycle).map_err(|error| {
-                    SchedulerError::Synchronization(error.to_string())
-                })?;
-            }
-        }
-        self.runtime.shutdown().map_err(SchedulerError::Machine)
     }
 
     fn begin_dispatch(&self) -> Result<ActiveDispatch<'_>, SchedulerError> {
