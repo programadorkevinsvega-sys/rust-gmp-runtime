@@ -2,10 +2,15 @@
 use std::ptr::NonNull;
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Access { None, ReadWrite }
+pub(crate) enum Access {
+    #[cfg(feature = "allocator-benchmark")]
+    None,
+    ReadWrite,
+}
 
 #[derive(Debug)]
 pub(crate) enum MemoryError {
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     UnsupportedPlatform,
     InvalidSystemValue { operation: &'static str, value: i64 },
     SystemCall { operation: &'static str, source: std::io::Error },
@@ -20,7 +25,7 @@ mod linux;
 
 pub(crate) fn page_size() -> Result<usize, MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { return linux::page_size(); }
+    { linux::page_size() }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     { Err(MemoryError::UnsupportedPlatform) }
 }
@@ -33,7 +38,7 @@ pub(crate) fn reserve_with_operation(
     length: usize, operation: &'static str,
 ) -> Result<NonNull<u8>, MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { return linux::reserve(length, operation); }
+    { linux::reserve(length, operation) }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     { let _ = (length, operation); Err(MemoryError::UnsupportedPlatform) }
 }
@@ -50,7 +55,7 @@ pub(crate) fn protect_range(
     address: usize, length: usize, access: Access, operation: &'static str,
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { return linux::protect(address, length, access, operation); }
+    { linux::protect(address, length, access, operation) }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     { let _ = (address, length, access, operation); Err(MemoryError::UnsupportedPlatform) }
 }
@@ -63,11 +68,12 @@ pub(crate) fn release_address(
     address: usize, length: usize, operation: &'static str,
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { return linux::release(address, length, operation); }
+    { linux::release(address, length, operation) }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     { let _ = (address, length, operation); Err(MemoryError::UnsupportedPlatform) }
 }
 
+#[cfg(feature = "allocator-benchmark")]
 pub(crate) fn discard_range(
     address: usize, length: usize, operation: &'static str,
 ) -> Result<(), MemoryError> {
