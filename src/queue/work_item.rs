@@ -90,6 +90,7 @@ pub struct WorkItem {
     entry: WorkEntry,
     completion_sender: Sender<WorkItemResult>,
     completion_receiver: Option<Receiver<WorkItemResult>>,
+    legacy_routine_only: bool,
 }
 impl WorkItem {
     /// Creates a work item with an owned, one-shot execution payload and result channel.
@@ -103,6 +104,7 @@ impl WorkItem {
             entry: Box::new(entry),
             completion_sender,
             completion_receiver: Some(completion_receiver),
+            legacy_routine_only: false,
         }
     }
 
@@ -110,7 +112,21 @@ impl WorkItem {
     ///
     /// New scheduling code should use new and supply the real one-shot closure.
     pub fn without_payload(routine: Routine) -> Self {
-        Self::new(routine, || {})
+        let mut item = Self::new(routine, || {});
+        item.legacy_routine_only = true;
+        item
+    }
+
+    /// Converts a compatibility-only item to its routine without losing a real payload.
+    ///
+    /// Conversion is allowed only when the item was created without a payload and
+    /// its completion handle was never taken. Otherwise the original item is returned.
+    pub fn into_legacy_routine(self) -> Result<Routine, Self> {
+        if !self.legacy_routine_only || self.completion_receiver.is_none() {
+            return Err(self);
+        }
+        let Self { routine, .. } = self;
+        Ok(routine)
     }
 
     /// Returns the routine carried by this item.
