@@ -1,24 +1,17 @@
 # ADR 001: Separar el mecanismo de contexto del ciclo de vida de Routine
 
-- Estado: Aceptado para implementación en este PR.
-- Contexto: el backend de contexto importaba Routine, RoutineError,
-  RoutinePanicPayload y ExecutionPermit, mientras que Routine almacenaba
-  MachineContext. Esto invertía la dirección de dependencia y mezclaba el
-  mecanismo ABI/stack-switch con la política de ciclo de vida.
-- Decisión: context solo recibe un MachineContext, límites numéricos de stack y
-  una entrada FnOnce. Devuelve un resultado de contexto tipado y un payload de
-  pánico opaco. routine conserva ownership del stack, locks, estado, permisos y
-  finalización. La dependencia permitida es routine -> context; la inversa
-  queda prohibida.
-- Alternativas: (1) mantener SwitchFrame con tipos de Routine en context,
-  coste: dependencia circular y pruebas de bajo nivel ligadas al lifecycle;
-  (2) introducir traits dinámicos para Routine/Context, coste: abstracción
-  innecesaria en un límite privado y posible indirección en el camino caliente.
-- Consecuencias: el backend puede probarse sin crear una Routine; el ciclo de
-  vida puede cambiar sin alterar la ABI. Se preserva la API pública
-  Routine::run_once.
-- Riesgos: la frontera raw-pointer/Assembly sigue siendo delicada; se mantiene
-  encapsulada en context y se conserva la batería de pruebas ABI y de pánico.
-- Validación: prueba de bounds, stack de ejecución, retorno al scheduler,
-  registros callee-saved, control words x87/MXCSR, payload de pánico y
-  scripts/check.sh.
+- Estado: Aceptado e implementado en el PR #11.
+- Contexto: el backend de contexto importaba tipos de Routine y de su ciclo de vida. Eso invertía la dirección de dependencia y mezclaba el mecanismo ABI/stack-switch con la política de ejecución.
+- Decisión: `context` recibe únicamente un `MachineContext`, un stack pointer inicial y una entrada `FnOnce`. Devuelve un resultado de contexto tipado y un payload de pánico opaco. `routine` conserva la propiedad del stack, los locks, el estado, los permisos y la finalización. La dependencia permitida es `routine -> context`; la inversa queda prohibida.
+- Frontera `unsafe`: `context::switch::run_once` es `unsafe` porque sus precondiciones incluyen recursos que solo conoce el propietario de la rutina. El único caller de producción es `Routine::run_once_inner`, donde se mantiene el bloque `unsafe` explícito. No se oculta la operación detrás de una API segura que acepte punteros o límites arbitrarios. El código de arquitectura y el trampoline mantienen sus propias operaciones `unsafe` encapsuladas en `context`.
+- Invariantes exigidas al caller:
+  1. El stack pointer inicial se calcula a partir de los límites utilizables del stack asignado a esa misma Routine; respeta la alineación ABI y deja espacio para el red zone. La asignación permanece viva, writable y sin reutilizar durante toda la transferencia, y no se solapa con el stack llamador.
+  2. El `MachineContext` se mantiene bajo un lock mutable exclusivo durante todo el cambio y está almacenado fuera del stack destino. No se permite ejecución concurrente ni reentrante del mismo contexto.
+  3. El `ExecutionPermit` debe pertenecer a la misma instancia de Routine (comprobado con `Arc::ptr_eq`) y autoriza la transición desde `Running`. Un permiso ajeno se rechaza antes del salto; al descartarse, conserva la semántica de abandono de su rutina propietaria.
+  4. El `SwitchFrame` y el slot tipado de la entrada viven en el stack llamador suspendido hasta el retorno. El trampoline consume el `FnOnce` como máximo una vez y guarda el resultado antes de cambiar de vuelta.
+  5. La entrada se ejecuta dentro de `catch_unwind`: el payload de pánico se transporta como dato y nunca atraviesa el frame Assembly/FFI. Tras volver al stack llamador, Routine guarda el stack pointer, completa el permiso como `Completed` o `Panicked` y devuelve el payload original al caller.
+  6. El backend verifica que exista un resultado y que el stack pointer haya sido guardado. Si el trampoline viola el protocolo o se reanuda un contexto terminal, aborta en lugar de continuar con estado inconsistente.
+- Assembly/ABI: el backend x86_64 System V guarda y restaura RSP, la dirección de continuación, registros callee-saved, x87 control word y MXCSR. Los offsets y tamaño de `MachineContext` están fijados mediante aserciones de compilación y cubiertos por pruebas ABI.
+- Alternativas: (1) mantener tipos de Routine en context, coste: dependencia inversa y pruebas de bajo nivel ligadas al lifecycle; (2) introducir traits dinámicos para Routine/Context, coste: abstracción innecesaria en un límite privado y posible indirección en el camino caliente.
+- Consecuencias: el backend puede probarse sin crear una Routine; el ciclo de vida puede cambiar sin alterar la ABI. Se preserva la API pública `Routine::run_once`.
+- Validación: límites del stack, stack de ejecución, retorno al stack llamador, registros callee-saved, control words x87/MXCSR, payload de pánico, permiso cruzado, fronteras arquitectónicas, Clippy, tests y documentación en CI. No se añade fuzz/model-based target ni benchmark en este cambio: no se modifica el algoritmo de planificación ni se amplía el alcance a suspensión/reanudación.
