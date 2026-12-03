@@ -25,7 +25,7 @@ impl LocalWorkQueue {
     pub fn try_pop(&self) -> Result<Option<WorkItem>, QueueError> {
         self.0.try_pop()
     }
-    /// Returns the number of queued items.
+    /// Removes the newest item for a thief Processor.\n    ///\n    /// # Errors\n    /// Returns QueueError if synchronization or queue invariants fail.\n    pub fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {\n        self.0.try_steal()\n    }\n    /// Returns the number of queued items.
     ///
     /// # Errors
     /// Returns QueueError if the queue mutex is poisoned.
