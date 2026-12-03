@@ -64,7 +64,7 @@ fn workers_bind_distinct_processors_and_register_machine_identity_in_thread_tls(
 #[test]
 fn shutdown_wakes_and_joins_every_worker() -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(2)?);
-    let mut manager = MachineManager::start(Arc::clone(&processors))?;
+    let mut manager = MachineProcessorManager::start(Arc::clone(&processors))?;
     manager.shutdown()?;
     manager.shutdown()?;
 
@@ -94,7 +94,7 @@ fn startup_failure_rolls_back_workers_and_preserves_existing_binding() -> Result
     let binding = second.bind_current()?;
 
     assert!(matches!(
-        MachineManager::start(Arc::clone(&processors)),
+        MachineProcessorManager::start(Arc::clone(&processors)),
         Err(MachineError::WorkerFailed { .. })
     ));
     assert_eq!(first.state()?, ProcessorState::Unowned);

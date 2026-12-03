@@ -3,10 +3,10 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
+use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::representation::MachineSnapshot;
-use super::MachineWorkerBootstrap;
 
 #[path = "worker/control.rs"]
 mod control;
@@ -37,12 +37,7 @@ impl Worker {
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
-                execution::run_worker(
-                    id,
-                    bootstrap,
-                    Arc::clone(&thread_control),
-                    receiver,
-                )
+                execution::run_worker(id, bootstrap, Arc::clone(&thread_control), receiver)
             })
             .map_err(|source| MachineError::ThreadSpawn {
                 machine_id: id,

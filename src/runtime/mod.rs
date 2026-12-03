@@ -60,13 +60,17 @@ impl MachineWorkerBootstrap for ProcessorBootstrap {
     }
 }
 
-impl<'processor> MachineWorkerLease for ProcessorBinding<'processor> {}
+impl MachineWorkerLease for ProcessorBinding<'_> {}
 
 impl MachineProcessorManager {
     /// Starts the established one-Processor-per-Machine topology.
     ///
     /// Binding is acquired inside each native worker thread and released on
     /// that same thread during shutdown or startup rollback.
+    ///
+    /// # Errors
+    ///
+    /// Returns the Machine startup or rollback failure.
     pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
         let worker_count = processors.len();
         let bootstrap = Arc::new(ProcessorBootstrap {
@@ -85,6 +89,10 @@ impl MachineProcessorManager {
     }
 
     /// Dispatches a routine to a caller-selected Machine.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same publication, target-resolution, or worker-channel errors as Machine.
     pub fn dispatch_to<F>(
         &self,
         machine_id: MachineId,
@@ -98,6 +106,10 @@ impl MachineProcessorManager {
     }
 
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a Machine snapshot cannot be read.
     pub fn machines(&self) -> Result<Vec<MachineProcessorSnapshot>, MachineError> {
         let snapshots = self.machines.machines()?;
         Ok(self
@@ -112,6 +124,10 @@ impl MachineProcessorManager {
     }
 
     /// Stops and joins every Machine, releasing all Processor bindings.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first stop, worker, or join failure.
     pub fn shutdown(&mut self) -> Result<(), MachineError> {
         self.machines.shutdown()
     }

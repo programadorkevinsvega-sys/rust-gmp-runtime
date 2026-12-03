@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 
 use crate::machine::{MachineState, RoutineJoinHandle};
-use crate::runtime::MachineProcessorManager;
 use crate::processor::{ProcessorPool, ProcessorState};
+use crate::runtime::MachineProcessorManager;
 use crate::routine::{Routine, RoutineCompletion, RoutineMetadata, RoutineState};
 use crate::stack::{StackConfig, StackManager};
 

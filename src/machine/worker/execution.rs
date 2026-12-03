@@ -6,9 +6,7 @@ use crate::routine::RoutineRunError;
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
-use crate::machine::{
-    MachineError, MachineId, MachineWorkerBootstrap, RoutineJoinError,
-};
+use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap, RoutineJoinError};
 
 thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };

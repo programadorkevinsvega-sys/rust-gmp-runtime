@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use crate::routine::Routine;
 
+use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
 use super::worker::Worker;
-use super::MachineWorkerBootstrap;
 
 /// Owns native worker threads and their command/lifecycle state.
 ///
@@ -46,10 +46,10 @@ impl MachineManager {
                 Err(error) => return Err(manager.rollback(error)),
             };
             manager.workers.push(worker);
-            let startup = manager.workers.last().map_or(
-                Err(MachineError::EmptyWorkerSet),
-                Worker::wait_started,
-            );
+            let startup = manager
+                .workers
+                .last()
+                .map_or(Err(MachineError::EmptyWorkerSet), Worker::wait_started);
             if let Err(error) = startup {
                 return Err(manager.rollback(error));
             }

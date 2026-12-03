@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use rust_gmp_runtime::runtime::MachineProcessorManager;
 use rust_gmp_runtime::processor::ProcessorPool;
+use rust_gmp_runtime::runtime::MachineProcessorManager;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::{StackConfig, StackManager};
 

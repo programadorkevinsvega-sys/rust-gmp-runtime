@@ -8,6 +8,10 @@ use super::MachineId;
 /// destroyed on that same thread and is held for the complete worker lifetime.
 pub trait MachineWorkerBootstrap: Debug + Send + Sync + 'static {
     /// Acquires this worker's thread-bound resource lease.
+    ///
+    /// # Errors
+    ///
+    /// Returns a description of the resource acquisition failure.
     fn bind_current(
         &self,
         machine_id: MachineId,
