@@ -1,6 +1,6 @@
 use std::error::Error;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use crate::processor::{ProcessorError, ProcessorPool, ProcessorState};
@@ -143,13 +143,17 @@ fn legacy_dequeue_preserves_real_work_items_and_completion() -> Result<(), Box<d
     let mut item = WorkItem::new(routine, move || {
         observed.fetch_add(1, Ordering::SeqCst);
     });
-    let completion = item.take_completion_handle().ok_or("missing completion handle")?;
-    processor.enqueue_work_item(item).map_err(|rejected| {
-        std::io::Error::other(rejected.error().to_string())
-    })?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("missing completion handle")?;
+    processor
+        .enqueue_work_item(item)
+        .map_err(|rejected| std::io::Error::other(rejected.error().to_string()))?;
 
     let mut binding = processor.bind_current()?;
-    let error = binding.dequeue().expect_err("legacy dequeue must reject a payload-bearing item");
+    let error = binding
+        .dequeue()
+        .expect_err("legacy dequeue must reject a payload-bearing item");
     let ProcessorError::WorkItemRequiresFullDequeue(item) = error else {
         return Err("unexpected dequeue error".into());
     };
