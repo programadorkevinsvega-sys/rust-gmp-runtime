@@ -4,7 +4,6 @@ use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
 
-use super::super::AdmissionQueues;
 
 fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
     let routine = Routine::new(stacks, RoutineMetadata::new())?;
@@ -42,7 +41,7 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = super::Scheduler::new(2, 4, 4, 4)?;
+    let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let victim = *processors.get(1).ok_or("victim processor missing")?;
     let routine = published(&stacks)?;
@@ -66,7 +65,7 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = Arc::new(super::Scheduler::new(2, 4, 4, 4)?);
+    let scheduler = Arc::new(super::super::Scheduler::new(2, 4, 4, 4)?);
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
 
@@ -111,7 +110,7 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
 #[test]
 fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let mut scheduler = super::Scheduler::new(1, 2, 2, 2)?;
+    let scheduler = super::super::Scheduler::new(1, 2, 2, 2)?;
     scheduler.shutdown()?;
     scheduler.shutdown()?;
 
@@ -130,7 +129,7 @@ fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    let scheduler = super::super::Scheduler::new(1, 4, 4, 4)?;
     let global_executions = Arc::new(AtomicUsize::new(0));
 
     for _ in 0..2 {
@@ -184,6 +183,6 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
     release.wait();
     assert!(dispatch_thread.join().map_err(|_| "dispatcher panicked")??);
     shutdown_thread.join().map_err(|_| "shutdown thread panicked")?;
-    shutdown_receiver.recv()?.map_err(std::io::Error::other)?;
+    assert!(shutdown_receiver.recv()?.is_ok());
     Ok(())
 }
