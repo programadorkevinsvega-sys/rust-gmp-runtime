@@ -39,12 +39,10 @@ pub(in crate::stack) fn map_error(error: MemoryError) -> StackError {
         MemoryError::IntegerConversion { operation, source } => {
             StackError::IntegerConversion { operation, source }
         }
-        MemoryError::CleanupAfterFailure { original, cleanup } => {
-            StackError::CleanupAfterFailure {
-                original: Box::new(map_error(*original)),
-                cleanup: Box::new(map_error(*cleanup)),
-            }
-        }
+        MemoryError::CleanupAfterFailure { original, cleanup } => StackError::CleanupAfterFailure {
+            original: Box::new(map_error(*original)),
+            cleanup: Box::new(map_error(*cleanup)),
+        },
     }
 }
 
