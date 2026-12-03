@@ -2,7 +2,7 @@
 
 **Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación, auditoría técnica y CI final completados (push #289 y pull_request #290, ambos 6/6) sobre `48fabd78caa86064a7093b074ddcce8a4a4a1b30`. PR #18 permanece abierto en borrador y sin fusionar, pendiente de aprobación humana explícita para el merge. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
+**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación, auditoría técnica y CI final completados (push #304 y pull_request #305, ambos 6/6) sobre `ed6bc17a44271e81df883f0ae1972c097c51bba1`. PR #18 permanece abierto en borrador y sin fusionar, pendiente de aprobación humana explícita para el merge. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
 
 ## Fase funcional actual
 
