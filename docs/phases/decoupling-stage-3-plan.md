@@ -3,7 +3,7 @@
 **Estado:** implementación, auditoría técnica y validación CI completadas en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador, sin merge y pendiente de aprobación humana.
 **Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
-**CI vigente del HEAD `b8070c8d894bad097eab61aeafea11d43677644c`:** push run #287 (`47046209083`) y pull_request run #288 (`47046211823`), ambos 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
+**CI vigente del HEAD `48fabd78caa86064a7093b074ddcce8a4a4a1b30`:** push run #289 (`47059960253`) y pull_request run #290 (`47059965133`), ambos completados con éxito, 6/6 jobs (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
 **Decisión:** [ADR 009](../decisions/009-machine-processor-boundary.md).
 
 ## 1. Objetivo
@@ -83,8 +83,8 @@ El guard arquitectónico debe permitir la única capa de composición y no debe 
 - [x] Implementación inicial: MachineManager desacoplado de Processor mediante bootstrap thread-bound; composición y snapshot M-P trasladados a runtime.
 - [x] Tests de integración migrados a MachineProcessorManager y test unitario de MachineManager que ejecuta dispatch sin Processor.
 - [x] Guard bidireccional Machine ↔ Processor integrado al job de fronteras arquitectónicas.
-- [x] CI 6/6 verde en push run #282 y pull_request run #283 sobre `789e14e7dbafec483a6d71b898e50d1ef2abd861`.
+- [x] CI final 6/6 verde en push run #289 y pull_request run #290 sobre `48fabd78caa86064a7093b074ddcce8a4a4a1b30`.
 - [x] Informe técnico de etapa 3 publicado.
-- [ ] Aprobación humana para retirar el borrador y autorizar merge.
+- [x] Auditoría final y CI 6/6 completados en ambos eventos sobre el HEAD definitivo.\n- [ ] Aprobación humana para retirar el borrador y autorizar merge.
 
 **Nota:** el cierre técnico está listo para revisión humana. La etapa no se declara cerrada ni se fusiona sin aprobación explícita.
