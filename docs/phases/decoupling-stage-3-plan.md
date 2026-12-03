@@ -1,14 +1,14 @@
 # Informe de planificación — Etapa 3: Machine ↔ Processor
 
 **Estado:** iniciada por autorización explícita del usuario; auditoría y planificación en curso. No hay cambios funcionales implementados ni PR de implementación abierto.
-**Rama de trabajo:** `stage-3/machine-processor-boundary`.
+**Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 **CI de base:** run #247, 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
-**Decisión arquitectónica:** [ADR 009](../decisions/009-machine-processor-boundary.md).
+**Decisión:** [ADR 009](../decisions/009-machine-processor-boundary.md).
 
 ## 1. Objetivo
 
-Separar el ciclo de vida de Machines (threads nativos) de la capacidad lógica Processor, retirando la asociación permanente M-P de la administración de Machine. La etapa cambia ownership y dependencias; no implementa planificación ni altera la semántica one-shot existente.
+Separar ownership y administración de Machines (threads nativos) y Processors (capacidad lógica), moviendo la asociación M-P existente a una capa de composición explícita. Se preserva el contrato de F4: un Processor por worker Machine durante su vida. No se implementa Scheduler ni se cambia el comportamiento one-shot.
 
 ## 2. Inventario de acoplamiento actual
 
@@ -16,7 +16,7 @@ Separar el ciclo de vida de Machines (threads nativos) de la capacidad lógica P
 |---|---|
 | `src/machine/thread_manager.rs` | `MachineManager` retiene `Arc<ProcessorPool>`, enumera Processors y crea un Worker por Processor. |
 | `src/machine/worker.rs` | `Worker::spawn` recibe `ProcessorId` y `Arc<ProcessorPool>`. |
-| `src/machine/worker/execution.rs` | El worker resuelve el Processor, hace `bind_current()` y retiene `ProcessorBinding` durante el loop. |
+| `src/machine/worker/execution.rs` | El worker resuelve Processor, hace `bind_current()` y retiene `ProcessorBinding` durante el loop. |
 | `src/machine/worker/control.rs` | `WorkerControl` conserva `ProcessorId`. |
 | `src/machine/machine.rs` | `MachineSnapshot` expone `processor_id`; estados describen el Processor asignado. |
 | `src/machine/error.rs` | El error de Machine incluye `EmptyProcessorPool`. |
@@ -25,57 +25,63 @@ Separar el ciclo de vida de Machines (threads nativos) de la capacidad lógica P
 | `src/processor/local_queue.rs` | Cola local y deduplicación pertenecen al Processor. |
 | `src/machine/tests.rs` | Verifica asociación uno-a-uno, TLS de Machine y liberación de Processor al drop. |
 | `src/machine/tests/dispatch.rs` | Dispatch, concurrencia, panic, shutdown y rechazo por MachineId. |
+| `src/machine/tests/dispatch/stress.rs` | Stress de 1/2/4 M, 128/1.000/10.000 G y verificación de Processor liberado. |
 | `src/processor/tests.rs` | Binding exclusivo, cola y publicación remota independientes. |
-| `docs/decisions/008-processor-scheduler-boundary.md` | Establece la frontera Scheduler → Processor/Machine, pero conserva la asociación M-P en Worker. |
+| `benches/machine_dispatch.rs` | Bench integrado construye MachineManager a partir de ProcessorPool. |
+| `benches/machine_dispatch_stabilized.rs` | Harness integrado repite la misma composición. |
+| `benches/machine_dispatch_stabilized/stages.rs` | Bench aislado de Processor queue y binding; no necesita Machine. |
+| `docs/decisions/008-processor-scheduler-boundary.md` | Define Scheduler → Processor/Machine, pero conserva asociación M-P dentro de Worker. |
+
+La búsqueda de código en el repositorio encontró 13 referencias de `MachineManager`, 6 de `processor_id`, 13 de `ProcessorPool` y 4 de `ProcessorBinding`. Los call sites están en los módulos anteriores, STATUS, PHASES, ADR 008 y benchmarks; se comprobarán nuevamente durante implementación.
 
 ## 3. Hallazgo arquitectónico principal
 
-El worker mantiene un ProcessorBinding durante toda su vida, pero el dispatch one-shot usa un canal directo de comandos y no consume la cola local. Por ello, el vínculo actual impone una dependencia de ciclo de vida sin ser parte del camino de ejecución. MachineManager también determina la cardinalidad de Machines indirectamente a partir del número de Processors.
+El worker mantiene un ProcessorBinding durante toda su vida, pero el dispatch one-shot usa un canal directo de comandos y no consume la cola local. La asociación sí forma parte del contrato de F4.2/F4.3 y debe preservarse. El defecto es que MachineManager, Worker y sus snapshots administran/conocen directamente Processor, en lugar de delegar esa composición.
 
-## 4. Alcance propuesto de implementación
+## 4. Alcance de implementación
 
-1. Hacer que MachineManager cree Machines a partir de una cantidad explícita, sin recibir ni retener ProcessorPool.
-2. Retirar ProcessorId de Worker, WorkerControl y MachineSnapshot.
-3. Retirar la resolución/binding de Processor del loop de ejecución de Machine.
-4. Mantener ProcessorPool y ProcessorBinding autónomos, con los contratos y pruebas existentes.
-5. Añadir guard arquitectónico bidireccional Machine ↔ Processor.
-6. Adaptar todos los call sites, tests, benchmarks y documentación.
-7. Mantener intactos dispatch_to, ExecutionPermit, context switching, join, panic, shutdown y rollback.
+1. Hacer que MachineManager administre threads/commands/state/stop/join sin tipos Processor.
+2. Introducir una fachada/capa de composición (propuesta: `MachineProcessorManager`) que retenga ProcessorPool y MachineManager, cree un worker por Processor y proporcione el bootstrap para adquirir/mantener el binding en el thread propietario.
+3. Hacer genérico/abstracto el bootstrap del Worker para que Machine no importe Processor.
+4. Retirar ProcessorId de WorkerControl y MachineSnapshot; exponer la asociación mediante snapshot compuesto de la capa de composición cuando corresponda.
+5. Mantener ProcessorPool y ProcessorBinding autónomos.
+6. Añadir guard arquitectónico bidireccional: los dominios Machine y Processor no se importan entre sí; la composición explícita puede depender de ambos.
+7. Adaptar call sites, pruebas, benchmarks, documentación y mapa de módulos.
+8. Mantener dispatch_to, ExecutionPermit, context switching, join, panic, shutdown, rollback y topología M-P existentes.
 
 ## 5. Fuera de alcance
 
-Scheduler real, loop de planificación, asignación M-P, colas globales/injection, Work Stealing, parking/unparking, fairness, yield/reanudación, preemption, timers, I/O, nuevas primitivas, nuevas dependencias y optimizaciones de rendimiento.
+Scheduler real, loop de planificación, selección/asignación dinámica M-P, colas globales/injection, Work Stealing, parking/unparking, fairness, yield/reanudación, preemption, timers, I/O, nuevas primitivas, nuevas dependencias y optimizaciones de rendimiento.
 
 ## 6. Criterios de aceptación
 
-- Machine no importa ni almacena tipos de Processor y viceversa.
-- Machine IDs y Processor IDs tienen ciclos de vida independientes.
-- Se puede crear cualquier cardinalidad positiva de Machines y Processors de forma independiente.
-- Tests de Machine no necesitan ProcessorPool; tests de Processor no necesitan MachineManager.
-- El binding de Processor sigue siendo exclusivo y thread-bound.
+- Machine puro no importa ni almacena tipos Processor; Processor puro no importa ni almacena tipos Machine.
+- La asociación M-P existente se conserva y vive en la capa de composición.
+- El binding se adquiere y libera en el thread propietario; nunca se transfiere.
+- Tests unitarios de Machine pueden correr sin ProcessorPool y tests de Processor sin MachineManager.
+- Tests de composición verifican cardinalidad uno-a-uno, asociación, rollback y shutdown.
 - Dispatch one-shot conserva ejecución exactly-once, errores, panic, rollback y shutdown.
 - CI ejecuta los seis controles existentes y el guard bidireccional.
 - Informe final documenta resultados reales y limitaciones.
 - No se fusiona el PR ni se inicia etapa 4 sin autorización explícita.
 
-## 7. Riesgos y decisiones pendientes de auditoría
+## 7. Riesgos y restricciones de F4
 
-- Revisar todos los call sites de MachineManager fuera de los archivos ya inspeccionados antes de cambiar la firma pública.
-- Revisar si snapshots/documentación/benchmarks dependen de processor_id.
-- Verificar que ningún contrato de F4 exija asociación permanente uno-a-uno; si lo exige, detener la implementación y resolver el conflicto antes de modificar comportamiento.
-- Mantener claro que Processor queue no se consume en esta etapa: hacerlo sería Scheduler y está expresamente excluido.
-- Revisar los errores de startup/shutdown para no degradar rollback al eliminar la inicialización del binding.
+PHASES.md F4.2 exige asociación/desasociación M-P y F4.3 exige pruebas de esa asociación. Por ello, eliminar el vínculo o permitir cardinalidades independientes en la ruta integrada sería una regresión contractual y queda descartado. La refactorización debe conservar el comportamiento de F4 y mover únicamente el ownership de la composición.
 
-## 8. Estado de ejecución
+El guard arquitectónico debe permitir la única capa de composición y no debe bloquear el flujo de bootstrap por falso positivo. El bootstrap no puede devolver un ProcessorBinding a otro thread: debe adquirirlo, retenerlo y soltarlo localmente dentro del worker.
+
+## 8. Estado
 
 - [x] CI base verificado 6/6.
-- [x] Rama de etapa 3 creada desde el HEAD auditado.
-- [x] Inventario inicial de Machine/Processor y pruebas revisado.
-- [x] ADR 009 redactado con frontera y criterios.
-- [ ] Auditoría de todos los call sites y contratos F4.
+- [x] Rama creada desde el HEAD auditado.
+- [x] Inventario inicial de Machine/Processor, pruebas y benchmarks revisado.
+- [x] Contrato F4 revisado; se corrigió el diseño inicial para preservar asociación M-P.
+- [x] ADR 009 y plan actualizados.
+- [ ] Auditoría de call sites públicos y contratos de startup/shutdown completa.
 - [ ] Implementación.
 - [ ] Tests y guard arquitectónico.
 - [ ] CI 6/6 verde.
 - [ ] Informe final y aprobación humana.
 
-**Nota:** este documento no declara la etapa cerrada ni autoriza merge. Es el plan de trabajo para la implementación controlada.
+**Nota:** este documento no declara la etapa cerrada ni autoriza merge. Es el plan de implementación controlada.
