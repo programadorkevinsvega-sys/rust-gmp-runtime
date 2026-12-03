@@ -10,10 +10,8 @@ use super::published;
 
 #[test]
 fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(), Box<dyn Error>> {
-    use std::sync::{Arc, Barrier, mpsc};
-
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = Arc::new(super::super::Scheduler::new(1, 2, 2, 2)?);
+    let scheduler = Arc::new(super::super::super::Scheduler::new(1, 2, 2, 2)?);
     let entered = Arc::new(Barrier::new(2));
     let release = Arc::new(Barrier::new(2));
 
