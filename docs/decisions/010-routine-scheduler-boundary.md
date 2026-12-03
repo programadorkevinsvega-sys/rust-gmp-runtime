@@ -48,8 +48,9 @@ Scheduler.
 - Entradas de cola pueden quedar obsoletas; Routine decide si se reclaman.
 - F5 conserva topología M-P; asignación dinámica requiere ADR posterior.
 - F5.2 implementa colas global/injection/local, selección, reclamación exclusiva,
-  dispatch one-shot, stealing acotado, un pump finito con coordinadores
-  concurrentes limitados por el número de Machines, drenaje/cancelación de trabajo pendiente y cierre coordinado. Un
+  dispatch one-shot, stealing acotado, un pump finito que envía trabajo a los workers Machine sin join intermedio,
+  limita los joins pendientes al número de Machines, drena/cancela trabajo
+  pendiente y coordina el cierre. Un
   scheduler autónomo en segundo plano y su política completa de
   parking/notificación quedan sujetos a la siguiente etapa F5. El parking de M
   no equivale a suspender G.
