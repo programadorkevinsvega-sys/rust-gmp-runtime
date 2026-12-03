@@ -90,6 +90,7 @@ fn execute_queued_task(
     control: &WorkerControl,
 ) -> Result<Result<(), RoutineRunError>, MachineError> {
     binding
+        .processor()
         .enqueue(&task.routine)
         .map_err(|error| MachineError::WorkerFailed {
             machine_id,
