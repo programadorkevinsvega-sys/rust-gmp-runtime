@@ -7,12 +7,19 @@ impl Scheduler {
     /// # Errors
     /// Returns an error if either admission queue lock is poisoned.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
-        let injection = self.admission.injection_len().map_err(SchedulerError::Queue)?;
+        let injection = self
+            .admission
+            .injection_len()
+            .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        self.processors.iter().try_fold(injection.saturating_add(global), |total, processor| {
-            let local = processor.local_queue_len().map_err(SchedulerError::Processor)?;
-            Ok(total.saturating_add(local))
-        })
+        self.processors
+            .iter()
+            .try_fold(injection.saturating_add(global), |total, processor| {
+                let local = processor
+                    .local_queue_len()
+                    .map_err(SchedulerError::Processor)?;
+                Ok(total.saturating_add(local))
+            })
     }
 
     /// Closes admission, waits for active dispatch operations, then stops and
@@ -22,14 +29,16 @@ impl Scheduler {
     /// Returns the first lifecycle synchronization or Machine shutdown failure.
     pub fn shutdown(&self) -> Result<(), SchedulerError> {
         {
-            let mut lifecycle = self.lifecycle.lock().map_err(|error| {
-                SchedulerError::Synchronization(error.to_string())
-            })?;
+            let mut lifecycle = self
+                .lifecycle
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             lifecycle.closed = true;
             while lifecycle.active_dispatches != 0 {
-                lifecycle = self.idle.wait(lifecycle).map_err(|error| {
-                    SchedulerError::Synchronization(error.to_string())
-                })?;
+                lifecycle = self
+                    .idle
+                    .wait(lifecycle)
+                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             }
         }
         self.runtime
@@ -38,6 +47,4 @@ impl Scheduler {
             .shutdown()
             .map_err(SchedulerError::Machine)
     }
-
-
 }
