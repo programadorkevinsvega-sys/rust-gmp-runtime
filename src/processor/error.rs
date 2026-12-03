@@ -1,7 +1,7 @@
-use std::error::Error;
-use std::fmt;
 use crate::queue::QueueError;
 use crate::routine::{RoutineError, RoutineId, RoutineState};
+use std::error::Error;
+use std::fmt;
 
 /// Failure while configuring or using a Processor.
 #[derive(Debug)]
@@ -36,13 +36,23 @@ impl fmt::Display for ProcessorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyPool => f.write_str("Processor pool must not be empty"),
-            Self::ParallelismUnavailable(error) => write!(f, "could not determine available parallelism: {error}"),
+            Self::ParallelismUnavailable(error) => {
+                write!(f, "could not determine available parallelism: {error}")
+            }
             Self::AlreadyOwned => f.write_str("Processor is already bound"),
             Self::NotOwner => f.write_str("current thread does not own the Processor"),
             Self::DuplicateRoutine(id) => write!(f, "routine {} is already queued", id.get()),
-            Self::RoutineNotRunnable { routine_id, state } => write!(f, "routine {} is {state:?}, not Runnable", routine_id.get()),
-            Self::QueueInvariantViolation(id) => write!(f, "Processor queue index is inconsistent for routine {}", id.get()),
-            Self::LockPoisoned(message) => write!(f, "Processor state lock was poisoned: {message}"),
+            Self::RoutineNotRunnable { routine_id, state } => {
+                write!(f, "routine {} is {state:?}, not Runnable", routine_id.get())
+            }
+            Self::QueueInvariantViolation(id) => write!(
+                f,
+                "Processor queue index is inconsistent for routine {}",
+                id.get()
+            ),
+            Self::LockPoisoned(message) => {
+                write!(f, "Processor state lock was poisoned: {message}")
+            }
             Self::Queue(error) => error.fmt(f),
             Self::Routine(error) => write!(f, "could not inspect routine: {error}"),
         }
@@ -54,11 +64,18 @@ impl Error for ProcessorError {
             Self::ParallelismUnavailable(error) => Some(error),
             Self::Queue(error) => Some(error),
             Self::Routine(error) => Some(error),
-            Self::EmptyPool | Self::AlreadyOwned | Self::NotOwner | Self::DuplicateRoutine(_) |
-            Self::RoutineNotRunnable { .. } | Self::QueueInvariantViolation(_) | Self::LockPoisoned(_) => None,
+            Self::EmptyPool
+            | Self::AlreadyOwned
+            | Self::NotOwner
+            | Self::DuplicateRoutine(_)
+            | Self::RoutineNotRunnable { .. }
+            | Self::QueueInvariantViolation(_)
+            | Self::LockPoisoned(_) => None,
         }
     }
 }
 impl From<RoutineError> for ProcessorError {
-    fn from(error: RoutineError) -> Self { Self::Routine(error) }
+    fn from(error: RoutineError) -> Self {
+        Self::Routine(error)
+    }
 }

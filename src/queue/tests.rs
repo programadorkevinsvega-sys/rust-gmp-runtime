@@ -16,7 +16,10 @@ fn item() -> Result<WorkItem, Box<dyn Error>> {
 
 #[test]
 fn zero_capacity_is_rejected() {
-    assert!(matches!(WorkQueue::new(0), Err(QueueError::InvalidCapacity)));
+    assert!(matches!(
+        WorkQueue::new(0),
+        Err(QueueError::InvalidCapacity)
+    ));
 }
 
 #[test]
@@ -28,9 +31,11 @@ fn overflow_returns_original_item_and_payload() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let routine = Routine::new(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
-    let rejected = queue.try_push(WorkItem::new(routine, move || {
-        captured.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    })).unwrap_err();
+    let rejected = queue
+        .try_push(WorkItem::new(routine, move || {
+            captured.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }))
+        .unwrap_err();
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
     let recovered = rejected.into_item();
     let (routine, entry) = recovered.into_parts();
@@ -61,7 +66,10 @@ fn global_and_injection_queues_are_fifo_and_independent() -> Result<(), Box<dyn 
     let first_id = first.routine_id();
     global.try_push(first)?;
     injection.try_push(item()?)?;
-    assert_eq!(global.try_pop()?.ok_or("missing global item")?.routine_id(), first_id);
+    assert_eq!(
+        global.try_pop()?.ok_or("missing global item")?.routine_id(),
+        first_id
+    );
     assert!(global.is_empty()?);
     assert_eq!(injection.len()?, 1);
     Ok(())
@@ -79,15 +87,23 @@ fn concurrent_producers_admit_unique_items_without_loss() -> Result<(), Box<dyn 
         let barrier = Arc::clone(&barrier);
         handles.push(thread::spawn(move || {
             let mut items = Vec::new();
-            for _ in 0..EACH { items.push(item().expect("construct work item")); }
+            for _ in 0..EACH {
+                items.push(item().expect("construct work item"));
+            }
             barrier.wait();
-            for item in items { queue.try_push(item).expect("capacity is sufficient"); }
+            for item in items {
+                queue.try_push(item).expect("capacity is sufficient");
+            }
         }));
     }
-    for handle in handles { handle.join().expect("producer thread"); }
+    for handle in handles {
+        handle.join().expect("producer thread");
+    }
     assert_eq!(queue.len()?, PRODUCERS * EACH);
     let mut seen = std::collections::HashSet::new();
-    while let Some(item) = queue.try_pop()? { assert!(seen.insert(item.routine_id())); }
+    while let Some(item) = queue.try_pop()? {
+        assert!(seen.insert(item.routine_id()));
+    }
     assert_eq!(seen.len(), PRODUCERS * EACH);
     Ok(())
 }

@@ -1,8 +1,8 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::routine::{RoutineId, RoutineState};
 use super::WorkItem;
+use crate::routine::{RoutineId, RoutineState};
 
 /// Why a queue rejected an item. Rejection never destroys the item or its payload.
 #[derive(Debug)]
@@ -36,10 +36,14 @@ impl fmt::Display for QueueError {
             Self::InvalidCapacity => f.write_str("queue capacity must be non-zero"),
             Self::Full { capacity } => write!(f, "queue is full (capacity {capacity})"),
             Self::DuplicateRoutine(id) => write!(f, "routine {} is already queued", id.get()),
-            Self::RoutineNotRunnable { routine_id, state } => write!(f, "routine {} is {state:?}, not Runnable", routine_id.get()),
+            Self::RoutineNotRunnable { routine_id, state } => {
+                write!(f, "routine {} is {state:?}, not Runnable", routine_id.get())
+            }
             Self::Routine(message) => write!(f, "could not inspect routine: {message}"),
             Self::LockPoisoned(message) => write!(f, "queue lock poisoned: {message}"),
-            Self::InvariantViolation(id) => write!(f, "queue index mismatch for routine {}", id.get()),
+            Self::InvariantViolation(id) => {
+                write!(f, "queue index mismatch for routine {}", id.get())
+            }
         }
     }
 }
@@ -47,19 +51,34 @@ impl Error for QueueError {}
 
 /// Rejected admission carrying the original item back to its producer.
 #[derive(Debug)]
-pub struct RejectedWorkItem { error: QueueError, item: WorkItem }
+pub struct RejectedWorkItem {
+    error: QueueError,
+    item: WorkItem,
+}
 impl RejectedWorkItem {
-    pub(crate) fn new(error: QueueError, item: WorkItem) -> Self { Self { error, item } }
+    pub(crate) fn new(error: QueueError, item: WorkItem) -> Self {
+        Self { error, item }
+    }
     /// Returns the admission failure.
-    pub fn error(&self) -> &QueueError { &self.error }
+    pub fn error(&self) -> &QueueError {
+        &self.error
+    }
     /// Recovers both the failure reason and the exact, unconsumed item.
-    pub fn into_parts(self) -> (QueueError, WorkItem) { (self.error, self.item) }
+    pub fn into_parts(self) -> (QueueError, WorkItem) {
+        (self.error, self.item)
+    }
     /// Recovers the exact, unconsumed item for retry or alternate admission.
-    pub fn into_item(self) -> WorkItem { self.item }
+    pub fn into_item(self) -> WorkItem {
+        self.item
+    }
 }
 impl fmt::Display for RejectedWorkItem {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { self.error.fmt(f) }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
 }
 impl Error for RejectedWorkItem {
-    fn source(&self) -> Option<&(dyn Error + 'static)> { Some(&self.error) }
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.error)
+    }
 }
