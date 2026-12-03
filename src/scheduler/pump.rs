@@ -1,7 +1,7 @@
 //! Bounded concurrent scheduling pump.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use crate::machine::RoutineJoinHandle;
+use crate::queue::WorkCompletionSender;
 
 use super::{Scheduler, SchedulerError};
 
@@ -9,77 +9,47 @@ impl Scheduler {
     /// Runs the scheduler selection/dispatch loop until queues are empty or the
     /// caller-supplied dispatch budget is exhausted.
     ///
-    /// Dispatch coordinators run concurrently, bounded by the Machine count and
-    /// the caller's budget. Machine workers execute each item on native threads;
-    /// the pump returns after the queues are observed empty or the budget is used.
+    /// Work is submitted to Machine workers without joining each item first,
+    /// allowing the established native workers to execute concurrently. The
+    /// finite budget bounds admission and the method joins every submitted item
+    /// before returning.
     ///
     /// # Errors
-    /// Returns an error if any scheduler, queue, Processor, or Machine operation fails.
+    /// Returns an error if scheduler selection or lifecycle operations fail.
     pub fn run_until_idle(&self, max_dispatches: usize) -> Result<usize, SchedulerError> {
         if max_dispatches == 0 {
             return Ok(0);
         }
 
-        let coordinator_count = self.machine_ids.len().min(max_dispatches);
-        let remaining = AtomicUsize::new(max_dispatches);
-        let dispatched = AtomicUsize::new(0);
-        let first_error = Mutex::new(None);
+        let _active = self.begin_dispatch()?;
+        let mut dispatched = 0;
+        let mut joins: Vec<(WorkCompletionSender, RoutineJoinHandle)> =
+            Vec::with_capacity(max_dispatches.min(self.machine_ids.len()));
+        let mut selection_error = None;
 
-        std::thread::scope(|scope| {
-            let mut coordinators = Vec::with_capacity(coordinator_count);
-            for _ in 0..coordinator_count {
-                coordinators.push(scope.spawn(|| {
-                    loop {
-                        let reserved = remaining
-                            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                                count.checked_sub(1)
-                            })
-                            .is_ok();
-                        if !reserved {
-                            break;
-                        }
-
-                        match self.dispatch_one() {
-                            Ok(true) => {
-                                dispatched.fetch_add(1, Ordering::Relaxed);
-                            }
-                            Ok(false) => {
-                                remaining.fetch_add(1, Ordering::Release);
-                                break;
-                            }
-                            Err(error) => {
-                                remaining.fetch_add(1, Ordering::Release);
-                                if let Ok(mut first) = first_error.lock() {
-                                    if first.is_none() {
-                                        *first = Some(error);
-                                    }
-                                }
-                                break;
-                            }
-                        }
-                    }
-                }));
-            }
-            for coordinator in coordinators {
-                if coordinator.join().is_err() {
-                    if let Ok(mut first) = first_error.lock() {
-                        if first.is_none() {
-                            *first = Some(SchedulerError::Synchronization(
-                                "scheduler coordinator panicked".into(),
-                            ));
-                        }
+        while dispatched < max_dispatches {
+            match self.take_next_work() {
+                Ok(Some((item, machine_id))) => {
+                    dispatched += 1;
+                    if let Some(join) = self.prepare_dispatch(item, machine_id) {
+                        joins.push(join);
                     }
                 }
+                Ok(None) => break,
+                Err(error) => {
+                    selection_error = Some(error);
+                    break;
+                }
             }
-        });
-
-        let error = first_error
-            .into_inner()
-            .map_err(|poisoned| SchedulerError::Synchronization(poisoned.to_string()))?;
-        if let Some(error) = error {
-            return Err(error);
         }
-        Ok(dispatched.load(Ordering::Relaxed))
-    }
 
+        for (completion, join) in joins {
+            self.complete_dispatch(completion, join);
+        }
+
+        match selection_error {
+            Some(error) => Err(error),
+            None => Ok(dispatched),
+        }
+    }
 }
