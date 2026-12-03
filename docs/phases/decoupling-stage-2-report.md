@@ -76,10 +76,9 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 8. Test results
 
-- En el HEAD anterior `185097dcadfff916af961adadbba29ed8ed78551`, GitHub Actions terminó con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
-- Después de esa ejecución se reforzó el guard arquitectónico, se renombró y amplió la prueba de publicación remota, se actualizaron STATUS.md y los benchmarks.
+- La revisión técnica final de la etapa 2 se validó sobre el commit `9d7dde062efa9b18d05de0798e1dcf6c04334374`: GitHub Actions run #230 (`push`) y run #231 (`pull_request`) terminaron ambos con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 - Una ejecución intermedia detectó que el binding de la prueba ampliada debía ser mutable y que rustfmt exigía ajustar la firma de la función. La siguiente ejecución reveló que la corrección del binding había quedado sin punto y coma. Se corrigieron ambos defectos de compilación/formato; las ejecuciones fallidas no se consideran validación.
-- **El CI del HEAD final debe confirmarse antes de aprobar o cerrar la etapa.** No se toma el CI de commits anteriores como evidencia del HEAD actual.
+- Este informe y la actualización final de STATUS.md son commits de documentación posteriores a la revisión técnica; el CI del HEAD que los contiene debe terminar también en verde antes de cerrar la etapa.
 
 ## 9. Memory considerations
 
@@ -117,8 +116,7 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 13. Pending work
 
-- Confirmar CI completo en verde sobre el HEAD final que incluye este informe.
-- Revisar la evidencia de CI y la descripción del PR después de esa ejecución.
+- Confirmar el CI completo del HEAD final que incluye este informe y la actualización de STATUS.md.
 - Obtener aprobación humana explícita de la etapa 2 una vez revisados todos los criterios.
 - No fusionar el PR ni iniciar la etapa 3 antes de satisfacer los puntos anteriores.
 
