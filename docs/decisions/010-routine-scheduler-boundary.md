@@ -59,7 +59,7 @@ Scheduler.
 - Machine seleccionando G/P: reintroduce política retirada por ADR 008.
 - Yield/Waiting/reanudación en F5: mezcla el alcance de F5/F6.
 
-## Validación requerida al implementar F5
+## Validación requerida para cerrar F5
 
 - Tests concurrentes de reclamación de una misma G desde varios P/M:
   exactamente una reclamación válida.
