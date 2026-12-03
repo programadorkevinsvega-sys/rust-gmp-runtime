@@ -132,8 +132,10 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
         .machine_ids()
         .next()
         .ok_or(MachineError::EmptyWorkerSet)?;
+    routine.publish()?;
+    let permit = routine.try_start()?;
     machines
-        .dispatch_to(target, routine.clone(), || {})?
+        .dispatch_claimed_to(target, routine.clone(), permit, || {})?
         .join()?;
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
 
