@@ -45,7 +45,9 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
 
     assert!(matches!(
         result,
-        Err(RoutineRunError::Runtime(RoutineError::ExecutionPermitMismatch))
+        Err(RoutineRunError::Runtime(
+            RoutineError::ExecutionPermitMismatch
+        ))
     ));
     assert_eq!(target.state()?, RoutineState::Runnable);
     assert_eq!(permit_owner.state()?, RoutineState::Dead);
