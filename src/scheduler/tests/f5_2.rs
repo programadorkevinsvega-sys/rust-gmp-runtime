@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use crate::queue::WorkItem;
+use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
 
@@ -18,7 +18,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = super::Scheduler::new(2, 4, 4, 4)?;
+    let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
     let processor = scheduler.processor_ids().next().ok_or("processor missing")?;
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
@@ -119,7 +119,7 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
     let item = WorkItem::without_payload(routine);
     let rejection = scheduler.submit(item).unwrap_err();
     assert!(matches!(rejection.error(), QueueError::SchedulerClosed));
-    assert!(matches!(scheduler.dispatch_one(), Err(super::SchedulerError::Shutdown)));
+    assert!(matches!(scheduler.dispatch_one(), Err(super::super::SchedulerError::Shutdown)));
     Ok(())
 }
 
