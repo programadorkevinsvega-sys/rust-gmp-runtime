@@ -76,9 +76,9 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 8. Test results
 
-- La revisión técnica final de la etapa 2 se validó sobre el commit `9d7dde062efa9b18d05de0798e1dcf6c04334374`: GitHub Actions run #230 (`push`) y run #231 (`pull_request`) terminaron ambos con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
-- Una ejecución intermedia detectó que el binding de la prueba ampliada debía ser mutable y que rustfmt exigía ajustar la firma de la función. La siguiente ejecución reveló que la corrección del binding había quedado sin punto y coma. Se corrigieron ambos defectos de compilación/formato; las ejecuciones fallidas no se consideran validación.
-- Este informe y la actualización final de STATUS.md son commits de documentación posteriores a la revisión técnica; el CI del HEAD que los contiene debe terminar también en verde antes de cerrar la etapa.
+- La validación final previa de la implementación se ejecutó sobre el commit `93fa97283eadca6235ff090fff2f50de237ff5f1`: GitHub Actions run #234 (`push`) y run #235 (`pull_request`) terminaron ambos con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
+- Las ejecuciones intermedias que detectaron defectos de compilación/formato no se consideran validación; se corrigieron el binding mutable, el formato de la firma y el punto y coma, y se revalidó el HEAD.
+- Se detectó y corrigió en esta revisión de cierre una inconsistencia documental: este informe y STATUS.md conservaban referencias a los runs #230/#231 pese a que el PR registraba #234/#235. La corrección documental requiere CI completo sobre el nuevo HEAD antes de aprobar el cierre.
 
 ## 9. Memory considerations
 
@@ -116,7 +116,7 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 13. Pending work
 
-- Confirmar el CI completo del HEAD final que incluye este informe y la actualización de STATUS.md.
+- Ejecutar y confirmar CI completo en push y pull_request sobre el HEAD que contiene esta corrección del informe y de STATUS.md.
 - Obtener aprobación humana explícita de la etapa 2 una vez revisados todos los criterios.
 - No fusionar el PR ni iniciar la etapa 3 antes de satisfacer los puntos anteriores.
 
