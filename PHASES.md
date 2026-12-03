@@ -334,9 +334,11 @@ decisión y límites definidos en F9.
 
 **Puerta:** número de M no proporcional al número de G; asociación y apagado sin pérdida, doble ejecución ni bloqueo oculto.
 
-**Alcance implementado:** `MachineManager::dispatch` publica G y la asigna
-round-robin a un worker existente; el worker la retira de la cola local de su P,
-adquiere el permiso exclusivo de ejecución antes de marcar M como `Running` y
+**Alcance implementado:** el transporte one-shot publica G y la envía a un
+Machine explícitamente seleccionado; la política round-robin se mantiene fuera
+del Machine Manager como responsabilidad del caller. El worker retira la rutina
+de la cola local de su P, adquiere el permiso exclusivo antes de marcar M como
+`Running` y
 la ejecuta una vez en su stack propio. El trampoline conserva el permiso hasta
 que el switch vuelve al stack del worker; solo entonces G pasa a `Dead`, por lo
 que nunca aparece terminada mientras aún se ejecuta en su stack. El resultado o
