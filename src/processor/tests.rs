@@ -160,7 +160,7 @@ fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn 
         .ok_or_else(|| std::io::Error::other("pool unexpectedly empty"))?;
     let routine = runnable_routine()?;
     let routine_id = routine.id();
-    let mut binding = processor.bind_current()?
+    let mut binding = processor.bind_current()?;
     let producer_pool = Arc::clone(&pool);
     let producer = thread::spawn(move || {
         let processor = producer_pool
