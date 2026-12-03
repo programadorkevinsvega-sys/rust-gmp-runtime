@@ -3,7 +3,7 @@
 **Estado:** implementación y validación técnica completadas; pendiente de aprobación humana y merge.
 **PR:** [#18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18) (borrador).
 **Rama:** `stage-3/machine-processor-boundary`.
-**HEAD final auditado:** `b8070c8d894bad097eab61aeafea11d43677644c` (incluye el commit de código validado y las actualizaciones documentales finales).
+**HEAD final auditado:** `48fabd78caa86064a7093b074ddcce8a4a4a1b30` (incluye el commit de código validado y las actualizaciones documentales finales).
 **Base:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 
 ## 1. Objetivo y decisión
@@ -36,7 +36,7 @@ Se incorporó `scripts/check-machine-processor-boundary.py` y se integró en `sc
 
 | Evento | Run | Resultado |
 |---|---:|---|
-| push | #287 — 47046209083 | 6/6 exitosos |\n| pull_request | #288 — 47046211823 | 6/6 exitosos |
+| push | #289 — 47059960253 | 6/6 exitosos |\n| pull_request | #290 — 47059965133 | 6/6 exitosos |
 
 Los seis controles: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 
@@ -57,7 +57,7 @@ Scheduler real, scheduler loop, consumo de la cola Processor por el dispatch one
 - [x] Composición M-P explícita en runtime.
 - [x] Tests, benchmarks y documentación migrados.
 - [x] Guard arquitectónico bidireccional integrado a CI.
-- [x] CI push y pull_request 6/6 verde en el commit validado.
-- [ ] Aprobación humana para retirar el borrador y autorizar merge.
+- [x] CI push y pull_request 6/6 verde en el HEAD final auditado.
+- [x] CI final push #289 y pull_request #290 completados 6/6 sobre el HEAD final.\n- [ ] Aprobación humana para retirar el borrador y autorizar merge.
 
 **No se ha fusionado el PR.** Este informe acredita el cierre técnico, no sustituye la aprobación humana.
