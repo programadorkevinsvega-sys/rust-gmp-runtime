@@ -1,10 +1,11 @@
 use super::GoInspiredStackMetrics;
+use crate::stack::VmaSnapshot;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 #[derive(Debug, Default)]
-pub(super) struct AtomicMetrics {
-    pub(super) allocations: AtomicU64,
+pub(in crate::stack::go_inspired) struct AtomicMetrics {
+    pub(in crate::stack::go_inspired) allocations: AtomicU64,
     pub(super) releases: AtomicU64,
     pub(super) active_stacks: AtomicU64,
     pub(super) cache_hits: AtomicU64,
@@ -162,7 +163,7 @@ impl AtomicMetrics {
     }
 }
 
-pub(super) struct RefillGuard<'metrics> {
+pub(in crate::stack::go_inspired) struct RefillGuard<'metrics> {
     metrics: &'metrics AtomicMetrics,
 }
 
