@@ -75,7 +75,11 @@ impl fmt::Display for MachineError {
                 formatter.write_str("Machine manager requires at least one Processor")
             }
             Self::UnknownMachine { machine_id } => {
-                write!(formatter, "Machine {} is not managed here", machine_id.index())
+                write!(
+                    formatter,
+                    "Machine {} is not managed here",
+                    machine_id.index()
+                )
             }
             Self::Routine(error) => write!(formatter, "routine dispatch admission failed: {error}"),
             Self::WorkerChannelClosed {
