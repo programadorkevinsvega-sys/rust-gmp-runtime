@@ -3,7 +3,7 @@
 **Estado:** implementación y validación técnica completadas; pendiente de aprobación humana y merge.
 **PR:** [#18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18) (borrador).
 **Rama:** `stage-3/machine-processor-boundary`.
-**Commit validado:** `54c50aef71c0cf0e82ea86c8150bfc0af855e59b` (incluye el cierre documental).
+**Commit de código validado:** `789e14e7dbafec483a6d71b898e50d1ef2abd861`.
 **Base:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 
 ## 1. Objetivo y decisión
@@ -27,7 +27,7 @@ Se incorporó `scripts/check-machine-processor-boundary.py` y se integró en `sc
 ## 4. Pruebas y CI
 
 - Tests de composición: asociación M-P, identidad TLS, propiedad del binding por el thread worker, liberación en shutdown y rollback de startup ante un Processor ya asociado.
-- Test unitario nuevo: `MachineManager` inicia y termina workers con bootstrap no-op, sin construir ni importar Processor.
+- Test unitario nuevo: `MachineManager` inicia workers con bootstrap no-op, despacha una rutina directamente y los termina sin construir ni importar Processor.
 - Regresiones de dispatch: concurrencia acotada, exactly-once, panic recuperable, rechazo tras shutdown y destino Machine desconocido.
 - Stress existente: 128, 1.000 y 10.000 rutinas con 1, 2 y 4 Machines.
 - Benchmarks integrados migrados a `MachineProcessorManager`; el benchmark aislado de Processor permanece independiente.
@@ -36,8 +36,8 @@ Se incorporó `scripts/check-machine-processor-boundary.py` y se integró en `sc
 
 | Evento | Run | Resultado |
 |---|---:|---|
-| push | #273 — 47045681306 | 6/6 exitosos |
-| pull_request | #274 — 47045686657 | 6/6 exitosos |
+| push | #282 — 47046053160 | 6/6 exitosos |
+| pull_request | #283 — 47046059113 | 6/6 exitosos |
 
 Los seis controles: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 
