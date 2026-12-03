@@ -155,6 +155,7 @@ fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), 
     let mut machines = MachineManager::start(processors)?;
     machines.shutdown()?;
     let routine = new_routine(&stack_manager)?;
+    let machine_id = machines.machine_ids().next().ok_or(MachineError::EmptyProcessorPool)?;
     assert!(matches!(
         machines.dispatch_to(machine_id, routine.clone(), || {}),
         Err(MachineError::DispatchRejected { .. })
