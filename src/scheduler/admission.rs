@@ -72,10 +72,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::SchedulerClosed,
-                item,
-            ));
+            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
         }
         match self
             .processors
