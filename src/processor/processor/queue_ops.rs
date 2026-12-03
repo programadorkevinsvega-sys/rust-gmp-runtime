@@ -9,7 +9,7 @@ impl Processor {
     ///
     /// # Errors
     /// Returns an error if the Processor lock or local queue lock is poisoned.
-    pub fn local_queue_len(&self) -> Result<usize, ProcessorError> {
+    pub(crate) fn local_queue_len(&self) -> Result<usize, ProcessorError> {
         let inner = self.lock_inner()?;
         inner.queue.len().map_err(ProcessorError::Queue)
     }
@@ -19,7 +19,7 @@ impl Processor {
     ///
     /// # Errors
     /// Returns an error if the Processor lock or local queue invariant fails.
-    pub fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
+    pub(crate) fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
         let inner = self.lock_inner()?;
         inner.queue.pop().map_err(ProcessorError::Queue)
     }
@@ -30,7 +30,7 @@ impl Processor {
     ///
     /// # Errors
     /// Returns an error if the Processor lock or local queue invariant fails.
-    pub fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
+    pub(crate) fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
         let inner = self.lock_inner()?;
         inner.queue.steal().map_err(ProcessorError::Queue)
     }
