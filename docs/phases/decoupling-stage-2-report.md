@@ -76,9 +76,9 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 8. Test results
 
-- La validación final previa de la implementación se ejecutó sobre el commit `93fa97283eadca6235ff090fff2f50de237ff5f1`: GitHub Actions run #234 (`push`) y run #235 (`pull_request`) terminaron ambos con 6/6 jobs exitosos: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
+- Las verificaciones obligatorias son los seis jobs del workflow de CI: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns. La evidencia vigente es la ejecución asociada al HEAD exacto del PR #17; el estado y los enlaces de los runs se consultan en la sección Checks del PR, no mediante referencias históricas copiadas en este informe.
 - Las ejecuciones intermedias que detectaron defectos de compilación/formato no se consideran validación; se corrigieron el binding mutable, el formato de la firma y el punto y coma, y se revalidó el HEAD.
-- Se detectó y corrigió en esta revisión de cierre una inconsistencia documental: este informe y STATUS.md conservaban referencias a los runs #230/#231 pese a que el PR registraba #234/#235. La corrección documental requiere CI completo sobre el nuevo HEAD antes de aprobar el cierre.
+- Durante la auditoría de cierre se detectó y corrigió una inconsistencia documental: este informe y STATUS.md conservaban referencias antiguas a los runs #230/#231 pese a que existían validaciones posteriores. Se eliminaron esos identificadores históricos para evitar que el informe presente como vigente un CI de otro commit.
 
 ## 9. Memory considerations
 
@@ -116,8 +116,7 @@ La suite de CI del repositorio valida formato, patrones prohibidos, fronteras ar
 
 ## 13. Pending work
 
-- Ejecutar y confirmar CI completo en push y pull_request sobre el HEAD que contiene esta corrección del informe y de STATUS.md.
-- Obtener aprobación humana explícita de la etapa 2 una vez revisados todos los criterios.
+- Obtener aprobación humana explícita de la etapa 2 una vez revisados todos los criterios. Antes de aprobar, confirmar que los seis jobs del CI están verdes en el HEAD exacto del PR; cualquier commit nuevo invalida esa comprobación.
 - No fusionar el PR ni iniciar la etapa 3 antes de satisfacer los puntos anteriores.
 
 ## 14. Next phase
