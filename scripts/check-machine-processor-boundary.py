@@ -12,12 +12,12 @@ def mask_non_code(source: str) -> str:
 
     def blank(a: int, b: int) -> None:
         for p in range(a, b):
-            if chars[p] != "\\n":
+            if chars[p] != "\n":
                 chars[p] = " "
 
     while i < n:
         if source.startswith("//", i):
-            end = source.find("\\n", i)
+            end = source.find("\n", i)
             end = n if end < 0 else end
             blank(i, end)
             i = end
@@ -55,7 +55,7 @@ def mask_non_code(source: str) -> str:
             start = i
             cursor = quote + 1
             while cursor < n:
-                if source[cursor] == "\\\\":
+                if source[cursor] == "\\":
                     cursor += 2
                 elif source[cursor] == '"':
                     cursor += 1
@@ -68,9 +68,9 @@ def mask_non_code(source: str) -> str:
         char = i + 1 if source.startswith("b'", i) else i
         if char < n and source[char] == "'":
             cursor = char + 1
-            if cursor < n and source[cursor] == "\\\\":
+            if cursor < n and source[cursor] == "\\":
                 cursor += 2
-            elif cursor < n and source[cursor] not in "'\\r\\n":
+            elif cursor < n and source[cursor] not in "'\r\n":
                 cursor += 1
             if cursor < n and source[cursor] == "'":
                 blank(i, cursor + 1)
@@ -85,18 +85,18 @@ def violations(source: str, forbidden: str):
     aliases = set()
     found = []
     for m in re.finditer(
-        r"\\b(?:pub\\s*(?:\\([^)]*\\))?\\s*)?extern\\s+crate\\s+self\\s+as\\s+([A-Za-z_]\\w*)\\s*;",
+        r"\b(?:pub\s*(?:\([^)]*\))?\s*)?extern\s+crate\s+self\s+as\s+([A-Za-z_]\w*)\s*;",
         code,
     ):
         aliases.add(m.group(1))
     uses = list(re.finditer(
-        r"\\b(?:pub\\s*(?:\\([^)]*\\))?\\s*)?use\\s+(.*?);",
+        r"\b(?:pub\s*(?:\([^)]*\))?\s*)?use\s+(.*?);",
         code,
         flags=re.S,
     ))
 
     def rooted(path: str) -> bool:
-        m = re.match(r"\\s*([A-Za-z_]\\w*)", path)
+        m = re.match(r"\s*([A-Za-z_]\w*)", path)
         return bool(m and m.group(1) in {"crate", "super"} | aliases)
 
     changed = True
@@ -105,37 +105,27 @@ def violations(source: str, forbidden: str):
         for m in uses:
             statement = m.group(1)
             simple = re.fullmatch(
-                r"\\s*((?:crate|super(?:\\s*::\\s*super)*|[A-Za-z_]\\w*)"
-                r"(?:\\s*::\\s*[A-Za-z_]\\w*)*)\\s+as\\s+([A-Za-z_]\\w*)\\s*",
+                r"\s*((?:crate|super(?:\s*::\s*super)*|[A-Za-z_]\w*)"
+                r"(?:\s*::\s*[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)\s*",
                 statement,
             )
             if simple and rooted(simple.group(1)) and simple.group(2) not in aliases:
                 aliases.add(simple.group(2))
                 changed = True
-            grouped = re.fullmatch(
-                r"\\s*((?:crate|super(?:\\s*::\\s*super)*|[A-Za-z_]\\w*)"
-                r"(?:\\s*::\\s*[A-Za-z_]\\w*)*)\\s*::\\s*\\{(.*)\\}\\s*",
-                statement,
-                flags=re.S,
-            )
-            if grouped and rooted(grouped.group(1)) and re.search(
-                r"\\b" + re.escape(forbidden) + r"\\b", grouped.group(2)
-            ):
-                found.append((code.count("\\n", 0, m.start()) + 1, statement.strip()))
 
     for m in uses:
-        if rooted(m.group(1)) and re.search(r"\\b" + re.escape(forbidden) + r"\\b", m.group(1)):
-            found.append((code.count("\\n", 0, m.start()) + 1,
-                          m.group(1).strip().replace("\\n", " ")))
+        if rooted(m.group(1)) and re.search(r"\b" + re.escape(forbidden) + r"\b", m.group(1)):
+            found.append((code.count("\n", 0, m.start()) + 1,
+                          m.group(1).strip().replace("\n", " ")))
 
-    roots = [r"crate", r"super(?:\\s*::\\s*super)*", r"\\$crate"]
+    roots = [r"crate", r"super(?:\s*::\s*super)*", r"\$crate"]
     roots.extend(re.escape(alias) for alias in aliases)
     pattern = re.compile(
-        r"(?<![A-Za-z0-9_])(?:" + "|".join(roots) + r")\\s*::\\s*"
-        r"(?:(?:[A-Za-z_]\\w*)\\s*::\\s*)*" + re.escape(forbidden) + r"\\b"
+        r"(?<![A-Za-z0-9_])(?:" + "|".join(roots) + r")\s*::\s*"
+        r"(?:(?:[A-Za-z_]\w*)\s*::\s*)*" + re.escape(forbidden) + r"\b"
     )
     for m in pattern.finditer(code):
-        found.append((code.count("\\n", 0, m.start()) + 1, m.group(0)))
+        found.append((code.count("\n", 0, m.start()) + 1, m.group(0)))
     return found
 
 
@@ -155,7 +145,7 @@ def self_test():
         ("fn f() { crate::machine::MachineManager::new(); }", "machine"),
     ]
     good = [
-        ("// use crate::processor::Processor;\\nuse crate::machine::Machine;", "processor"),
+        ("// use crate::processor::Processor;\nuse crate::machine::Machine;", "processor"),
         ('const DOC: &str = "crate::processor::Processor";', "processor"),
         ('const RAW: &str = r#"use crate::machine::Machine;"#;', "machine"),
         ("use crate::machine::Machine;", "processor"),

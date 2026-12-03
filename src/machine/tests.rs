@@ -2,7 +2,10 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::sync::Arc;
 
-use crate::machine::{MachineError, MachineManager, MachineState, MachineWorkerBootstrap, MachineWorkerLease, MachineId};
+use crate::machine::{
+    MachineError, MachineId, MachineManager, MachineState, MachineWorkerBootstrap,
+    MachineWorkerLease,
+};
 use crate::runtime::MachineProcessorManager;
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineMetadata};

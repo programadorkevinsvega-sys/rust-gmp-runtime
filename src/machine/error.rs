@@ -71,7 +71,9 @@ pub enum MachineError {
 impl fmt::Display for MachineError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyWorkerSet => formatter.write_str("Machine manager requires at least one worker"),
+            Self::EmptyWorkerSet => {
+                formatter.write_str("Machine manager requires at least one worker")
+            }
             Self::UnknownMachine { machine_id } => {
                 write!(
                     formatter,
