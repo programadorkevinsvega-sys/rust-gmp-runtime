@@ -4,10 +4,10 @@ use crate::queue::{WorkItem, WorkItemError};
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Returns the number of queued external and internal work items.
+    /// Returns the total queued work across local, global and injection queues.
     ///
     /// # Errors
-    /// Returns the total queued work across local, global and injection queues.
+    /// Returns an error if a queue or Processor lock is poisoned.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
         let injection = self
             .admission
@@ -24,11 +24,12 @@ impl Scheduler {
             })
     }
 
-    /// Closes admission, waits for active dispatch operations, then stops and
-    /// joins every Machine worker. Repeated shutdown is safe.
+    /// Closes admission, waits for active dispatch operations, cancels pending
+    /// work with explicit completion errors, then stops and joins every Machine.
+    /// Repeated shutdown is safe.
     ///
     /// # Errors
-    /// Returns the first lifecycle synchronization or Machine shutdown failure.
+    /// Returns the first queue, Processor, lifecycle synchronization or Machine failure.
     pub fn shutdown(&self) -> Result<(), SchedulerError> {
         {
             let mut lifecycle = self
