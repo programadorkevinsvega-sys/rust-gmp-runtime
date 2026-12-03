@@ -9,7 +9,10 @@ impl Scheduler {
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
         let injection = self.admission.injection_len().map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        Ok(injection.saturating_add(global))
+        self.processors.iter().try_fold(injection.saturating_add(global), |total, processor| {
+            let local = processor.local_queue_len().map_err(SchedulerError::Processor)?;
+            Ok(total.saturating_add(local))
+        })
     }
 
     /// Closes admission, waits for active dispatch operations, then stops and
