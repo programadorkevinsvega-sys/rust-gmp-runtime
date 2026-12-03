@@ -3,7 +3,7 @@
 **Estado:** implementación y validación técnica completadas; pendiente de aprobación humana y merge.
 **PR:** [#18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18) (borrador).
 **Rama:** `stage-3/machine-processor-boundary`.
-**Commit validado:** `4895b7b30abd191e3a36279489ed0d131846fc35`.
+**Commit validado:** `54c50aef71c0cf0e82ea86c8150bfc0af855e59b` (incluye el cierre documental).
 **Base:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 
 ## 1. Objetivo y decisión
@@ -36,8 +36,8 @@ Se incorporó `scripts/check-machine-processor-boundary.py` y se integró en `sc
 
 | Evento | Run | Resultado |
 |---|---:|---|
-| push | #269 — 47045401132 | 6/6 exitosos |
-| pull_request | #270 — 47045406807 | 6/6 exitosos |
+| push | #273 — 47045681306 | 6/6 exitosos |
+| pull_request | #274 — 47045686657 | 6/6 exitosos |
 
 Los seis controles: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 
