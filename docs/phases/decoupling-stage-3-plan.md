@@ -81,9 +81,9 @@ El guard arquitectónico debe permitir la única capa de composición y no debe 
 - [x] Auditoría de call sites completa: búsquedas de código confirmaron referencias en Machine/Processor, STATUS, PHASES, ADR 008 y dos benchmarks integrados; se revisaron los tests de dispatch/stress y el contrato F4.2/F4.3.
 - [x] Se identificó `src/runtime` como scaffold disponible para alojar la composición sin contaminar los dominios puros.
 - [x] Implementación inicial: MachineManager desacoplado de Processor mediante bootstrap thread-bound; composición y snapshot M-P trasladados a runtime.
-- [x] Tests de integración migrados a MachineProcessorManager y test unitario de MachineManager sin Processor.
+- [x] Tests de integración migrados a MachineProcessorManager y test unitario de MachineManager que ejecuta dispatch sin Processor.
 - [x] Guard bidireccional Machine ↔ Processor integrado al job de fronteras arquitectónicas.
-- [x] CI 6/6 verde en push run #269 y pull_request run #270 sobre `4895b7b30abd191e3a36279489ed0d131846fc35`.
+- [x] CI 6/6 verde en push run #282 y pull_request run #283 sobre `789e14e7dbafec483a6d71b898e50d1ef2abd861`.
 - [x] Informe técnico de etapa 3 publicado.
 - [ ] Aprobación humana para retirar el borrador y autorizar merge.
 
