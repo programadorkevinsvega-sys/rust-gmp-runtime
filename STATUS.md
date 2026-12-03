@@ -26,7 +26,7 @@
 
 ## Verificación más reciente
 
-- La implementación de la etapa 2 quedó validada sobre el commit `93fa97283eadca6235ff090fff2f50de237ff5f1`: GitHub Actions runs #234 (push) y #235 (pull_request) terminaron ambos con 6/6 jobs exitosos — Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns. La reconciliación documental posterior requiere repetir el conjunto completo de CI sobre el nuevo HEAD antes del cierre.
+- La etapa 2 requiere que los seis jobs del CI estén verdes en el HEAD exacto del PR #17: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns. Consultar los checks del PR para la evidencia vigente; cualquier commit posterior exige una nueva validación completa.
 - Las pruebas concurrentes ejecutan exactamente una vez 128, 1.000 y 10.000 G con 1, 2 y 4 M; cada entrada observa `Running`, y después del join cada G es terminal y cada P queda desasociado.
 - `cargo bench --bench context_switching`: línea base F3.3 con diez muestras Linux x86_64; mediana `run_once` de 1.210 ns por rutina. Incluye trampoline, `catch_unwind`, lifecycle y primer toque del stack; no es una medición de scheduler ni de un cambio aislado. Datos y entorno en [la línea base F3.3](./docs/benchmarks/results/2026-11-14-f3-3-2978272.md).
 - `cargo bench --bench machine_dispatch`: línea base histórica de diez muestras Linux x86_64; throughput mediano de 194.715, 184.537 y 124.379 rutinas/s con 1, 2 y 4 workers, respectivamente. La carga corta no demuestra escalabilidad; entorno y resultados brutos en [línea base F4.3](./docs/benchmarks/results/2026-11-14-f4-3-bcb3a89.md).
