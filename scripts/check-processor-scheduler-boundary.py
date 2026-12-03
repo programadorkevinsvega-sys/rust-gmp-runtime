@@ -168,13 +168,15 @@ def self_test():
         "use crate::{scheduler as sched}; fn f() { sched::Scheduler; }",
         "fn f() { crate::scheduler::Scheduler::new(); }",
         "fn f() { crate\n            ::scheduler::Scheduler::new(); }",
+        "fn f() { let quote = '\\\"'; crate::scheduler::Scheduler::new(); }",
+        "fn f() { let quote = b'\\\"'; crate::scheduler::Scheduler::new(); }",
     ]
     allowed = [
         "// use crate::scheduler::Scheduler;\nuse crate::machine::Machine;",
         'const DOC: &str = "crate::scheduler::Scheduler";',
         'const RAW: &str = r#"use crate::scheduler::Scheduler;"#;',
-        "fn f() { let quote = '\\\"'; crate::scheduler::Scheduler::new(); }",
-        "fn f() { let quote = b'\\\"'; crate::scheduler::Scheduler::new(); }",
+        "fn f() { let quote = '\\\"'; let _ = 1; }",
+        "fn f() { let quote = b'\\\"'; let _ = 1; }",
         "/* outer /* use crate::scheduler::X; */ comment */ use crate::machine::Machine;",
         "use crate::machine::Machine;",
     ]
