@@ -1,6 +1,5 @@
 use std::thread::ThreadId;
 
-use crate::processor::ProcessorId;
 use crate::routine::RoutineId;
 
 use super::MachineId;
@@ -8,18 +7,18 @@ use super::MachineId;
 /// Lifecycle state of a native worker Machine.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MachineState {
-    /// The OS thread was created and is acquiring its Processor.
+    /// The OS thread was created and is acquiring its worker-local resources.
     Starting,
-    /// The worker is parked and holds its assigned Processor.
+    /// The worker is parked and holds its worker-local resources.
     Idle,
-    /// The worker is dispatching this routine on its assigned Processor.
+    /// The worker is dispatching this routine.
     Running {
         /// Routine currently dispatched by this Machine.
         routine_id: RoutineId,
     },
-    /// Shutdown was requested and the worker is releasing its Processor.
+    /// Shutdown was requested and the worker is stopping.
     Stopping,
-    /// The worker exited and released its Processor.
+    /// The worker exited and released its worker-local resources.
     Terminated,
     /// Startup or worker control failed.
     Failed {
@@ -28,13 +27,11 @@ pub enum MachineState {
     },
 }
 
-/// Read-only association and lifecycle snapshot for a worker Machine.
+/// Read-only lifecycle snapshot for a worker Machine.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MachineSnapshot {
     /// Stable manager-local Machine identifier.
     pub id: MachineId,
-    /// Processor assigned to this worker for its lifetime.
-    pub processor_id: ProcessorId,
     /// Native thread identity once startup has completed.
     pub thread_id: Option<ThreadId>,
     /// Machine identity registered in this native thread's runtime TLS.

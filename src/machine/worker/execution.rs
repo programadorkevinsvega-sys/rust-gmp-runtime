@@ -2,12 +2,11 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
 
-use crate::processor::ProcessorPool;
 use crate::routine::RoutineRunError;
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
-use crate::machine::{MachineError, MachineId, RoutineJoinError};
+use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap, RoutineJoinError};
 
 thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
@@ -15,12 +14,11 @@ thread_local! {
 
 pub(super) fn run_worker(
     id: MachineId,
-    processor_id: crate::processor::ProcessorId,
-    processors: Arc<ProcessorPool>,
+    bootstrap: Arc<dyn MachineWorkerBootstrap>,
     control: Arc<WorkerControl>,
     commands: std::sync::mpsc::Receiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
-    let result = worker_loop(id, processor_id, &processors, &control, commands);
+    let result = worker_loop(id, bootstrap.as_ref(), &control, commands);
     if let Err(error) = &result {
         control.mark_failed(error.to_string())?;
     }
@@ -29,19 +27,17 @@ pub(super) fn run_worker(
 
 fn worker_loop(
     id: MachineId,
-    processor_id: crate::processor::ProcessorId,
-    processors: &ProcessorPool,
+    bootstrap: &dyn MachineWorkerBootstrap,
     control: &WorkerControl,
     commands: std::sync::mpsc::Receiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
     register_current_machine(id)?;
-    let processor = processors
-        .get(processor_id)
-        .ok_or(MachineError::EmptyProcessorPool)?;
-    let binding = match processor.bind_current() {
+    // The lease is acquired and dropped on this native thread. It is not
+    // Send, so a thread-bound resource cannot escape to another worker.
+    let binding = match bootstrap.bind_current(id) {
         Ok(binding) => binding,
-        Err(error) => {
-            control.mark_failed(error.to_string())?;
+        Err(message) => {
+            control.mark_failed(format!("worker bootstrap failed: {message}"))?;
             return Ok(());
         }
     };

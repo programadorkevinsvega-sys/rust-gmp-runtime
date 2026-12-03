@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use rust_gmp_runtime::machine::MachineManager;
 use rust_gmp_runtime::processor::ProcessorPool;
+use rust_gmp_runtime::runtime::MachineProcessorManager;
 use rust_gmp_runtime::stack::{StackConfig, StackManager};
 
 #[path = "machine_dispatch_stabilized/measure.rs"]
@@ -67,7 +67,7 @@ impl Workload {
 
 struct WorkerSet {
     count: usize,
-    manager: MachineManager,
+    manager: MachineProcessorManager,
     samples: [Vec<TimingSample>; 3],
 }
 
@@ -83,7 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for count in WORKER_COUNTS {
         worker_sets.push(WorkerSet {
             count,
-            manager: MachineManager::start(Arc::new(ProcessorPool::new(count)?))?,
+            manager: MachineProcessorManager::start(Arc::new(ProcessorPool::new(count)?))?,
             samples: std::array::from_fn(|_| Vec::with_capacity(SAMPLE_COUNT)),
         });
     }

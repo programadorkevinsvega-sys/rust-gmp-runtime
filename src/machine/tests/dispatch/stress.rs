@@ -3,9 +3,10 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 
-use crate::machine::{MachineManager, MachineState, RoutineJoinHandle};
+use crate::machine::{MachineState, RoutineJoinHandle};
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineCompletion, RoutineMetadata, RoutineState};
+use crate::runtime::MachineProcessorManager;
 use crate::stack::{StackConfig, StackManager};
 
 #[test]
@@ -25,7 +26,7 @@ fn run_concurrent_case(
     task_count: usize,
 ) -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(machine_count)?);
-    let machines = Arc::new(MachineManager::start(Arc::clone(&processors))?);
+    let machines = Arc::new(MachineProcessorManager::start(Arc::clone(&processors))?);
     let machine_ids = Arc::new(machines.machine_ids().collect::<Vec<_>>());
     let next_machine = Arc::new(AtomicUsize::new(0));
     let execution_counts = Arc::new(

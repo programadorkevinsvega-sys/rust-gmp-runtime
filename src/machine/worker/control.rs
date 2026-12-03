@@ -1,8 +1,6 @@
 use std::sync::{Condvar, Mutex};
 use std::thread::ThreadId;
 
-use crate::processor::ProcessorId;
-
 use super::super::error::MachineError;
 use super::super::identity::MachineId;
 use super::super::representation::{MachineSnapshot, MachineState};
@@ -19,16 +17,14 @@ struct WorkerStatus {
 #[derive(Debug)]
 pub(in crate::machine) struct WorkerControl {
     id: MachineId,
-    processor_id: ProcessorId,
     status: Mutex<WorkerStatus>,
     changed: Condvar,
 }
 
 impl WorkerControl {
-    pub(super) fn new(id: MachineId, processor_id: ProcessorId) -> Self {
+    pub(super) fn new(id: MachineId) -> Self {
         Self {
             id,
-            processor_id,
             status: Mutex::new(WorkerStatus {
                 state: MachineState::Starting,
                 thread_id: None,
@@ -129,7 +125,6 @@ impl WorkerControl {
         let status = self.lock()?;
         Ok(MachineSnapshot {
             id: self.id,
-            processor_id: self.processor_id,
             thread_id: status.thread_id,
             tls_machine_id: status.tls_machine_id,
             state: status.state.clone(),

@@ -1,1 +1,134 @@
-//! Runtime lifecycle and construction.
+//! Runtime composition for independently owned Machine and Processor domains.
+
+use std::ops::Deref;
+use std::panic::UnwindSafe;
+use std::sync::Arc;
+
+use crate::machine::{
+    MachineError, MachineId, MachineManager, MachineSnapshot, MachineWorkerBootstrap,
+    MachineWorkerLease, RoutineJoinHandle,
+};
+use crate::processor::{ProcessorBinding, ProcessorId, ProcessorPool};
+use crate::routine::Routine;
+
+/// Explicitly composes native Machines with logical Processors.
+///
+/// The Machine manager owns threads and dispatch; this facade owns the
+/// established one-to-one M-P association and its Processor pool.
+#[derive(Debug)]
+pub struct MachineProcessorManager {
+    processors: Arc<ProcessorPool>,
+    machines: MachineManager,
+}
+
+/// Snapshot of a Machine together with its composition-owned Processor mapping.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MachineProcessorSnapshot {
+    /// Lifecycle information owned by the Machine domain.
+    pub machine: MachineSnapshot,
+    /// Processor associated with this Machine by the composition layer.
+    pub processor_id: ProcessorId,
+}
+
+impl Deref for MachineProcessorSnapshot {
+    type Target = MachineSnapshot;
+
+    fn deref(&self) -> &Self::Target {
+        &self.machine
+    }
+}
+
+#[derive(Debug)]
+struct ProcessorBootstrap {
+    processors: Arc<ProcessorPool>,
+}
+
+impl MachineWorkerBootstrap for ProcessorBootstrap {
+    fn bind_current(
+        &self,
+        machine_id: MachineId,
+    ) -> Result<Box<dyn MachineWorkerLease + '_>, String> {
+        let processor = self
+            .processors
+            .iter()
+            .nth(machine_id.index())
+            .ok_or_else(|| format!("no Processor mapped to Machine {}", machine_id.index()))?;
+        let binding = processor
+            .bind_current()
+            .map_err(|error| error.to_string())?;
+        Ok(Box::new(binding))
+    }
+}
+
+impl MachineWorkerLease for ProcessorBinding<'_> {}
+
+impl MachineProcessorManager {
+    /// Starts the established one-Processor-per-Machine topology.
+    ///
+    /// Binding is acquired inside each native worker thread and released on
+    /// that same thread during shutdown or startup rollback.
+    ///
+    /// # Errors
+    ///
+    /// Returns the Machine startup or rollback failure.
+    pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
+        let worker_count = processors.len();
+        let bootstrap = Arc::new(ProcessorBootstrap {
+            processors: Arc::clone(&processors),
+        });
+        let machines = MachineManager::start(worker_count, bootstrap)?;
+        Ok(Self {
+            processors,
+            machines,
+        })
+    }
+
+    /// Returns the stable identifiers of all managed Machines.
+    pub fn machine_ids(&self) -> impl ExactSizeIterator<Item = MachineId> + '_ {
+        self.machines.machine_ids()
+    }
+
+    /// Dispatches a routine to a caller-selected Machine.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same publication, target-resolution, or worker-channel errors as Machine.
+    pub fn dispatch_to<F>(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        entry: F,
+    ) -> Result<RoutineJoinHandle, MachineError>
+    where
+        F: FnOnce() + Send + UnwindSafe + 'static,
+    {
+        self.machines.dispatch_to(machine_id, routine, entry)
+    }
+
+    /// Returns Machine lifecycle snapshots paired with their Processor mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a Machine snapshot cannot be read.
+    pub fn machines(&self) -> Result<Vec<MachineProcessorSnapshot>, MachineError> {
+        let snapshots = self.machines.machines()?;
+        Ok(self
+            .processors
+            .iter()
+            .zip(snapshots)
+            .map(|(processor, machine)| MachineProcessorSnapshot {
+                machine,
+                processor_id: processor.id(),
+            })
+            .collect())
+    }
+
+    /// Stops and joins every Machine, releasing all Processor bindings.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first stop, worker, or join failure.
+    pub fn shutdown(&mut self) -> Result<(), MachineError> {
+        self.machines.shutdown()
+    }
+}

@@ -3,8 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
-use crate::processor::{ProcessorId, ProcessorPool};
-
+use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::representation::MachineSnapshot;
@@ -30,22 +29,15 @@ pub(super) struct Worker {
 impl Worker {
     pub(super) fn spawn(
         id: MachineId,
-        processor_id: ProcessorId,
-        processors: Arc<ProcessorPool>,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
     ) -> Result<Self, MachineError> {
-        let control = Arc::new(WorkerControl::new(id, processor_id));
+        let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
         let (commands, receiver) = command_channel();
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
-                execution::run_worker(
-                    id,
-                    processor_id,
-                    processors,
-                    Arc::clone(&thread_control),
-                    receiver,
-                )
+                execution::run_worker(id, bootstrap, Arc::clone(&thread_control), receiver)
             })
             .map_err(|source| MachineError::ThreadSpawn {
                 machine_id: id,

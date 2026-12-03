@@ -2,9 +2,13 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::sync::Arc;
 
-use crate::machine::{MachineError, MachineManager, MachineState};
+use crate::machine::{
+    MachineError, MachineId, MachineManager, MachineState, MachineWorkerBootstrap,
+    MachineWorkerLease,
+};
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineMetadata};
+use crate::runtime::MachineProcessorManager;
 use crate::stack::StackManager;
 
 #[path = "tests/dispatch.rs"]
@@ -18,7 +22,7 @@ pub(super) fn new_routine(manager: &StackManager) -> Result<Routine, Box<dyn Err
 fn workers_bind_distinct_processors_and_register_machine_identity_in_thread_tls()
 -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(3)?);
-    let manager = MachineManager::start(Arc::clone(&processors))?;
+    let manager = MachineProcessorManager::start(Arc::clone(&processors))?;
     let snapshots = manager.machines()?;
 
     assert_eq!(snapshots.len(), 3);
@@ -60,7 +64,7 @@ fn workers_bind_distinct_processors_and_register_machine_identity_in_thread_tls(
 #[test]
 fn shutdown_wakes_and_joins_every_worker() -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(2)?);
-    let mut manager = MachineManager::start(Arc::clone(&processors))?;
+    let mut manager = MachineProcessorManager::start(Arc::clone(&processors))?;
     manager.shutdown()?;
     manager.shutdown()?;
 
@@ -90,12 +94,55 @@ fn startup_failure_rolls_back_workers_and_preserves_existing_binding() -> Result
     let binding = second.bind_current()?;
 
     assert!(matches!(
-        MachineManager::start(Arc::clone(&processors)),
+        MachineProcessorManager::start(Arc::clone(&processors)),
         Err(MachineError::WorkerFailed { .. })
     ));
     assert_eq!(first.state()?, ProcessorState::Unowned);
     assert!(matches!(second.state()?, ProcessorState::Owned { .. }));
     drop(binding);
     assert_eq!(second.state()?, ProcessorState::Unowned);
+    Ok(())
+}
+
+#[derive(Debug)]
+struct NoopBootstrap;
+
+struct NoopLease;
+
+impl MachineWorkerLease for NoopLease {}
+
+impl MachineWorkerBootstrap for NoopBootstrap {
+    fn bind_current(
+        &self,
+        _machine_id: MachineId,
+    ) -> Result<Box<dyn MachineWorkerLease + '_>, String> {
+        Ok(Box::new(NoopLease))
+    }
+}
+
+#[test]
+fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>> {
+    let mut machines = MachineManager::start(2, Arc::new(NoopBootstrap))?;
+    assert_eq!(machines.machine_ids().count(), 2);
+    assert_eq!(machines.machines()?.len(), 2);
+
+    let stack_manager = StackManager::new(crate::stack::StackConfig::new(32 * 1024)?)?;
+    let routine = new_routine(&stack_manager)?;
+    let target = machines
+        .machine_ids()
+        .next()
+        .ok_or(MachineError::EmptyWorkerSet)?;
+    machines
+        .dispatch_to(target, routine.clone(), || {})?
+        .join()?;
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+
+    machines.shutdown()?;
+    assert!(
+        machines
+            .machines()?
+            .iter()
+            .all(|machine| machine.state == MachineState::Terminated)
+    );
     Ok(())
 }

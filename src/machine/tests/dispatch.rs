@@ -3,9 +3,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crate::machine::{MachineError, MachineId, MachineManager, MachineState, RoutineJoinError};
+use crate::machine::{MachineError, MachineId, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
+use crate::runtime::MachineProcessorManager;
 use crate::stack::{StackConfig, StackManager};
 
 use super::new_routine;
@@ -18,7 +19,7 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
 -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(2)?);
-    let mut machines = MachineManager::start(Arc::clone(&processors))?;
+    let mut machines = MachineProcessorManager::start(Arc::clone(&processors))?;
     let (entered_tx, entered_rx) = mpsc::channel();
     let active = Arc::new(AtomicUsize::new(0));
     let maximum_active = Arc::new(AtomicUsize::new(0));
@@ -124,12 +125,12 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
 fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
-    let mut machines = MachineManager::start(processors)?;
+    let mut machines = MachineProcessorManager::start(processors)?;
     let panicked = new_routine(&stack_manager)?;
     let machine_id = machines
         .machine_ids()
         .next()
-        .ok_or(MachineError::EmptyProcessorPool)?;
+        .ok_or(MachineError::EmptyWorkerSet)?;
     let panic_result = machines
         .dispatch_to(machine_id, panicked.clone(), || {
             std::panic::resume_unwind(Box::new("routine failure"))
@@ -157,13 +158,13 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
 fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
-    let mut machines = MachineManager::start(processors)?;
+    let mut machines = MachineProcessorManager::start(processors)?;
     machines.shutdown()?;
     let routine = new_routine(&stack_manager)?;
     let machine_id = machines
         .machine_ids()
         .next()
-        .ok_or(MachineError::EmptyProcessorPool)?;
+        .ok_or(MachineError::EmptyWorkerSet)?;
     assert!(matches!(
         machines.dispatch_to(machine_id, routine.clone(), || {}),
         Err(MachineError::DispatchRejected { .. })
@@ -176,7 +177,7 @@ fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), 
 fn unknown_machine_target_is_rejected_before_routine_publication() -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
-    let machines = MachineManager::start(processors)?;
+    let machines = MachineProcessorManager::start(processors)?;
     let routine = new_routine(&stack_manager)?;
     let unknown = MachineId::new(usize::MAX);
     assert!(matches!(

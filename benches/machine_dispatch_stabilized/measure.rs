@@ -1,8 +1,8 @@
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use rust_gmp_runtime::machine::MachineManager;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
+use rust_gmp_runtime::runtime::MachineProcessorManager;
 use rust_gmp_runtime::stack::StackManager;
 
 use super::{
@@ -60,7 +60,7 @@ struct BatchTiming {
 }
 
 fn run_batch(
-    manager: &MachineManager,
+    manager: &MachineProcessorManager,
     stack_manager: &StackManager,
     count: usize,
     workload: Workload,
