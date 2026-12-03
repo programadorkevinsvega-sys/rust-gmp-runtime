@@ -1,6 +1,5 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::processor::ProcessorPool;
 use crate::routine::Routine;
@@ -12,11 +11,13 @@ use super::representation::MachineSnapshot;
 use super::worker::Worker;
 
 /// Owns worker threads and their Processor associations.
+///
+/// This manager transports work to an explicitly selected Machine. It does
+/// not choose a target or implement scheduling policy.
 #[derive(Debug)]
 pub struct MachineManager {
     processors: Arc<ProcessorPool>,
     workers: Vec<Worker>,
-    next_worker: AtomicUsize,
 }
 
 impl MachineManager {
@@ -36,7 +37,6 @@ impl MachineManager {
         let mut manager = Self {
             processors,
             workers: Vec::new(),
-            next_worker: AtomicUsize::new(0),
         };
         let processor_ids = manager
             .processors
@@ -61,25 +61,39 @@ impl MachineManager {
         Ok(manager)
     }
 
-    /// Publishes and dispatches a routine to one managed worker.
+    /// Returns the stable identifiers of all managed Machines.
     ///
-    /// The routine executes once and returns to the worker scheduler stack.
-    /// This does not provide yield or context resumption.
+    /// The caller owns target selection; identifiers remain stable for this
+    /// manager's lifetime.
+    pub fn machine_ids(&self) -> impl ExactSizeIterator<Item = MachineId> + '_ {
+        self.workers.iter().map(|worker| worker.id)
+    }
+
+    /// Publishes a routine and sends it to the explicitly selected Machine.
+    ///
+    /// This is a transport/execution handoff, not a scheduling decision. The
+    /// caller must choose the target Machine. The routine executes once and
+    /// returns to the worker stack; yield and context resumption are absent.
     ///
     /// # Errors
     ///
-    /// Returns an error if the routine cannot be published, there are no
-    /// workers, or the selected worker no longer accepts commands.
-    pub fn dispatch<F>(&self, routine: Routine, entry: F) -> Result<RoutineJoinHandle, MachineError>
+    /// Returns an error if the Machine identifier is unknown, publication
+    /// fails, or the selected worker no longer accepts commands.
+    pub fn dispatch_to<F>(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        entry: F,
+    ) -> Result<RoutineJoinHandle, MachineError>
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        if self.workers.is_empty() {
-            return Err(MachineError::EmptyProcessorPool);
-        }
+        let worker = self
+            .workers
+            .get(machine_id.index())
+            .filter(|worker| worker.id == machine_id)
+            .ok_or(MachineError::UnknownMachine { machine_id })?;
         routine.publish()?;
-        let worker_index = self.next_worker.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        let worker = &self.workers[worker_index];
         match worker.dispatch(routine, entry) {
             Ok(handle) => Ok(handle),
             Err((error, routine)) => match routine.discard() {
