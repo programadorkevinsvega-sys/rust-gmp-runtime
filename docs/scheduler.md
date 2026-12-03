@@ -6,10 +6,11 @@ Este documento define la arquitectura y el alcance de F5. El núcleo de
 planificación F5.2 implementa admisión acotada, selección entre colas locales,
 global e injection, reclamación exclusiva mediante Routine, dispatch one-shot,
 work stealing acotado y cierre coordinado. El pump público
-`run_until_idle(max_dispatches)` ejecuta un presupuesto finito de selecciones
-con hasta un coordinador por Machine, permitiendo dispatch concurrente sin
-crear threads ilimitados. No es todavía un servicio autónomo de scheduling en
-segundo plano.
+`run_until_idle(max_dispatches)` ejecuta un presupuesto finito de selecciones,
+enviando trabajo a los workers Machine sin esperar cada finalización antes del
+siguiente dispatch. Mantiene como máximo un conjunto de joins pendientes acotado
+por el número de Machines y los completa antes de retornar. No es todavía un
+servicio autónomo de scheduling en segundo plano.
 
 Los workers Machine esperan comandos en su canal nativo cuando están ociosos.
 Ese parking de M no suspende ni reanuda G. La política de parking/notificación
