@@ -2,7 +2,7 @@
 
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 use crate::machine::{MachineError, MachineId};
@@ -155,14 +155,56 @@ impl Scheduler {
     /// # Errors
     /// Returns an error if any scheduler, queue, Processor, or Machine operation fails.
     pub fn run_until_idle(&self, max_dispatches: usize) -> Result<usize, SchedulerError> {
-        let mut dispatched = 0;
-        while dispatched < max_dispatches {
-            if !self.dispatch_one()? {
-                break;
-            }
-            dispatched += 1;
+        if max_dispatches == 0 {
+            return Ok(0);
         }
-        Ok(dispatched)
+
+        let coordinator_count = self.machine_ids.len().min(max_dispatches);
+        let remaining = AtomicUsize::new(max_dispatches);
+        let dispatched = AtomicUsize::new(0);
+        let first_error = Mutex::new(None);
+
+        std::thread::scope(|scope| {
+            for _ in 0..coordinator_count {
+                scope.spawn(|| loop {
+                    let reserved = remaining
+                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                            count.checked_sub(1)
+                        })
+                        .is_ok();
+                    if !reserved {
+                        break;
+                    }
+
+                    match self.dispatch_one() {
+                        Ok(true) => {
+                            dispatched.fetch_add(1, Ordering::Relaxed);
+                        }
+                        Ok(false) => {
+                            remaining.fetch_add(1, Ordering::Release);
+                            break;
+                        }
+                        Err(error) => {
+                            remaining.fetch_add(1, Ordering::Release);
+                            if let Ok(mut first) = first_error.lock() {
+                                if first.is_none() {
+                                    *first = Some(error);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+
+        let error = first_error
+            .into_inner()
+            .map_err(|poisoned| SchedulerError::Synchronization(poisoned.to_string()))?;
+        if let Some(error) = error {
+            return Err(error);
+        }
+        Ok(dispatched.load(Ordering::Relaxed))
     }
 
     fn begin_dispatch(&self) -> Result<ActiveDispatch<'_>, SchedulerError> {
