@@ -58,13 +58,20 @@ fn run_concurrent_case(
                 let invalid_in_entry = Arc::clone(&invalid_states);
                 let machine_index =
                     next_machine.fetch_add(1, Ordering::Relaxed) % machine_ids.len();
+                routine.publish().map_err(|error| error.to_string())?;
+                let permit = routine.try_start().map_err(|error| error.to_string())?;
                 let handle = machines
-                    .dispatch_to(machine_ids[machine_index], routine.clone(), move || {
-                        if !matches!(routine_in_entry.state(), Ok(RoutineState::Running)) {
-                            invalid_in_entry.fetch_add(1, Ordering::SeqCst);
-                        }
-                        counts_in_entry[index].fetch_add(1, Ordering::SeqCst);
-                    })
+                    .dispatch_claimed_to(
+                        machine_ids[machine_index],
+                        routine.clone(),
+                        permit,
+                        move || {
+                            if !matches!(routine_in_entry.state(), Ok(RoutineState::Running)) {
+                                invalid_in_entry.fetch_add(1, Ordering::SeqCst);
+                            }
+                            counts_in_entry[index].fetch_add(1, Ordering::SeqCst);
+                        },
+                    )
                     .map_err(|error| error.to_string())?;
                 handle_tx
                     .send((handle, routine))
