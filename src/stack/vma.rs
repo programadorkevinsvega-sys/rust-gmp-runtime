@@ -43,9 +43,6 @@ pub(super) fn read_vma_snapshot() -> Result<VmaSnapshot, StackError> {
 }
 
 #[cfg(test)]
-pub(super) const MAPS_PATH: &str = PROCESS_MAPS_PATH;
-
-#[cfg(test)]
 pub(super) fn read_file(path: &'static str) -> Result<String, StackError> {
     procfs::read_file(path).map_err(|source| StackError::VmaProcfs { path, source })
 }
