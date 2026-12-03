@@ -6,8 +6,8 @@ use crate::machine::{
     MachineError, MachineId, MachineManager, MachineState, MachineWorkerBootstrap,
     MachineWorkerLease,
 };
-use crate::runtime::MachineProcessorManager;
 use crate::processor::{ProcessorPool, ProcessorState};
+use crate::runtime::MachineProcessorManager;
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::StackManager;
 
