@@ -63,7 +63,11 @@ pub(super) fn reserve(length: usize, operation: &'static str) -> Result<NonNull<
 pub(super) fn protect(
     address: usize, length: usize, access: Access, operation: &'static str,
 ) -> Result<(), MemoryError> {
-    let protection = match access { Access::None => PROT_NONE, Access::ReadWrite => PROT_READ | PROT_WRITE };
+    let protection = match access {
+        #[cfg(feature = "allocator-benchmark")]
+        Access::None => PROT_NONE,
+        Access::ReadWrite => PROT_READ | PROT_WRITE,
+    };
     // SAFETY: caller owns the live mapping and validates this page-aligned subrange.
     let result = unsafe { mprotect(address as *mut c_void, length, protection) };
     if result == 0 { return Ok(()); }
