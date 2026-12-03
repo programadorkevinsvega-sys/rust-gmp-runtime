@@ -22,8 +22,9 @@ y verificada en la rama `phase-4/minimal-execution-4-3`, pendiente de revisión.
 - En Linux x86_64, cada worker ejecuta una G una sola vez en su stack
   alternativo, retorna al stack del worker y entrega resultado o panic por un
   join handle. El permiso de G se adquiere antes de publicar M como `Running`.
-- El dispatch round-robin usa workers existentes: 20 G pueden ejecutarse con
-  dos M; el número de threads no crece con el número de tareas. No existe aún
+- `MachineManager` transporta cada rutina a un `MachineId` explícito y no
+  selecciona el destino; la política de distribución pertenece al caller.
+  El número de threads sigue limitado por los M creados. No existe aún
   yield/reanudación, scheduler general, balanceo ni runtime M:N funcional.
 - La implementación de cambio de contexto es específica de Linux x86_64/System
   V AMD64. No se declara soporte para otras plataformas.
