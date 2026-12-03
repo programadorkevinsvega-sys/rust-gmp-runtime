@@ -26,7 +26,10 @@ struct ProcessorInner {
     queue: LocalQueue,
 }
 
-/// Logical execution capacity with an exclusively accessed local run queue.
+/// Logical execution capacity with synchronized queue access.
+///
+/// Publication may occur from any thread; queue consumption is restricted to
+/// the thread holding this Processor's binding.
 #[derive(Debug)]
 pub struct Processor {
     id: ProcessorId,
@@ -82,6 +85,21 @@ impl Processor {
         })
     }
 
+    /// Publishes a runnable routine to this Processor's local queue.
+    ///
+    /// This scheduler-facing ingress may be called from a thread other than
+    /// the one bound to this Processor. Queue mutation and duplicate
+    /// detection are serialized by the Processor lock.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the routine is not Runnable, is already queued,
+    /// or the Processor lock is poisoned.
+    pub fn enqueue(&self, routine: &Routine) -> Result<(), ProcessorError> {
+        let mut inner = self.lock_inner()?;
+        inner.queue.push(routine)
+    }
+
     fn lock_inner(&self) -> Result<MutexGuard<'_, ProcessorInner>, ProcessorError> {
         self.inner
             .lock()
@@ -98,7 +116,7 @@ impl Processor {
     }
 }
 
-/// Thread-bound access to a Processor and its local queue.
+/// Thread-bound access to the consumer side of a Processor's local queue.
 #[derive(Debug)]
 pub struct ProcessorBinding<'processor> {
     processor: &'processor Processor,
@@ -110,18 +128,6 @@ impl ProcessorBinding<'_> {
     /// Returns the bound Processor.
     pub fn processor(&self) -> &Processor {
         self.processor
-    }
-
-    /// Adds a published routine to this Processor's local queue.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the caller is not the owner, the routine is not
-    /// `Runnable`, it is already queued, or the Processor lock is poisoned.
-    pub fn enqueue(&mut self, routine: &Routine) -> Result<(), ProcessorError> {
-        let mut inner = self.processor.lock_inner()?;
-        self.verify_owner(&inner)?;
-        inner.queue.push(routine)
     }
 
     /// Removes the oldest queued routine, if one is available.

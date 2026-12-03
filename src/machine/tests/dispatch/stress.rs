@@ -26,6 +26,8 @@ fn run_concurrent_case(
 ) -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(machine_count)?);
     let machines = Arc::new(MachineManager::start(Arc::clone(&processors))?);
+    let machine_ids = Arc::new(machines.machine_ids().collect::<Vec<_>>());
+    let next_machine = Arc::new(AtomicUsize::new(0));
     let execution_counts = Arc::new(
         (0..task_count)
             .map(|_| AtomicUsize::new(0))
@@ -40,6 +42,8 @@ fn run_concurrent_case(
         let start = task_count * producer_index / producer_count;
         let end = task_count * (producer_index + 1) / producer_count;
         let machines = Arc::clone(&machines);
+        let machine_ids = Arc::clone(&machine_ids);
+        let next_machine = Arc::clone(&next_machine);
         let stack_manager = stack_manager.clone();
         let execution_counts = Arc::clone(&execution_counts);
         let invalid_states = Arc::clone(&invalid_states);
@@ -51,8 +55,10 @@ fn run_concurrent_case(
                 let routine_in_entry = routine.clone();
                 let counts_in_entry = Arc::clone(&execution_counts);
                 let invalid_in_entry = Arc::clone(&invalid_states);
+                let machine_index =
+                    next_machine.fetch_add(1, Ordering::Relaxed) % machine_ids.len();
                 let handle = machines
-                    .dispatch(routine.clone(), move || {
+                    .dispatch_to(machine_ids[machine_index], routine.clone(), move || {
                         if !matches!(routine_in_entry.state(), Ok(RoutineState::Running)) {
                             invalid_in_entry.fetch_add(1, Ordering::SeqCst);
                         }

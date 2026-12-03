@@ -21,7 +21,7 @@ static ENTRY_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn main() -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
     println!(
-        "machine_dispatch target={}-{} samples={SAMPLE_COUNT} tasks_per_sample={TASK_COUNT} stack_bytes={STACK_SIZE} timed_work=enqueue_context_switch_and_join",
+        "machine_dispatch target={}-{} samples={SAMPLE_COUNT} tasks_per_sample={TASK_COUNT} stack_bytes={STACK_SIZE} timed_work=targeted_dispatch_context_switch_and_join",
         std::env::consts::OS,
         std::env::consts::ARCH
     );
@@ -45,12 +45,16 @@ fn measure_worker_count(
 ) -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(worker_count)?);
     let mut machines = MachineManager::start(processors)?;
+    let machine_ids = machines.machine_ids().collect::<Vec<_>>();
+    let mut next_machine = 0usize;
     let mut samples = Vec::with_capacity(SAMPLE_COUNT);
 
     let warmup = prepare_routines(stack_manager, WARMUP_COUNT)?;
     let mut warmup_handles = Vec::with_capacity(WARMUP_COUNT);
     for routine in warmup {
-        warmup_handles.push(machines.dispatch(routine, benchmark_entry)?);
+        let machine_id = machine_ids[next_machine % machine_ids.len()];
+        next_machine += 1;
+        warmup_handles.push(machines.dispatch_to(machine_id, routine, benchmark_entry)?);
     }
     for handle in warmup_handles {
         handle.join()?;
@@ -61,7 +65,9 @@ fn measure_worker_count(
         let started = Instant::now();
         let mut handles = Vec::with_capacity(TASK_COUNT);
         for routine in routines {
-            handles.push(machines.dispatch(routine, benchmark_entry)?);
+            let machine_id = machine_ids[next_machine % machine_ids.len()];
+            next_machine += 1;
+            handles.push(machines.dispatch_to(machine_id, routine, benchmark_entry)?);
         }
         for handle in handles {
             handle.join()?;
