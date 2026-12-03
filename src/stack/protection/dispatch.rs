@@ -63,7 +63,10 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(StackError::SystemCall { operation: "mprotect", .. })
+            Err(StackError::SystemCall {
+                operation: "mprotect",
+                ..
+            })
         ));
         Ok(())
     }
