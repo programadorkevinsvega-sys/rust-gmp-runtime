@@ -41,7 +41,7 @@ El worker mantiene un ProcessorBinding durante toda su vida, pero el dispatch on
 ## 4. Alcance de implementación
 
 1. Hacer que MachineManager administre threads/commands/state/stop/join sin tipos Processor.
-2. Introducir una fachada/capa de composición (propuesta: `MachineProcessorManager`) que retenga ProcessorPool y MachineManager, cree un worker por Processor y proporcione el bootstrap para adquirir/mantener el binding en el thread propietario.
+2. Introducir `runtime::MachineProcessorManager` como capa de composición, que retenga ProcessorPool y MachineManager, cree un worker por Processor y proporcione el bootstrap para adquirir/mantener el binding en el thread propietario.
 3. Hacer genérico/abstracto el bootstrap del Worker para que Machine no importe Processor.
 4. Retirar ProcessorId de WorkerControl y MachineSnapshot; exponer la asociación mediante snapshot compuesto de la capa de composición cuando corresponda.
 5. Mantener ProcessorPool y ProcessorBinding autónomos.
@@ -78,7 +78,7 @@ El guard arquitectónico debe permitir la única capa de composición y no debe 
 - [x] Inventario inicial de Machine/Processor, pruebas y benchmarks revisado.
 - [x] Contrato F4 revisado; se corrigió el diseño inicial para preservar asociación M-P.
 - [x] ADR 009 y plan actualizados.
-- [ ] Auditoría de call sites públicos y contratos de startup/shutdown completa.
+- [x] Auditoría de call sites completa: búsquedas de código confirmaron referencias en Machine/Processor, STATUS, PHASES, ADR 008 y dos benchmarks integrados; se revisaron los tests de dispatch/stress y el contrato F4.2/F4.3.\n- [x] Se identificó `src/runtime` como scaffold disponible para alojar la composición sin contaminar los dominios puros.
 - [ ] Implementación.
 - [ ] Tests y guard arquitectónico.
 - [ ] CI 6/6 verde.
