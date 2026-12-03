@@ -72,7 +72,7 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
         let context_elapsed = context_started.elapsed();
 
         let selection_started = Instant::now();
-        let selected = round_robin_selections(TASK_COUNT, 4);
+        let selected = caller_target_selections(TASK_COUNT, 4);
         let selection_elapsed = selection_started.elapsed();
         if selected != TASK_COUNT {
             return Err(format!("expected {TASK_COUNT} worker selections, got {selected}").into());
@@ -87,7 +87,7 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
         selection_samples.push(selection_elapsed);
         channel_samples.push(channel_elapsed);
         println!(
-            "dispatch_stage sample={sample_index} routines={TASK_COUNT} publish_batch_ns={} processor_queue_roundtrip_ns={} permit_claim_yield_ns={} terminal_lifecycle_ns={} one_shot_context_ns={} round_robin_ns={} cross_thread_channel_roundtrip_ns={}",
+            "dispatch_stage sample={sample_index} routines={TASK_COUNT} publish_batch_ns={} processor_queue_roundtrip_ns={} permit_claim_yield_ns={} terminal_lifecycle_ns={} one_shot_context_ns={} caller_target_selection_ns={} cross_thread_channel_roundtrip_ns={}",
             publish_elapsed.as_nanos(),
             queue_elapsed.as_nanos(),
             permit_elapsed.as_nanos(),
@@ -103,12 +103,12 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
     report("permit_claim_yield", &mut permit_samples);
     report("terminal_lifecycle", &mut completion_samples);
     report("one_shot_context", &mut context_samples);
-    report("round_robin_selection", &mut selection_samples);
+    report("caller_target_selection", &mut selection_samples);
     report("cross_thread_channel_roundtrip", &mut channel_samples);
     Ok(())
 }
 
-fn round_robin_selections(count: usize, workers: usize) -> usize {
+/// Simulates a caller-owned target-selection policy; MachineManager does not select workers.\nfn caller_target_selections(count: usize, workers: usize) -> usize {
     let next_worker = AtomicUsize::new(0);
     let mut selections = 0;
     for _ in 0..count {
