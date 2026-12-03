@@ -1,7 +1,7 @@
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use crate::routine::{Routine, RoutineState};
+use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
 use super::super::identity::MachineId;
 use super::super::join::RoutineJoinError;
@@ -14,6 +14,7 @@ pub(super) enum WorkerCommand {
 pub(super) struct DispatchTask {
     machine_id: MachineId,
     pub(super) routine: Routine,
+    permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
     completion: Option<Sender<Result<(), RoutineJoinError>>>,
 }
@@ -22,6 +23,7 @@ impl DispatchTask {
     pub(super) fn new<F>(
         machine_id: MachineId,
         routine: Routine,
+        permit: ExecutionPermit,
         entry: F,
     ) -> (Self, crate::machine::RoutineJoinHandle)
     where
@@ -33,11 +35,16 @@ impl DispatchTask {
             Self {
                 machine_id,
                 routine,
+                permit: Some(permit),
                 entry: Some(Box::new(entry)),
                 completion: Some(completion),
             },
             crate::machine::RoutineJoinHandle::new(machine_id, routine_id, receiver),
         )
+    }
+
+    pub(super) fn take_permit(&mut self) -> Option<ExecutionPermit> {
+        self.permit.take()
     }
 
     pub(super) fn take_entry(&mut self) -> Option<Box<dyn FnOnce() + Send + UnwindSafe>> {
@@ -72,6 +79,9 @@ impl DispatchTask {
             Ok(_) => message,
             Err(error) => format!("{message}; routine state unavailable: {error}"),
         };
+        // Publish failure only after the execution capability has been dropped.
+        // Otherwise the joiner could observe failure while the routine is still Running.
+        drop(self.permit.take());
         self.send_completion(Err(RoutineJoinError::WorkerFailed {
             machine_id,
             routine_id: self.routine.id(),
