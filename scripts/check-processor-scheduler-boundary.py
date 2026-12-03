@@ -44,6 +44,27 @@ def mask_non_code(source: str) -> str:
             blank(begin, index)
             continue
 
+        # Character and byte-character literals must not hide later code.
+        quote_index = index + 1 if source.startswith("b'", index) else index
+        if quote_index < length and source[quote_index] == "'":
+            cursor = quote_index + 1
+            if cursor < length and source[cursor] == "\\":
+                cursor += 1
+                if cursor < length and source[cursor] == "u" and cursor + 1 < length and source[cursor + 1] == "{":
+                    close = source.find("}", cursor + 2)
+                    cursor = length if close < 0 else close + 1
+                elif cursor < length and source[cursor] == "x":
+                    cursor += 3
+                else:
+                    cursor += 1
+            elif cursor < length and source[cursor] not in "'\\r\\n":
+                cursor += 1
+            if cursor < length and source[cursor] == "'":
+                finish = cursor + 1
+                blank(index, finish)
+                index = finish
+                continue
+
         raw_start = index
         quote_start = index + 2 if source.startswith("br", index) else (
             index + 1 if source.startswith("r", index) else -1
@@ -130,9 +151,9 @@ def violations(source: str):
         r"(?<![A-Za-z0-9_])(?:" + "|".join(roots) +
         r")\s*::\s*(?:(?:[A-Za-z_]\w*)\s*::\s*)*scheduler\b"
     )
-    for number, line in enumerate(code.splitlines(), 1):
-        if path_pattern.search(line):
-            found.append((number, line.strip()))
+    for match in path_pattern.finditer(code):
+        line_number = code.count("\\n", 0, match.start()) + 1
+        found.append((line_number, match.group(0).replace("\\n", " ")))
     return found
 
 
@@ -146,11 +167,15 @@ def self_test():
         "use crate as root; use root::scheduler::Scheduler;",
         "use crate::{scheduler as sched}; fn f() { sched::Scheduler; }",
         "fn f() { crate::scheduler::Scheduler::new(); }",
+        "fn f() { crate\\n            ::scheduler::Scheduler::new(); }",
     ]
     allowed = [
         "// use crate::scheduler::Scheduler;\nuse crate::machine::Machine;",
         'const DOC: &str = "crate::scheduler::Scheduler";',
         'const RAW: &str = r#"use crate::scheduler::Scheduler;"#;',
+        "fn f() { let quote = '\\\"'; crate::scheduler::Scheduler::new(); }",
+        "fn f() { let quote = b'\\\"'; crate::scheduler::Scheduler::new(); }",
+        "/* outer /* use crate::scheduler::X; */ comment */ use crate::machine::Machine;",
         "use crate::machine::Machine;",
     ]
     for sample in forbidden:
