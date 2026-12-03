@@ -43,6 +43,9 @@ impl Routine {
         self.run_once_inner(entry, Some(permit))
     }
 
+    // This is the single caller-side unsafe boundary: Routine owns the live stack,
+    // exclusive context lock, and matching execution permit required by the backend.
+    #[allow(unsafe_code)]
     fn run_once_inner<F>(
         &self,
         entry: F,
