@@ -177,13 +177,13 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
     let shutdown_scheduler = Arc::clone(&scheduler);
     let shutdown_thread = std::thread::spawn(move || {
         let result = shutdown_scheduler.shutdown();
-        let _ = shutdown_sender.send(result);
+        drop(shutdown_sender.send(result));
     });
 
     assert!(shutdown_receiver.try_recv().is_err());
     release.wait();
     assert!(dispatch_thread.join().map_err(|_| "dispatcher panicked")??);
     shutdown_thread.join().map_err(|_| "shutdown thread panicked")?;
-    shutdown_receiver.recv()?.map_err(|error| format!("{error}"))?;
+    shutdown_receiver.recv()?.map_err(std::io::Error::other)?;
     Ok(())
 }
