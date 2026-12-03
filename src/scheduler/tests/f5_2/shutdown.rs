@@ -92,7 +92,6 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
     Ok(())
 }
 
-
 #[test]
 fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
