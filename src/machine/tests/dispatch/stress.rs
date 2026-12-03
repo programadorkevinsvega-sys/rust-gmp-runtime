@@ -55,7 +55,8 @@ fn run_concurrent_case(
                 let routine_in_entry = routine.clone();
                 let counts_in_entry = Arc::clone(&execution_counts);
                 let invalid_in_entry = Arc::clone(&invalid_states);
-                let machine_index = next_machine.fetch_add(1, Ordering::Relaxed) % machine_ids.len();
+                let machine_index =
+                    next_machine.fetch_add(1, Ordering::Relaxed) % machine_ids.len();
                 let handle = machines
                     .dispatch_to(machine_ids[machine_index], routine.clone(), move || {
                         if !matches!(routine_in_entry.state(), Ok(RoutineState::Running)) {
