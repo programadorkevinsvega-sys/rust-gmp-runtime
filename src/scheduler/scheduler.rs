@@ -2,8 +2,8 @@
 
 use std::error::Error;
 use std::fmt;
-use std::sync::{Arc, Condvar, Mutex};
 use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Condvar, Mutex};
 
 use crate::machine::{MachineError, MachineId};
 use crate::processor::{ProcessorError, ProcessorPool};
@@ -37,7 +37,9 @@ impl fmt::Display for SchedulerError {
             Self::Processor(error) => write!(formatter, "processor operation failed: {error}"),
             Self::Machine(error) => write!(formatter, "machine operation failed: {error}"),
             Self::Queue(error) => write!(formatter, "scheduler queue failed: {error}"),
-            Self::Synchronization(error) => write!(formatter, "scheduler synchronization failed: {error}"),
+            Self::Synchronization(error) => {
+                write!(formatter, "scheduler synchronization failed: {error}")
+            }
             Self::Shutdown => formatter.write_str("scheduler is shut down"),
         }
     }
@@ -164,15 +166,17 @@ impl Scheduler {
     }
 
     fn begin_dispatch(&self) -> Result<ActiveDispatch<'_>, SchedulerError> {
-        let mut lifecycle = self.lifecycle.lock().map_err(|error| {
-            SchedulerError::Synchronization(error.to_string())
-        })?;
+        let mut lifecycle = self
+            .lifecycle
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
         if lifecycle.closed {
             return Err(SchedulerError::Shutdown);
         }
-        lifecycle.active_dispatches = lifecycle.active_dispatches.checked_add(1).ok_or_else(|| {
-            SchedulerError::Synchronization("active dispatch counter overflow".into())
-        })?;
+        lifecycle.active_dispatches =
+            lifecycle.active_dispatches.checked_add(1).ok_or_else(|| {
+                SchedulerError::Synchronization("active dispatch counter overflow".into())
+            })?;
         Ok(ActiveDispatch { scheduler: self })
     }
 }
