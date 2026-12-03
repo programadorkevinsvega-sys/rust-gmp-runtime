@@ -26,8 +26,9 @@ impl Scheduler {
         let first_error = Mutex::new(None);
 
         std::thread::scope(|scope| {
+            let mut coordinators = Vec::with_capacity(coordinator_count);
             for _ in 0..coordinator_count {
-                scope.spawn(|| {
+                coordinators.push(scope.spawn(|| {
                     loop {
                         let reserved = remaining
                             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
@@ -57,7 +58,18 @@ impl Scheduler {
                             }
                         }
                     }
-                });
+                }));
+            }
+            for coordinator in coordinators {
+                if coordinator.join().is_err() {
+                    if let Ok(mut first) = first_error.lock() {
+                        if first.is_none() {
+                            *first = Some(SchedulerError::Synchronization(
+                                "scheduler coordinator panicked".into(),
+                            ));
+                        }
+                    }
+                }
             }
         });
 
