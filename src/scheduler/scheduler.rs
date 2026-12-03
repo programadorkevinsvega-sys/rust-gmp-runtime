@@ -165,3 +165,12 @@ impl Scheduler {
         Ok(ActiveDispatch { scheduler: self })
     }
 }
+
+
+impl Drop for Scheduler {
+    fn drop(&mut self) {
+        if let Err(error) = self.shutdown() {
+            eprintln!("error: Scheduler shutdown during drop failed: {error}");
+        }
+    }
+}
