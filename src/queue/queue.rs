@@ -107,7 +107,7 @@ impl WorkQueue {
     ///
     /// # Errors
     /// Returns LockPoisoned or InvariantViolation.
-    pub fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
+    pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
         let mut inner = self
             .inner
             .lock()
