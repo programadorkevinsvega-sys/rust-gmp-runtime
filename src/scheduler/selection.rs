@@ -1,0 +1,78 @@
+//! Queue selection, bounded stealing, and one-shot dispatch policy.
+
+use std::sync::atomic::Ordering;
+
+use crate::machine::{MachineId, RoutineJoinError};
+use crate::queue::{WorkItem, WorkItemError};
+
+use super::{Scheduler, SchedulerError};
+
+impl Scheduler {
+    fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+        let local_index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
+        if let Some(processor) = self.processors.iter().nth(local_index) {
+            if let Some(item) = processor.take_scheduled_work_item().map_err(SchedulerError::Processor)? {
+                return Ok(Some((item, self.machine_ids[local_index])));
+            }
+        }
+
+        if let Some(item) = self.admission.take_injection().map_err(SchedulerError::Queue)? {
+            return Ok(Some((item, self.select_machine())));
+        }
+        if let Some(item) = self.admission.take_global().map_err(SchedulerError::Queue)? {
+            return Ok(Some((item, self.select_machine())));
+        }
+
+        // Bounded stealing: inspect each other Processor at most once and move
+        // one item. No queue lock is retained while Routine is claimed or dispatched.
+        for offset in 1..self.processors.len() {
+            let victim_index = (local_index + offset) % self.processors.len();
+            if victim_index == local_index {
+                continue;
+            }
+            let victim = self.processors.iter().nth(victim_index).ok_or_else(|| {
+                SchedulerError::Synchronization("Processor pool index changed unexpectedly".into())
+            })?;
+            if let Some(item) = victim.steal_work_item().map_err(SchedulerError::Processor)? {
+                return Ok(Some((item, self.machine_ids[local_index])));
+            }
+        }
+        Ok(None)
+    }
+
+    fn dispatch_item(&self, item: WorkItem, machine_id: MachineId) {
+        let (routine, entry, completion) = item.into_parts();
+        let routine_id = routine.id();
+        let permit = match routine.try_start() {
+            Ok(permit) => permit,
+            Err(error) => {
+                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
+                    "routine {} could not be claimed: {error}",
+                    routine_id.get()
+                )))));
+                return;
+            }
+        };
+        let join = match self.runtime.dispatch_claimed_to(machine_id, routine, permit, entry) {
+            Ok(join) => join,
+            Err(error) => {
+                drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
+                return;
+            }
+        };
+        let outcome = match join.join() {
+            Ok(()) => Ok(()),
+            Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
+            Err(error @ RoutineJoinError::WorkerFailed { .. })
+            | Err(error @ RoutineJoinError::CompletionLost { .. }) => {
+                Err(WorkItemError::WorkerFailed(error.to_string()))
+            }
+        };
+        drop(completion.send(outcome));
+    }
+
+    fn select_machine(&self) -> MachineId {
+        let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
+        self.machine_ids[index]
+    }
+}
