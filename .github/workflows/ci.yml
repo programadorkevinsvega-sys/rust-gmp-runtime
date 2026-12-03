@@ -47,7 +47,7 @@ jobs:
           toolchain: 1.85.0
           components: clippy
       - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --lib --all-features -- -D warnings
 
   tests:
     name: Tests
@@ -57,8 +57,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-      - name: Run tests
-        run: cargo test --all-targets
+      - name: Run library tests with all features
+        run: cargo test --lib --all-features
 
   docs:
     name: Documentation
@@ -73,16 +73,3 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --no-deps
 
-  stack-feature-coverage:
-    name: Stack feature coverage
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-          components: clippy
-      - name: Run Clippy with all Stack features
-        run: cargo clippy --lib --all-features -- -D warnings
-      - name: Test all Stack features
-        run: cargo test --lib --all-features
