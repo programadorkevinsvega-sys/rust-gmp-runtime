@@ -2,7 +2,7 @@
 
 **Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación y auditoría técnica completadas en `stage-3/machine-processor-boundary`, PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana explícita. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
+**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación, auditoría técnica y CI final completados (push #289 y pull_request #290, ambos 6/6) sobre `48fabd78caa86064a7093b074ddcce8a4a4a1b30`. PR #18 permanece abierto en borrador y sin fusionar, pendiente de aprobación humana explícita para el merge. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
 
 ## Fase funcional actual
 
@@ -14,7 +14,7 @@
 
 - **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
 - **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada en `main` mediante [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- **Etapa 3 — Machine ↔ Processor:** implementación y auditoría técnica completadas; PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana.
+- **Etapa 3 — Machine ↔ Processor:** implementación, auditoría técnica y CI final 6/6 en push y pull_request completados; PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana.
 
 ## Estado de implementación
 
