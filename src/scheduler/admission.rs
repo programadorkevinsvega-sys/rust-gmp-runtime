@@ -20,7 +20,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
+            return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         self.admission.admit_injection(item)
     }
@@ -41,7 +41,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
+            return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         self.admission.admit_global(item)
     }
@@ -72,7 +72,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
+            return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         match self
             .processors
