@@ -32,11 +32,21 @@ impl Mapping {
     }
 
     pub(super) fn enable_at(address: usize, length: usize) -> Result<(), StackError> {
-        Self::protect_at(address, length, Access::ReadWrite, "mprotect(enable block slot)")
+        Self::protect_at(
+            address,
+            length,
+            Access::ReadWrite,
+            "mprotect(enable block slot)",
+        )
     }
 
     pub(super) fn disable_at(address: usize, length: usize) -> Result<(), StackError> {
-        Self::protect_at(address, length, Access::None, "mprotect(disable block slot)")
+        Self::protect_at(
+            address,
+            length,
+            Access::None,
+            "mprotect(disable block slot)",
+        )
     }
 
     pub(super) fn discard_at(address: usize, length: usize) -> Result<(), StackError> {
