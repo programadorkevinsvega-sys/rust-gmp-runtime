@@ -1,43 +1,67 @@
 # Estado del proyecto
 
-**Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
+**Estado funcional:** F1-F4.3 cerradas e integradas en main. F4.3 se integró
+mediante [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. Etapa 3 —Machine ↔ Processor— con implementación, auditoría técnica y CI final completados (push #304 y pull_request #305, ambos 6/6) sobre `ed6bc17a44271e81df883f0ae1972c097c51bba1`. PR #18 permanece abierto en borrador y sin fusionar, pendiente de aprobación humana explícita para el merge. F5 continúa bloqueada hasta completar el cierre formal de las etapas requeridas.
+**Desacoplamiento:** etapa 1 cerrada mediante
+[PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
+Etapa 2 cerrada mediante
+[PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17),
+merge commit 5a7c69aa5a79a23d87eab902d8c32e50585a113c. Etapa 3 —Machine ↔
+Processor— cerrada e integrada mediante
+[PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18),
+merge commit 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd. CI post-merge sobre ese
+commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474).
 
 ## Fase funcional actual
 
-- **F1-F4.3:** cerradas e integradas en `main`. F4.1 aporta Processor pool, colas locales y binding exclusivo; F4.2 añade un worker por P, registro M en TLS, rollback de startup y shutdown/join; F4.3 integra dispatch one-shot de G, context switching y un resultado observable mediante join.
-- La F4.3 incluye pruebas de concurrencia acotada, panic, rechazo posterior a shutdown y drenaje de trabajos aceptados. La estabilización valida 128/1k/10k G con 1/2/4 M y conserva una línea base de 30 muestras y costes por componente en [el informe F4.3](./docs/benchmarks/results/2026-11-14-f4-3-stabilization-a32c69a.md).
-- **F5 — Scheduler G-M-P:** no iniciada. Su implementación depende del cierre de las etapas de desacoplamiento previas.
+- **F1-F4.3:** cerradas e integradas en main. F4.1 aporta Processor pool,
+  colas locales y binding exclusivo; F4.2 añade worker por P, registro M en TLS,
+  rollback de startup y shutdown/join; F4.3 integra dispatch one-shot de G,
+  context switching y resultado observable mediante join.
+- **F5 — Scheduler G-M-P:** no iniciada. La documentación contractual no es
+  implementación; su inicio sigue sujeto a dependencias y aprobación.
 
 ## Etapas de desacoplamiento
 
-- **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
-- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada en `main` mediante [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- **Etapa 3 — Machine ↔ Processor:** implementación, auditoría técnica y CI final 6/6 en push y pull_request completados; PR #18 abierto en borrador y sin fusionar, pendiente de aprobación humana.
+- **Etapa 1 — Context ↔ Routine:** cerrada e integrada en main (PR #11).
+- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada
+  (PR #17). Processor admite publicación sincronizada desde otros threads;
+  binding conserva consumo ligado al owner y MachineManager usa MachineId
+  explícito sin política de selección.
+- **Etapa 3 — Machine ↔ Processor:** cerrada e integrada (PR #18). MachineManager
+  administra threads/transporte sin importar Processor; Runtime conserva
+  composición M-P. CI post-merge: run #311, 6/6.
+- **Contrato Routine ↔ Scheduler / límites F5-F6:** documentado en ADR 010,
+  PHASES.md y docs/scheduler.md en esta rama. No implementa Scheduler ni cambia
+  código Rust.
 
 ## Estado de implementación
 
-- En Linux x86_64, cada worker ejecuta una G una sola vez en su stack alternativo, retorna al stack del worker y entrega resultado o panic por un join handle. El permiso de G se adquiere antes de publicar M como `Running`.
-- `MachineManager` transporta cada rutina a un `MachineId` explícito y no selecciona el destino; la política de distribución pertenece al caller. El número de threads sigue limitado por los M creados. No existe aún yield/reanudación, scheduler general, balanceo ni runtime M:N funcional.
-- La implementación de cambio de contexto es específica de Linux x86_64/System V AMD64. No se declara soporte para otras plataformas.
-- El repositorio conserva 76 archivos `.rs` de scaffold que contienen solo comentarios de módulo, para mantener el árbol planificado. No están declarados/compilados como módulos ni implementan las funcionalidades que nombran. No hay archivos vacíos de cero bytes ni directorios vacíos.
-- No hay dependencias externas.
+- En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo,
+  retorna al stack del worker y entrega resultado/panic por join handle.
+- MachineManager transporta a MachineId explícito y no selecciona destino. No
+  existe yield/reanudación, scheduler general, balanceo ni runtime M:N funcional.
+- Context switching específico de Linux x86_64/System V AMD64; no se declara
+  soporte para otras plataformas.
+- Los archivos Rust de scaffold con comentarios no implementan funcionalidades.
+  No hay dependencias externas.
 
-## Verificación más reciente
+## Verificación de etapa 3
 
-- La etapa 2 se integró tras CI 6/6 verde en push (run #243) y pull_request (run #244) sobre el HEAD `8afc9d6ffd6cc6b461f2d80a0e9d542d4ff2c5ba`: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
-- Las pruebas concurrentes ejecutan exactamente una vez 128, 1.000 y 10.000 G con 1, 2 y 4 M; cada entrada observa `Running`, y después del join cada G es terminal y cada P queda desasociado.
-- `cargo bench --bench context_switching`: línea base F3.3 con diez muestras Linux x86_64; mediana `run_once` de 1.210 ns por rutina. Incluye trampoline, `catch_unwind`, lifecycle y primer toque del stack; no es una medición de scheduler ni de un cambio aislado. Datos y entorno en [la línea base F3.3](./docs/benchmarks/results/2026-11-14-f3-3-2978272.md).
-- `cargo bench --bench machine_dispatch`: línea base histórica de diez muestras Linux x86_64; throughput mediano de 194.715, 184.537 y 124.379 rutinas/s con 1, 2 y 4 workers, respectivamente. La carga corta no demuestra escalabilidad; entorno y resultados brutos en [línea base F4.3](./docs/benchmarks/results/2026-11-14-f4-3-bcb3a89.md).
-- `RUSTUP_TOOLCHAIN=1.85.0 cargo bench --bench machine_dispatch_stabilized`: línea base histórica de 30 muestras, warm-up y orden rotativo. Mediana end-to-end no-op para 1/2/4 M: 675.917/559.990/811.167 ns por batch de 128 G. El microbenchmark aislado `run_once` midió 183.293 µs por batch de 128; resultado completo y salida bruta en [el informe de estabilización](./docs/benchmarks/results/2026-11-14-f4-3-stabilization-a32c69a.md). Estos valores no son una comparación de rendimiento de la etapa 2.
-- El límite de 200 líneas aplica a archivos de código, no a Markdown. El verificador reportó cero archivos `.rs`/`.sh` por encima del límite y cero archivos/directorios vacíos en la verificación histórica correspondiente.
+CI post-merge sobre 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd: run #311, 6/6:
+Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden
+patterns. Evidencia: [workflow run #311](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474).
 
 ## Documentos de referencia
 
 - [SPEC.md](./SPEC.md): especificación técnica.
 - [PHASES.md](./PHASES.md): roadmap y criterios por fase.
-- [Informe de F1](./docs/phases/phase-1-report.md): decisiones, verificaciones y limitaciones de la fase.
-- [Informe de etapa 2](./docs/phases/decoupling-stage-2-report.md): alcance, arquitectura y evidencia del desacoplamiento Processor/Machine.
-- [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md): frontera Processor, Scheduler y Machine.
-- [Metodología de benchmarks](./docs/benchmarks/methodology.md): procedimientos y límites de interpretación.
+- [Informe de F1](./docs/phases/phase-1-report.md).
+- [Informe de etapa 2](./docs/phases/decoupling-stage-2-report.md).
+- [Informe de etapa 3](./docs/phases/decoupling-stage-3-report.md).
+- [ADR 004](./docs/decisions/004-scheduler-design.md).
+- [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md).
+- [ADR 009](./docs/decisions/009-machine-processor-boundary.md).
+- [ADR 010](./docs/decisions/010-routine-scheduler-boundary.md).
+- [Metodología de benchmarks](./docs/benchmarks/methodology.md).

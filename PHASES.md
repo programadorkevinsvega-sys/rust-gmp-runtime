@@ -358,17 +358,62 @@ completo.
 
 **Objetivo:** asignar, distribuir y despachar trabajo sin busy waiting.
 
+
+### Fronteras y contratos obligatorios (puerta de entrada de F5)
+
+Antes de crear/modificar código F5, el agente debe leer ADR 004, 008, 009 y
+010, docs/scheduler.md y los contratos vigentes de Routine, Processor, Machine
+y Runtime. Debe presentar mapa de dependencias, ownership y operaciones de
+transición. Si requiere una dependencia inversa, autoridad duplicada o una
+transición no definida, detenerse y proponer revisión/ADR antes de implementar.
+
+- **Routine (G):** autoridad única sobre identidad, estado, contexto, stack,
+  ciclo de vida, finalización y exclusión de ejecución. Solo sus operaciones
+  controladas validan reclamaciones y transiciones. Scheduler no escribe estado
+  interno ni manipula stacks/contextos.
+- **Scheduler:** posee política de planificación: publica trabajo, selecciona G
+  runnable y P, coordina reclamación mediante Routine y solicita dispatch. No
+  crea/destruye G ni administra su ciclo de vida interno.
+- **Processor (P):** posee colas locales y binding; ofrece publicación/consumo
+  mecánicos. No decide política global, afinidad, fairness ni destino. Una
+  entrada en cola no concede permiso para ejecutar G.
+- **Machine (M):** administra el thread nativo y ejecuta trabajo recibido por
+  transporte. No selecciona G/P ni implementa políticas de planificación.
+- **Runtime:** conserva la composición M-P de F4/etapa 3. F5 no altera esa
+  topología ni introduce asignación dinámica M-P sin decisión/ADR posterior.
+
+Reglas obligatorias:
+
+1. Solo Scheduler depende de interfaces de Routine, Processor y Machine/Runtime.
+   Routine, Processor y Machine no dependen de Scheduler; Runtime compone sin
+   absorber políticas.
+2. No duplicar autoridad sobre estado, ownership o permiso de G. La reclamación
+   debe validarse atómicamente por Routine; una G nunca se ejecuta en dos P/M.
+   Entradas obsoletas o duplicadas se descartan sin ejecutar.
+3. Las colas transportan referencias/handles/IDs; no adquieren ownership del
+   ciclo de vida, stack, contexto ni finalización de G.
+4. F5 planifica ejecución one-shot hasta finalización. No implementa yield_now,
+   Running -> Runnable por cesión, Waiting, suspensión, reanudación, wake-up de
+   G ni preemption: pertenecen a F6.
+5. Parking/unparking de F5 duerme/despierta exclusivamente workers M ociosos;
+   no cambia ni suspende el estado de G. Handoff por bloqueo de G queda fuera.
+6. Locks de colas/metadatos nunca atraviesan dispatch, cambio de contexto o I/O.
+   No introducir lock-free sin ADR y evidencia conforme al ADR 004.
+
+Esta puerta es normativa: cualquier cambio que la contradiga se detiene antes
+de tocar código.
+
 ### 5.1. Colas y publicación de trabajo
 - Implementar primero Local Run Queue por P, Global Run Queue y cola de inyección con `Mutex`/sincronización convencional de `std`; definir política de overflow.
 - Reducir contención global preservando invariantes de propiedad y orden definidos; no adoptar lock-free sin prueba.
-- No mantener locks al ceder/suspender una G ni durante I/O; probar wake-up, ownership, carreras y liberación bajo contención.
+- Mantener secciones críticas acotadas; no retener locks durante dispatch, cambio de contexto ni I/O. Yield/suspensión de G no se implementan en F5 (pertenecen a F6).
 
 ### 5.2. Selección, dispatch y balanceo
-- Implementar scheduler loop, selección de runnable, transición a `Running`, retorno por fin/yield/bloqueo y actualización de estados.
+- Implementar scheduler loop, selección de G runnable y P, reclamación validada por Routine, transición controlada a Running, dispatch one-shot y finalización. No implementar retorno por yield ni bloqueo/suspensión de G.
 - Buscar trabajo global cuando falte trabajo local; implementar balanceo y robo de cantidad controlada entre P, con sincronización segura.
 
 ### 5.3. Parking, wake-up y métricas iniciales
-- Implementar parking/unparking de M con notificación eficiente y sin polling activo.
+- Implementar parking/unparking solo de workers M ociosos, con notificación eficiente y sin polling activo. No suspender/reanudar G: parking de M no equivale a Waiting de G (F6).
 - Evitar despertares perdidos, competencia constante por colas vacías y sleeps artificiales.
 - Medir tamaño de colas, tareas por P, actividad y transiciones necesarias para diagnóstico.
 
