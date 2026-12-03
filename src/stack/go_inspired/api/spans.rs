@@ -113,7 +113,7 @@ impl GoInspiredStackManager {
     }
 
     #[cfg(test)]
-    pub(super) fn fail_next_span_release_for_test(&self) -> Result<(), StackError> {
+    pub(in crate::stack::go_inspired) fn fail_next_span_release_for_test(&self) -> Result<(), StackError> {
         let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
         let span = state.spans.first().ok_or(StackError::MetricsInvariant {
             operation: "inject span release failure",
