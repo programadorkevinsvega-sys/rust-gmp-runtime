@@ -1,6 +1,6 @@
 # Informe de planificación — Etapa 3: Machine ↔ Processor
 
-**Estado:** implementación en curso en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador.
+**Estado:** implementación en curso en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador. La primera ronda de CI detectó call sites residuales y formato; se corrigieron en commits posteriores y la validación se está repitiendo.
 **Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 **CI de base:** run #247, 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
