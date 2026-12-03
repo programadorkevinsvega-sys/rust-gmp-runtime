@@ -91,3 +91,23 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
     }
     Ok(())
 }
+
+
+#[test]
+fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
+    let routine = published(&stacks)?;
+    let mut item = WorkItem::new(routine.clone(), || {});
+    let completion = item.take_completion_handle().ok_or("completion missing")?;
+    scheduler.submit(item)?;
+
+    drop(scheduler);
+
+    assert!(matches!(
+        completion.join(),
+        Err(crate::queue::WorkItemError::Cancelled(_))
+    ));
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    Ok(())
+}
