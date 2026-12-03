@@ -3,7 +3,7 @@
 **Estado:** implementación y validación técnica completadas; pendiente de aprobación humana y merge.
 **PR:** [#18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18) (borrador).
 **Rama:** `stage-3/machine-processor-boundary`.
-**Commit de código validado:** `789e14e7dbafec483a6d71b898e50d1ef2abd861`.
+**HEAD final auditado:** `b8070c8d894bad097eab61aeafea11d43677644c` (incluye el commit de código validado y las actualizaciones documentales finales).
 **Base:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 
 ## 1. Objetivo y decisión
