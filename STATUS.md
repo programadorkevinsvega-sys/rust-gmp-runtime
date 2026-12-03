@@ -2,7 +2,7 @@
 
 **Estado funcional:** F1-F4.3 cerradas e integradas en `main`. F4.3 —ciclo mínimo de ejecución— se integró mediante el [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
 
-**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). La etapa 2 cumple sus criterios y su cierre fue aprobado por el usuario; el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17) permanece abierto y sin fusionar. La etapa 3 y la fase funcional F5 siguen bloqueadas hasta integrar el PR #17 en `main`.
+**Estado del desacoplamiento:** etapa 1 cerrada e integrada mediante el [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11). Etapa 2 cerrada e integrada mediante el [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`. La etapa 3 puede planificarse, pero no se inicia sin autorización explícita. La fase funcional F5 sigue bloqueada hasta completar las etapas de desacoplamiento requeridas.
 
 ## Fase funcional actual
 
@@ -13,8 +13,8 @@
 ## Etapas de desacoplamiento
 
 - **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
-- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** criterios cumplidos y cierre aprobado; integración pendiente en [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- La etapa 3 permanece bloqueada hasta que el PR #17 se integre en `main`.
+- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada en `main` mediante [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
+- **Etapa 3:** pendiente de planificación y autorización explícita; no se inicia automáticamente.
 
 ## Estado de implementación
 
@@ -26,7 +26,7 @@
 
 ## Verificación más reciente
 
-- La etapa 2 requiere que los seis jobs del CI estén verdes en el HEAD exacto del PR #17: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns. Consultar los checks del PR para la evidencia vigente; cualquier commit posterior exige una nueva validación completa.
+- La etapa 2 se integró tras CI 6/6 verde en push (run #243) y pull_request (run #244) sobre el HEAD `8afc9d6ffd6cc6b461f2d80a0e9d542d4ff2c5ba`: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 - Las pruebas concurrentes ejecutan exactamente una vez 128, 1.000 y 10.000 G con 1, 2 y 4 M; cada entrada observa `Running`, y después del join cada G es terminal y cada P queda desasociado.
 - `cargo bench --bench context_switching`: línea base F3.3 con diez muestras Linux x86_64; mediana `run_once` de 1.210 ns por rutina. Incluye trampoline, `catch_unwind`, lifecycle y primer toque del stack; no es una medición de scheduler ni de un cambio aislado. Datos y entorno en [la línea base F3.3](./docs/benchmarks/results/2026-11-14-f3-3-2978272.md).
 - `cargo bench --bench machine_dispatch`: línea base histórica de diez muestras Linux x86_64; throughput mediano de 194.715, 184.537 y 124.379 rutinas/s con 1, 2 y 4 workers, respectivamente. La carga corta no demuestra escalabilidad; entorno y resultados brutos en [línea base F4.3](./docs/benchmarks/results/2026-11-14-f4-3-bcb3a89.md).
