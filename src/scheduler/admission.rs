@@ -1,7 +1,7 @@
 //! Scheduler admission and Processor queue publication API.
+use super::Scheduler;
 use crate::processor::ProcessorId;
 use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
-use super::Scheduler;
 
 impl Scheduler {
     /// Publishes externally submitted work into the bounded injection queue.
@@ -20,10 +20,7 @@ impl Scheduler {
             }
         };
         if lifecycle.closed {
-            return Err(RejectedWorkItem::new(
-                QueueError::SchedulerClosed,
-                item,
-            ));
+            return Err(RejectedWorkItem::new(QueueError::SchedulerClosed, item));
         }
         self.admission.admit_injection(item)
     }
@@ -83,7 +80,11 @@ impl Scheduler {
                 item,
             ));
         }
-        match self.processors.iter().find(|processor| processor.id() == processor_id) {
+        match self
+            .processors
+            .iter()
+            .find(|processor| processor.id() == processor_id)
+        {
             Some(processor) => processor.enqueue_work_item(item),
             None => Err(RejectedWorkItem::new(
                 QueueError::UnknownProcessor(processor_id.index()),
