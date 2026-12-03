@@ -11,7 +11,7 @@ merge commit 5a7c69aa5a79a23d87eab902d8c32e50585a113c. Etapa 3 —Machine ↔
 Processor— cerrada e integrada mediante
 [PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18),
 merge commit 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd. CI post-merge sobre ese
-commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474). Etapa 4 — Stack ↔ Platform — cerrada mediante PR #23; CI PR #23 run #407, 7/7 jobs, incluida cobertura all-features.
+commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474). Etapa 4 — Stack ↔ Platform — cerrada mediante PR #23, merge commit 0849aaf7066713a91898aed4bd5d3c18410efd7e. CI post-merge run #417: 7/7 jobs, incluida cobertura all-features.
 
 ## Fase funcional actual
 
@@ -52,6 +52,14 @@ commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-ru
 CI post-merge sobre 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd: run #311, 6/6:
 Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden
 patterns. Evidencia: [workflow run #311](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474).
+
+## Verificación de etapa 4
+
+PR #23 integrado en main mediante merge commit
+0849aaf7066713a91898aed4bd5d3c18410efd7e. CI post-merge run #417, 7/7:
+Formatting, Documentation, Clippy, Tests, Architectural boundaries, Forbidden
+patterns y Stack feature coverage (Clippy y pruebas con todas las features).
+Evidencia: [workflow run #417](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47109281748).
 
 ## Documentos de referencia
 
