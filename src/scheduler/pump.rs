@@ -9,8 +9,9 @@ impl Scheduler {
     /// Runs the scheduler selection/dispatch loop until queues are empty or the
     /// caller-supplied dispatch budget is exhausted.
     ///
-    /// The finite budget makes cooperative embedding and shutdown deterministic;
-    /// Machine workers execute each dispatched item on their native threads.
+    /// Dispatch coordinators run concurrently, bounded by the Machine count and
+    /// the caller's budget. Machine workers execute each item on native threads;
+    /// the pump returns after the queues are observed empty or the budget is used.
     ///
     /// # Errors
     /// Returns an error if any scheduler, queue, Processor, or Machine operation fails.
