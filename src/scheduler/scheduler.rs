@@ -2,8 +2,8 @@
 
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::machine::{MachineError, MachineId, RoutineJoinError};
 use crate::processor::{ProcessorError, ProcessorPool};
@@ -75,8 +75,8 @@ impl Scheduler {
         );
         let admission = AdmissionQueues::new(global_queue_capacity, injection_queue_capacity)
             .map_err(SchedulerError::Queue)?;
-        let runtime = MachineProcessorManager::start(processors)
-            .map_err(SchedulerError::Machine)?;
+        let runtime =
+            MachineProcessorManager::start(processors).map_err(SchedulerError::Machine)?;
         let machine_ids = runtime.machine_ids().collect();
         Ok(Self {
             admission,
@@ -114,9 +114,16 @@ impl Scheduler {
     ///
     /// Returns an error if queue synchronization fails before an item is consumed.
     pub fn dispatch_one(&self) -> Result<bool, SchedulerError> {
-        let item = match self.admission.take_injection().map_err(SchedulerError::Queue)? {
+        let item = match self
+            .admission
+            .take_injection()
+            .map_err(SchedulerError::Queue)?
+        {
             Some(item) => Some(item),
-            None => self.admission.take_global().map_err(SchedulerError::Queue)?,
+            None => self
+                .admission
+                .take_global()
+                .map_err(SchedulerError::Queue)?,
         };
         let Some(item) = item else {
             return Ok(false);
@@ -131,7 +138,10 @@ impl Scheduler {
     ///
     /// Returns an error if either queue lock is poisoned.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
-        let injection = self.admission.injection_len().map_err(SchedulerError::Queue)?;
+        let injection = self
+            .admission
+            .injection_len()
+            .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
         Ok(injection.saturating_add(global))
     }
@@ -151,18 +161,21 @@ impl Scheduler {
         let permit = match routine.try_start() {
             Ok(permit) => permit,
             Err(error) => {
-                let _ = completion.send(Err(WorkItemError::WorkerFailed(format!(
+                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not be claimed: {error}",
                     routine_id.get()
-                ))));
+                )))));
                 return;
             }
         };
         let machine_id = self.select_machine();
-        let join = match self.runtime.dispatch_claimed_to(machine_id, routine, permit, entry) {
+        let join = match self
+            .runtime
+            .dispatch_claimed_to(machine_id, routine, permit, entry)
+        {
             Ok(join) => join,
             Err(error) => {
-                let _ = completion.send(Err(WorkItemError::WorkerFailed(error.to_string())));
+                drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
                 return;
             }
         };
@@ -174,7 +187,7 @@ impl Scheduler {
                 Err(WorkItemError::WorkerFailed(error.to_string()))
             }
         };
-        let _ = completion.send(outcome);
+        drop(completion.send(outcome));
     }
 
     fn select_machine(&self) -> MachineId {
