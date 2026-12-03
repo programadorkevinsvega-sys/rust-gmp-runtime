@@ -1,6 +1,6 @@
 # Informe de planificación — Etapa 3: Machine ↔ Processor
 
-**Estado:** iniciada por autorización explícita del usuario; auditoría y planificación en curso. No hay cambios funcionales implementados ni PR de implementación abierto.
+**Estado:** implementación en curso en `stage-3/machine-processor-boundary`; PR #18 abierto en borrador.
 **Rama:** `stage-3/machine-processor-boundary`.
 **Base auditada:** `main` en `c748583049dee40ef9b77a0042fc473ac274badc`.
 **CI de base:** run #247, 6/6 jobs exitosos (Tests, Formatting, Documentation, Architectural boundaries, Clippy, Forbidden patterns).
@@ -78,10 +78,12 @@ El guard arquitectónico debe permitir la única capa de composición y no debe 
 - [x] Inventario inicial de Machine/Processor, pruebas y benchmarks revisado.
 - [x] Contrato F4 revisado; se corrigió el diseño inicial para preservar asociación M-P.
 - [x] ADR 009 y plan actualizados.
-- [x] Auditoría de call sites completa: búsquedas de código confirmaron referencias en Machine/Processor, STATUS, PHASES, ADR 008 y dos benchmarks integrados; se revisaron los tests de dispatch/stress y el contrato F4.2/F4.3.\n- [x] Se identificó `src/runtime` como scaffold disponible para alojar la composición sin contaminar los dominios puros.
-- [ ] Implementación.
-- [ ] Tests y guard arquitectónico.
-- [ ] CI 6/6 verde.
+- [x] Auditoría de call sites completa: búsquedas de código confirmaron referencias en Machine/Processor, STATUS, PHASES, ADR 008 y dos benchmarks integrados; se revisaron los tests de dispatch/stress y el contrato F4.2/F4.3.
+- [x] Se identificó `src/runtime` como scaffold disponible para alojar la composición sin contaminar los dominios puros.
+- [x] Implementación inicial: MachineManager desacoplado de Processor mediante bootstrap thread-bound; composición y snapshot M-P trasladados a runtime.
+- [x] Tests de integración migrados a MachineProcessorManager y test unitario de MachineManager sin Processor.
+- [x] Guard bidireccional Machine ↔ Processor integrado al job de fronteras arquitectónicas.
+- [ ] Validación de CI 6/6 y corrección de todos los hallazgos.
 - [ ] Informe final y aprobación humana.
 
-**Nota:** este documento no declara la etapa cerrada ni autoriza merge. Es el plan de implementación controlada.
+**Nota:** la implementación inicial está en validación. Este documento no declara la etapa cerrada ni autoriza merge.
