@@ -1,13 +1,12 @@
 # ADR 010: Frontera de ownership entre Routine y Scheduler
 
-- Estado: Contrato arquitectónico aceptado para preparar F5; solo documentación,
-  sin implementación de Scheduler.
+- Estado: Aceptado; implementación F5.2 en curso sobre este contrato.
 - Fecha: 2026-12-03.
 - Relacionados: ADR 004, ADR 008 y ADR 009.
 
 ## Contexto
 
-El Scheduler futuro seleccionará y distribuirá G entre P y solicitará ejecución
+El Scheduler selecciona y distribuye G entre P y solicita ejecución
 en M. No debe convertirse en autoridad sobre estado, stack, contexto o ciclo
 de vida de G. ADR 008 separa política de Processor/transporte Machine; ADR 009
 separa ownership Machine/Processor y mantiene su composición en Runtime. Falta
@@ -48,9 +47,12 @@ Scheduler.
 - No se duplica autoridad sobre estado, ownership o permiso de ejecución.
 - Entradas de cola pueden quedar obsoletas; Routine decide si se reclaman.
 - F5 conserva topología M-P; asignación dinámica requiere ADR posterior.
-- Este cambio no implementa scheduler loop, colas globales/injection, stealing
-  ni parking. El parking de workers M, cuando se implemente, pertenece a F5
-  según el baseline de ADR 004.
+- F5.2 implementa colas global/injection/local, selección, reclamación exclusiva,
+  dispatch one-shot, stealing acotado, un pump finito con coordinadores
+  concurrentes limitados por el número de Machines y cierre coordinado. Un
+  scheduler autónomo en segundo plano y su política completa de
+  parking/notificación quedan sujetos a la siguiente etapa F5. El parking de M
+  no equivale a suspender G.
 
 ## Alternativas descartadas
 
