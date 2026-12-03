@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use super::config::StackConfig;
 use super::vma::{parse_maps_count, read_vma_count, read_vma_snapshot};
-use crate::platform::procfs::read_process_maps_contents;
 use super::{Stack, StackManager};
+use crate::platform::procfs::read_process_maps_contents;
 
 const BASE_STACKS: usize = 400_000;
 const SAMPLE_STACKS: usize = 100_000;
