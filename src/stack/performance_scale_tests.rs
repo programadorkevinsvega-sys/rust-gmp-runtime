@@ -1,11 +1,11 @@
 use std::error::Error;
-use std::fs;
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::Instant;
 
 use super::config::StackConfig;
-use super::vma::{MAPS_PATH, parse_maps_count, read_vma_count, read_vma_snapshot};
+use super::vma::{parse_maps_count, read_vma_count, read_vma_snapshot};
+use crate::platform::procfs::read_process_maps_contents;
 use super::{Stack, StackManager};
 
 const BASE_STACKS: usize = 400_000;
@@ -18,14 +18,14 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
     let enabled = StackManager::new(StackConfig::new(8 * 1024)?)?;
     let disabled = StackManager::new(StackConfig::new(8 * 1024)?.without_vma_preflight())?;
     let base = allocate(&enabled, BASE_STACKS)?;
-    let maps = fs::read_to_string(MAPS_PATH)?;
+    let maps = read_process_maps_contents()?;
     println!(
         "vma_cost high_vma_observed={} lines_in_snapshot={}",
         read_vma_count()?,
         parse_maps_count(&maps)?
     );
     report("high_vma_read_maps", || {
-        fs::read(MAPS_PATH)?;
+        read_process_maps_contents()?;
         Ok(())
     })?;
     report("high_vma_parse_snapshot", || {
