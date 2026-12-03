@@ -1,6 +1,6 @@
 //! Linux process observations. Stack owns parsing and admission policy.
-use std::fs;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, BufReader};
 
 pub(crate) const VMA_LIMIT_PATH: &str = "/proc/sys/vm/max_map_count";
 pub(crate) const PROCESS_MAPS_PATH: &str = "/proc/self/maps";
@@ -10,13 +10,14 @@ pub(crate) fn read_vma_limit() -> Result<String, io::Error> {
     fs::read_to_string(VMA_LIMIT_PATH)
 }
 
-pub(crate) fn read_process_maps() -> Result<String, io::Error> {
-    fs::read_to_string(PROCESS_MAPS_PATH)
+pub(crate) fn open_process_maps() -> Result<BufReader<File>, io::Error> {
+    File::open(PROCESS_MAPS_PATH).map(BufReader::new)
 }
 
-pub(crate) fn read_process_statm() -> Result<String, io::Error> {
+pub(crate) fn read_process_statm() -> Result<Option<String>, io::Error> {
     match fs::read_to_string(PROCESS_STATM_PATH) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        result => result,
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
