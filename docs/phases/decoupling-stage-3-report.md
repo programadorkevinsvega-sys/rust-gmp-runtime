@@ -36,8 +36,7 @@ Se incorporó `scripts/check-machine-processor-boundary.py` y se integró en `sc
 
 | Evento | Run | Resultado |
 |---|---:|---|
-| push | #282 — 47046053160 | 6/6 exitosos |
-| pull_request | #283 — 47046059113 | 6/6 exitosos |
+| push | #287 — 47046209083 | 6/6 exitosos |\n| pull_request | #288 — 47046211823 | 6/6 exitosos |
 
 Los seis controles: Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden patterns.
 
