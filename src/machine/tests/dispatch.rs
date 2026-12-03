@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use crate::machine::{MachineError, MachineId, MachineManager, MachineState, RoutineJoinError};
+use crate::machine::{MachineError, MachineId, MachineState, RoutineJoinError};
+use crate::runtime::MachineProcessorManager;
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
 use crate::stack::{StackConfig, StackManager};
@@ -18,7 +19,7 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
 -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(2)?);
-    let mut machines = MachineManager::start(Arc::clone(&processors))?;
+    let mut machines = MachineProcessorManager::start(Arc::clone(&processors))?;
     let (entered_tx, entered_rx) = mpsc::channel();
     let active = Arc::new(AtomicUsize::new(0));
     let maximum_active = Arc::new(AtomicUsize::new(0));
@@ -129,7 +130,7 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
     let machine_id = machines
         .machine_ids()
         .next()
-        .ok_or(MachineError::EmptyProcessorPool)?;
+        .ok_or(MachineError::EmptyWorkerSet)?;
     let panic_result = machines
         .dispatch_to(machine_id, panicked.clone(), || {
             std::panic::resume_unwind(Box::new("routine failure"))

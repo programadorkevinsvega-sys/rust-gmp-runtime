@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use rust_gmp_runtime::machine::MachineManager;
+use rust_gmp_runtime::runtime::MachineProcessorManager;
 use rust_gmp_runtime::processor::ProcessorPool;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::{StackConfig, StackManager};
@@ -44,7 +44,7 @@ fn measure_worker_count(
     worker_count: usize,
 ) -> Result<(), Box<dyn Error>> {
     let processors = Arc::new(ProcessorPool::new(worker_count)?);
-    let mut machines = MachineManager::start(processors)?;
+    let mut machines = MachineProcessorManager::start(processors)?;
     let machine_ids = machines.machine_ids().collect::<Vec<_>>();
     let mut next_machine = 0usize;
     let mut samples = Vec::with_capacity(SAMPLE_COUNT);

@@ -1,7 +1,6 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 
-use crate::processor::ProcessorPool;
 use crate::routine::Routine;
 
 use super::error::MachineError;
@@ -9,51 +8,48 @@ use super::identity::MachineId;
 use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
 use super::worker::Worker;
+use super::MachineWorkerBootstrap;
 
-/// Owns worker threads and their Processor associations.
+/// Owns native worker threads and their command/lifecycle state.
 ///
-/// This manager transports work to an explicitly selected Machine. It does
-/// not choose a target or implement scheduling policy.
+/// Resource binding is delegated to a bootstrap supplied by the composition
+/// layer. Machine does not know which resource, if any, the worker holds.
 #[derive(Debug)]
 pub struct MachineManager {
-    processors: Arc<ProcessorPool>,
     workers: Vec<Worker>,
 }
 
 impl MachineManager {
-    /// Starts one parked native worker for each Processor in the pool.
+    /// Starts `worker_count` parked native workers using the supplied bootstrap.
     ///
     /// Startup is transactional: if spawning or binding any worker fails,
     /// already-started workers are stopped and joined before returning.
     ///
     /// # Errors
     ///
-    /// Returns an error on thread creation, Processor binding, worker startup,
-    /// or rollback failure.
-    pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
-        if processors.is_empty() {
-            return Err(MachineError::EmptyProcessorPool);
+    /// Returns an error for an empty worker set, thread creation, bootstrap,
+    /// worker startup, or rollback failure.
+    pub fn start(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+    ) -> Result<Self, MachineError> {
+        if worker_count == 0 {
+            return Err(MachineError::EmptyWorkerSet);
         }
         let mut manager = Self {
-            processors,
-            workers: Vec::new(),
+            workers: Vec::with_capacity(worker_count),
         };
-        let processor_ids = manager
-            .processors
-            .iter()
-            .map(|processor| processor.id())
-            .collect::<Vec<_>>();
-        for processor_id in processor_ids {
-            let id = MachineId::new(manager.workers.len());
-            let worker = match Worker::spawn(id, processor_id, Arc::clone(&manager.processors)) {
+        for index in 0..worker_count {
+            let id = MachineId::new(index);
+            let worker = match Worker::spawn(id, Arc::clone(&bootstrap)) {
                 Ok(worker) => worker,
                 Err(error) => return Err(manager.rollback(error)),
             };
             manager.workers.push(worker);
-            let startup = match manager.workers.last() {
-                Some(worker) => worker.wait_started(),
-                None => Err(MachineError::EmptyProcessorPool),
-            };
+            let startup = manager.workers.last().map_or(
+                Err(MachineError::EmptyWorkerSet),
+                Worker::wait_started,
+            );
             if let Err(error) = startup {
                 return Err(manager.rollback(error));
             }
@@ -62,9 +58,6 @@ impl MachineManager {
     }
 
     /// Returns the stable identifiers of all managed Machines.
-    ///
-    /// The caller owns target selection; identifiers remain stable for this
-    /// manager's lifetime.
     pub fn machine_ids(&self) -> impl ExactSizeIterator<Item = MachineId> + '_ {
         self.workers.iter().map(|worker| worker.id)
     }
@@ -107,7 +100,7 @@ impl MachineManager {
         }
     }
 
-    /// Returns snapshots of all managed workers in stable Machine ID order.
+    /// Returns lifecycle snapshots in stable Machine ID order.
     ///
     /// # Errors
     ///

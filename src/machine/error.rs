@@ -8,8 +8,8 @@ use crate::routine::{RoutineError, RoutineId};
 /// Failure while creating, observing, or stopping a Machine worker.
 #[derive(Debug)]
 pub enum MachineError {
-    /// The Processor pool contains no execution capacity.
-    EmptyProcessorPool,
+    /// No native worker capacity was requested.
+    EmptyWorkerSet,
     /// The requested Machine identifier is not owned by this manager.
     UnknownMachine {
         /// Identifier that could not be resolved.
@@ -71,9 +71,7 @@ pub enum MachineError {
 impl fmt::Display for MachineError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyProcessorPool => {
-                formatter.write_str("Machine manager requires at least one Processor")
-            }
+            Self::EmptyWorkerSet => formatter.write_str("Machine manager requires at least one worker"),
             Self::UnknownMachine { machine_id } => {
                 write!(
                     formatter,
@@ -139,7 +137,7 @@ impl Error for MachineError {
         match self {
             Self::ThreadSpawn { source, .. } => Some(source as &(dyn Error + 'static)),
             Self::Routine(error) => Some(error as &(dyn Error + 'static)),
-            Self::EmptyProcessorPool
+            Self::EmptyWorkerSet
             | Self::UnknownMachine { .. }
             | Self::WorkerChannelClosed { .. }
             | Self::DispatchRejected { .. }

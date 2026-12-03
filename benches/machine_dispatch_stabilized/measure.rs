@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use rust_gmp_runtime::machine::MachineManager;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::StackManager;
 
