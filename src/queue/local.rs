@@ -29,7 +29,7 @@ impl LocalWorkQueue {
     ///
     /// # Errors
     /// Returns QueueError if synchronization or queue invariants fail.
-    pub fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
+    pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
         self.0.try_steal()
     }
     /// Returns the number of queued items.
