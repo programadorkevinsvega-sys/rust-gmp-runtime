@@ -20,7 +20,7 @@ impl Scheduler {
     ///
     /// # Errors
     /// Returns the first lifecycle synchronization or Machine shutdown failure.
-    pub fn shutdown(&mut self) -> Result<(), SchedulerError> {
+    pub fn shutdown(&self) -> Result<(), SchedulerError> {
         {
             let mut lifecycle = self.lifecycle.lock().map_err(|error| {
                 SchedulerError::Synchronization(error.to_string())
@@ -32,7 +32,11 @@ impl Scheduler {
                 })?;
             }
         }
-        self.runtime.shutdown().map_err(SchedulerError::Machine)
+        self.runtime
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .shutdown()
+            .map_err(SchedulerError::Machine)
     }
 
 
