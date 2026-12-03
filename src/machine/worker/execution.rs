@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
 
-use crate::processor::{ProcessorBinding, ProcessorPool};
+use crate::processor::ProcessorPool;
 use crate::routine::RoutineRunError;
 
 use super::control::WorkerControl;
@@ -45,14 +45,13 @@ fn worker_loop(
             return Ok(());
         }
     };
-    let mut binding = binding;
     let thread_id = thread::current().id();
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
     for command in commands {
         match command {
             WorkerCommand::Run(task) => {
-                execute_task(task, id, &mut binding, control, thread_id, machine_tls_id)?;
+                execute_task(task, id, control, thread_id, machine_tls_id)?;
             }
             WorkerCommand::Stop => break,
         }
@@ -65,12 +64,11 @@ fn worker_loop(
 fn execute_task(
     mut task: DispatchTask,
     machine_id: MachineId,
-    binding: &mut ProcessorBinding<'_>,
     control: &WorkerControl,
     thread_id: ThreadId,
     tls_machine_id: Option<MachineId>,
 ) -> Result<(), MachineError> {
-    let execution = execute_queued_task(&mut task, machine_id, binding, control);
+    let execution = execute_routine(&mut task, machine_id, control);
     control.mark_idle(thread_id, tls_machine_id)?;
     match execution {
         Ok(Ok(())) => task.complete(Ok(())),
@@ -83,35 +81,12 @@ fn execute_task(
     Ok(())
 }
 
-fn execute_queued_task(
+fn execute_routine(
     task: &mut DispatchTask,
     machine_id: MachineId,
-    binding: &mut ProcessorBinding<'_>,
     control: &WorkerControl,
 ) -> Result<Result<(), RoutineRunError>, MachineError> {
-    binding
-        .processor()
-        .enqueue(&task.routine)
-        .map_err(|error| MachineError::WorkerFailed {
-            machine_id,
-            message: error.to_string(),
-        })?;
-    let routine = binding
-        .dequeue()
-        .map_err(|error| MachineError::WorkerFailed {
-            machine_id,
-            message: error.to_string(),
-        })?
-        .ok_or_else(|| MachineError::WorkerFailed {
-            machine_id,
-            message: "queued routine disappeared before dispatch".into(),
-        })?;
-    if routine.id() != task.routine.id() {
-        return Err(MachineError::WorkerFailed {
-            machine_id,
-            message: "local queue returned a different routine".into(),
-        });
-    }
+    let routine = &task.routine;
     let permit = routine
         .try_start()
         .map_err(|error| MachineError::WorkerFailed {
