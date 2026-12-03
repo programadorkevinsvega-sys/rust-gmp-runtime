@@ -154,8 +154,11 @@ impl ProcessorBinding<'_> {
     /// # Errors
     /// Returns an error if the caller is not the owner or queue synchronization fails.
     pub fn dequeue(&mut self) -> Result<Option<Routine>, ProcessorError> {
-        self.dequeue_work_item()
-            .map(|item| item.map(|item| item.into_parts().0))
+        self.dequeue_work_item()?.map_or(Ok(None), |item| {
+            item.into_legacy_routine()
+                .map(Some)
+                .map_err(ProcessorError::WorkItemRequiresFullDequeue)
+        })
     }
     /// Returns the number of items waiting in the local queue.
     ///
