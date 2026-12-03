@@ -9,7 +9,8 @@ use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
-        let local_index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
+        let local_index =
+            self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
 
         // Rotate the first-choice source so sustained external injection cannot
@@ -48,8 +49,7 @@ impl Scheduler {
                     // Bounded stealing: inspect each other Processor at most once
                     // and move one item; no queue lock survives this operation.
                     for victim_offset in 1..self.processors.len() {
-                        let victim_index =
-                            (local_index + victim_offset) % self.processors.len();
+                        let victim_index = (local_index + victim_offset) % self.processors.len();
                         let victim = self.processors.iter().nth(victim_index).ok_or_else(|| {
                             SchedulerError::Synchronization(
                                 "Processor pool index changed unexpectedly".into(),
