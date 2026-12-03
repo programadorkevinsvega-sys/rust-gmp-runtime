@@ -7,6 +7,9 @@ use std::marker::PhantomData;
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 
+#[path = "processor/queue_ops.rs"]
+mod queue_ops;
+
 /// Current association state of a Processor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProcessorState {
@@ -114,35 +117,6 @@ impl Processor {
                     | QueueError::InvariantViolation(_) => ProcessorError::Queue(error),
                 }
             })
-    }
-    /// Returns the number of items waiting in this Processor's local queue.
-    ///
-    /// # Errors
-    /// Returns an error if the Processor lock or local queue lock is poisoned.
-    pub fn local_queue_len(&self) -> Result<usize, ProcessorError> {
-        let inner = self.lock_inner()?;
-        inner.queue.len().map_err(ProcessorError::Queue)
-    }
-    /// Removes the oldest local item selected by Scheduler policy.
-    ///
-    /// This is a mechanical queue operation; it does not claim the Routine.
-    ///
-    /// # Errors
-    /// Returns an error if the Processor lock or local queue invariant fails.
-    pub fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
-        let inner = self.lock_inner()?;
-        inner.queue.pop().map_err(ProcessorError::Queue)
-    }
-    /// Removes one newest queued item for a Scheduler-selected thief.
-    ///
-    /// This operation is mechanical and does not claim the Routine; Scheduler
-    /// must still obtain its exclusive execution permit before dispatch.
-    ///
-    /// # Errors
-    /// Returns an error if the Processor lock or local queue invariant fails.
-    pub fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
-        let inner = self.lock_inner()?;
-        inner.queue.steal().map_err(ProcessorError::Queue)
     }
     fn lock_inner(&self) -> Result<MutexGuard<'_, ProcessorInner>, ProcessorError> {
         self.inner
