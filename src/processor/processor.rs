@@ -26,7 +26,7 @@ struct ProcessorInner {
     queue: LocalQueue,
 }
 
-/// Logical execution capacity with an exclusively accessed local run queue.
+/// Logical execution capacity with synchronized queue access.\n///\n/// Publication may occur from any thread; queue consumption is restricted to\n/// the thread holding this Processor's binding.
 #[derive(Debug)]
 pub struct Processor {
     id: ProcessorId,
