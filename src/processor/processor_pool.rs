@@ -64,7 +64,7 @@ impl ProcessorPool {
         self.processors.get(id.index())
     }
     /// Returns stable identifiers in pool-local index order.
-    pub fn ids(&self) -> impl ExactSizeIterator<Item = ProcessorId> + '_ {
+    pub(crate) fn ids(&self) -> impl ExactSizeIterator<Item = ProcessorId> + '_ {
         self.processors.iter().map(Processor::id)
     }
     /// Iterates over Processors in stable pool-local index order.
