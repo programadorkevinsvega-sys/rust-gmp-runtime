@@ -152,7 +152,7 @@ fn a_processor_cannot_be_bound_from_two_threads_at_once() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn producer_thread_can_enqueue_while_worker_holds_processor_binding() -> Result<(), Box<dyn Error>>
+fn producer_thread_can_enqueue_while_processor_is_bound() -> Result<(), Box<dyn Error>>
 {
     let pool = Arc::new(ProcessorPool::new(1)?);
     let processor = pool
@@ -160,6 +160,7 @@ fn producer_thread_can_enqueue_while_worker_holds_processor_binding() -> Result<
         .next()
         .ok_or_else(|| std::io::Error::other("pool unexpectedly empty"))?;
     let routine = runnable_routine()?;
+    let routine_id = routine.id();
     let binding = processor.bind_current()?;
     let producer_pool = Arc::clone(&pool);
     let producer = thread::spawn(move || {
@@ -175,6 +176,11 @@ fn producer_thread_can_enqueue_while_worker_holds_processor_binding() -> Result<
         Err(payload) => std::panic::resume_unwind(payload),
     }
     assert_eq!(binding.queue_len()?, 1);
+    let dequeued = binding
+        .dequeue()?
+        .ok_or_else(|| std::io::Error::other("expected remotely enqueued routine"))?;
+    assert_eq!(dequeued.id(), routine_id);
+    assert_eq!(binding.queue_len()?, 0);
     drop(binding);
     Ok(())
 }
