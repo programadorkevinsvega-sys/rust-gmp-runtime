@@ -10,28 +10,45 @@ use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, Wo
 
 /// Scheduler-owned shared admission queues. Capacity is explicit and bounded.
 #[derive(Debug)]
-pub struct AdmissionQueues {
-    global: GlobalQueue,
-    injection: InjectionQueue,
-}
+pub struct AdmissionQueues { global: GlobalQueue, injection: InjectionQueue }
 impl AdmissionQueues {
     /// Creates global and external-injection queues with independent capacities.
+    ///
+    /// # Errors
+    /// Returns InvalidCapacity if either capacity is zero.
     pub fn new(global_capacity: usize, injection_capacity: usize) -> Result<Self, QueueError> {
         Ok(Self { global: GlobalQueue::new(global_capacity)?, injection: InjectionQueue::new(injection_capacity)? })
     }
     /// Admits work submitted by the scheduler's internal producers.
+    ///
+    /// # Errors
+    /// Returns the original item with its rejection reason.
     pub fn admit_global(&self, item: WorkItem) -> Result<(), RejectedWorkItem> { self.global.try_push(item) }
     /// Admits work submitted from outside the scheduler.
+    ///
+    /// # Errors
+    /// Returns the original item with its rejection reason.
     pub fn admit_injection(&self, item: WorkItem) -> Result<(), RejectedWorkItem> { self.injection.try_push(item) }
     /// Takes the oldest globally admitted item.
+    ///
+    /// # Errors
+    /// Returns QueueError if synchronization or queue invariants fail.
     pub fn take_global(&self) -> Result<Option<WorkItem>, QueueError> { self.global.try_pop() }
     /// Takes the oldest externally injected item.
+    ///
+    /// # Errors
+    /// Returns QueueError if synchronization or queue invariants fail.
     pub fn take_injection(&self) -> Result<Option<WorkItem>, QueueError> { self.injection.try_pop() }
     /// Returns the number of globally queued items.
+    ///
+    /// # Errors
+    /// Returns QueueError if the queue mutex is poisoned.
     pub fn global_len(&self) -> Result<usize, QueueError> { self.global.len() }
     /// Returns the number of externally injected items.
+    ///
+    /// # Errors
+    /// Returns QueueError if the queue mutex is poisoned.
     pub fn injection_len(&self) -> Result<usize, QueueError> { self.injection.len() }
 }
-
 #[cfg(test)]
 mod tests;

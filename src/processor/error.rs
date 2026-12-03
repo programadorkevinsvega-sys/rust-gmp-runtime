@@ -1,6 +1,5 @@
 use std::error::Error;
 use std::fmt;
-
 use crate::queue::QueueError;
 use crate::routine::{RoutineError, RoutineId, RoutineState};
 
@@ -55,7 +54,8 @@ impl Error for ProcessorError {
             Self::ParallelismUnavailable(error) => Some(error),
             Self::Queue(error) => Some(error),
             Self::Routine(error) => Some(error),
-            _ => None,
+            Self::EmptyPool | Self::AlreadyOwned | Self::NotOwner | Self::DuplicateRoutine(_) |
+            Self::RoutineNotRunnable { .. } | Self::QueueInvariantViolation(_) | Self::LockPoisoned(_) => None,
         }
     }
 }
