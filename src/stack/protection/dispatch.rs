@@ -25,6 +25,7 @@ pub(in crate::stack) fn release(base: NonNull<u8>, length: usize) -> Result<(), 
 
 pub(in crate::stack) fn map_error(error: MemoryError) -> StackError {
     match error {
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         MemoryError::UnsupportedPlatform => StackError::UnsupportedPlatform,
         MemoryError::InvalidSystemValue { operation, value } => {
             StackError::InvalidSystemValue { operation, value }
