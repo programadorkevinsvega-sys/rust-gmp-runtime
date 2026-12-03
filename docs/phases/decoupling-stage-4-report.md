@@ -1,6 +1,7 @@
 # Informe de desacoplamiento — Etapa 4: Stack ↔ Platform
 
-- Estado: implementada en PR #23; pendiente de integración final en main.
+- Estado: cerrada e integrada en main mediante PR #23.
+- Merge commit: `0849aaf7066713a91898aed4bd5d3c18410efd7e`.
 - Fecha: 2026-12-03.
 - Frontera: Stack → Platform, sin dependencia inversa.
 - Plataforma soportada: Linux x86_64.
@@ -54,7 +55,11 @@ PR #23, workflow run #407:
 - Forbidden patterns: aprobado.
 - Stack feature coverage (Clippy + tests con all-features): aprobado.
 
-**Resultado: 7/7 jobs aprobados.**
+**Resultado PR: 7/7 jobs aprobados.**
+
+CI post-merge sobre `0849aaf7066713a91898aed4bd5d3c18410efd7e`, run #417:
+[workflow run #417](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47109281748).
+**Resultado post-merge: 7/7 jobs aprobados.**
 
 ## Límites y pendientes
 
