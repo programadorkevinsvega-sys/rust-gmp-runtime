@@ -34,12 +34,28 @@ fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), B
     admission.admit_global(WorkItem::without_payload(published(&stacks)?))?;
     admission.admit_injection(WorkItem::without_payload(published(&stacks)?))?;
 
-    let global_rejection = admission.admit_global(WorkItem::without_payload(published(&stacks)?)).unwrap_err();
-    assert!(matches!(global_rejection.error(), QueueError::Full { capacity: 1 }));
-    assert_eq!(global_rejection.into_item().routine().state()?, crate::routine::RoutineState::Runnable);
+    let global_rejection = admission
+        .admit_global(WorkItem::without_payload(published(&stacks)?))
+        .unwrap_err();
+    assert!(matches!(
+        global_rejection.error(),
+        QueueError::Full { capacity: 1 }
+    ));
+    assert_eq!(
+        global_rejection.into_item().routine().state()?,
+        crate::routine::RoutineState::Runnable
+    );
 
-    let injection_rejection = admission.admit_injection(WorkItem::without_payload(published(&stacks)?)).unwrap_err();
-    assert!(matches!(injection_rejection.error(), QueueError::Full { capacity: 1 }));
-    assert_eq!(injection_rejection.into_item().routine().state()?, crate::routine::RoutineState::Runnable);
+    let injection_rejection = admission
+        .admit_injection(WorkItem::without_payload(published(&stacks)?))
+        .unwrap_err();
+    assert!(matches!(
+        injection_rejection.error(),
+        QueueError::Full { capacity: 1 }
+    ));
+    assert_eq!(
+        injection_rejection.into_item().routine().state()?,
+        crate::routine::RoutineState::Runnable
+    );
     Ok(())
 }
