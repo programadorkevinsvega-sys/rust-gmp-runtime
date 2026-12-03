@@ -1,10 +1,10 @@
 # Plan de auditoría y cierre del desacoplamiento — Phase 0
 
-- Estado: plan de auditoría; no declara fronteras adicionales como cerradas.
+- Estado: auditoría actualizada con etapas 1–4 cerradas e integradas en main.
 - Autoridad: `main`, `PHASES.md`, `STATUS.md`, ADR vigentes y reglas del agente.
 - Propósito: registrar criterios verificables para revisar las fronteras sin
   adelantar implementación ni sustituir el roadmap funcional.
-- Restricción: este documento no autoriza iniciar la etapa 4 ni implementar F5/F6.
+- Restricción: este documento no autoriza iniciar la etapa 5 ni implementar F5/F6.
 
 ## 1. Estado confirmado en main
 
@@ -13,7 +13,7 @@
 | 1 | Context ↔ Routine | Cerrada e integrada mediante PR #11 |
 | 2 | Processor ↔ Scheduler / Machine routing | Cerrada e integrada mediante PR #17 |
 | 3 | Machine ↔ Processor | Cerrada e integrada mediante PR #18 |
-| 4 | Stack ↔ Platform | Pendiente; documentada como frontera, implementación no iniciada por este plan |
+| 4 | Stack ↔ Platform | Cerrada e integrada mediante PR #23; CI 7/7, incluida cobertura all-features |
 | 5 | Runtime ↔ componentes internos | Posterior; no iniciar ni convertir placeholders en implementación |
 
 La etapa 2 conserva en Processor el almacenamiento/invariantes de la cola y
@@ -64,33 +64,26 @@ comandos, estado, dispatch dirigido y join. Processor administra capacidad,
 binding y cola local. Runtime conserva la composición M-P actual sin convertirse
 en Scheduler ni cambiar la topología aceptada por F4.
 
-## 4. Etapa 4 — Stack ↔ Platform (pendiente, no autorizada aquí)
+## 4. Etapa 4 — Stack ↔ Platform (cerrada)
 
-Este apartado conserva criterios de auditoría para una autorización futura; no
-es una orden de ejecución ni habilita cambios ahora.
+La etapa 4 quedó implementada mediante PR #23.
 
-**Auditoría requerida cuando se autorice:**
-- Localizar FFI/syscalls, constantes ABI y detalles OS dentro de Stack.
-- Revisar `src/stack/protection.rs`, incluyendo reserva, protección, liberación
-  y consulta de granularidad de página.
-- Localizar lecturas procfs y observaciones OS en diagnósticos de Stack.
-- Inspeccionar `src/platform/` y definir contratos neutrales, errores y garantías.
-- Revisar Linux x86_64 y las configuraciones realmente soportadas; no inferir
-  compatibilidad de otros sistemas operativos.
+- FFI y syscalls de memoria virtual (`sysconf`, `mmap`, `mprotect`,
+  `munmap`, `madvise`) están aisladas en Platform.
+- Las lecturas procfs de límite VMA, mapas del proceso y métricas `statm`
+  pasan por `src/platform/procfs.rs`.
+- Los allocators fijo, Go-inspired y block-experimental consumen la fachada
+  Platform; Stack conserva layout, tamaño usable, guardias, admisión,
+  contabilidad, ownership RAII y lifecycle.
+- Platform no importa Stack. El guard arquitectónico verifica ambas direcciones
+  y bloquea FFI/syscalls/procfs directos dentro del código productivo de Stack.
+- No se modificó la política de asignación, la estrategia de reservas, ni la
+  semántica de ejecución. No se añadió soporte fuera de Linux x86_64.
+- CI PR #23, run #407: 7/7 jobs aprobados, incluidos formato, documentación,
+  Clippy, pruebas, guards y Clippy/tests de biblioteca con todas las features.
 
-**Frontera objetivo, sin implementación en este plan:**
-- Stack conserva layout, tamaño usable, guardias, admisión, ownership RAII,
-  contabilidad y lifecycle.
-- Platform concentra mecanismos OS y detalles ABI/FFI.
-- Dependencia permitida: Stack -> fachada interna Platform.
-- Platform no depende de Stack ni de sus tipos, errores o políticas.
-- No cambiar comportamiento, estrategia de reserva, orden de operaciones,
-  guard pages, admisión VMA ni semántica de errores como efecto colateral.
-
-**Aceptación futura:** Stack no contiene FFI/syscalls ni accede directamente a
-procfs; no importa backends concretos; Platform contiene los mecanismos OS;
-tests cubren reserva, protección, liberación y errores; guards impiden la
-dependencia inversa. El cierre exige CI completo y revisión del diff.
+Evidencia detallada: [informe de etapa 4](./phases/decoupling-stage-4-report.md).
+La etapa 5 sigue separada y no se inicia por el cierre de esta frontera.
 
 ## 5. Etapa 5 — Runtime ↔ componentes (posterior)
 
