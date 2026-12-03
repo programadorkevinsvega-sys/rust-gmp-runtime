@@ -11,7 +11,8 @@ fn dropping_a_queued_task_discards_it_and_resolves_its_join_handle() -> Result<(
     let stack_manager = StackManager::new(StackConfig::new(8 * 1024)?)?;
     let routine = Routine::new(&stack_manager, RoutineMetadata::new())?;
     routine.publish()?;
-    let (task, handle) = DispatchTask::new(MachineId::new(3), routine.clone(), || {});
+    let permit = routine.try_start()?;
+    let (task, handle) = DispatchTask::new(MachineId::new(3), routine.clone(), permit, || {});
 
     drop(task);
 
