@@ -53,13 +53,13 @@ Scheduler es el único dueño de la política. Runtime conserva la topología. L
 
 ## 5. Orden de implementación por entregas
 
-1. **F5.0 — Contratos y seams:** definir WorkItem, reclamación y transferencia a Machine; añadir guards de dependencias. Resolver los cinco bloqueos anteriores con cambios mínimos de API.
-2. **F5.1 — Colas/admisión:** local/global/injection, overflow, rollback y publicación concurrente.
-3. **F5.2 — Selección/dispatch:** loop, reclamación exactamente una vez, dispatch one-shot y stealing acotado.
+1. **F5.0 — Contrato de handoff:** establecer la frontera de propiedad: Routine publica y valida el claim mediante `ExecutionPermit`; el caller de scheduling selecciona el destino; Machine recibe una Routine ya reclamada y solo transporta/ejecuta; Runtime reenvía el handoff sin alterar la topología. Incluye pruebas del permiso, mismatch, rechazo de transporte y abandono. No incluye WorkItem/colas, loop, stealing, parking ni benchmarks.
+2. **F5.1 — WorkItem y admisión/colas:** definir ownership del payload one-shot y su asociación con Routine; implementar colas local/global/injection, overflow, rollback y publicación concurrente.
+3. **F5.2 — Selección/dispatch:** implementar el loop del Scheduler, reclamación exactamente una vez, dispatch one-shot y stealing acotado.
 4. **F5.3 — Parking/shutdown/métricas:** parking sin busy waiting/lost wake-up y drenaje seguro.
-5. **F5.4 — Aceptación:** pruebas concurrentes, modelo secuencial con semilla fija, benchmark reproducible e informe final.
+5. **F5.4 — Aceptación final:** pruebas concurrentes, modelo secuencial con semilla fija, benchmarks reproducibles, análisis de fairness/throughput/latencia e informe final. Los benchmarks se ejecutan exclusivamente en esta fase.
 
-Cada entrega requiere CI. Los jobs de CI deben ejecutar formato, documentación, Clippy y pruebas; el CI es la evidencia de aceptación, no una afirmación manual.
+Cada entrega requiere CI. El CI de cada subfase ejecuta formato, documentación, Clippy y las pruebas funcionales/arquitectónicas que correspondan; los benchmarks quedan reservados a F5.4. El CI es evidencia de aceptación, no una afirmación manual.
 
 ## 6. Límites explícitos
 
