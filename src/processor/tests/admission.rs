@@ -19,9 +19,18 @@ fn runnable_routine() -> Result<Routine, Box<dyn Error>> {
 fn pool_count_and_queue_capacity_are_configurable() -> Result<(), Box<dyn Error>> {
     let pool = ProcessorPool::new(3)?;
     assert_eq!(pool.len(), 3);
-    assert_eq!(pool.iter().map(|p| p.id().index()).collect::<Vec<_>>(), [0, 1, 2]);
-    assert!(matches!(ProcessorPool::new(0), Err(ProcessorError::EmptyPool)));
-    assert!(matches!(ProcessorPool::new_with_queue_capacity(1, 0), Err(ProcessorError::Queue(QueueError::InvalidCapacity))));
+    assert_eq!(
+        pool.iter().map(|p| p.id().index()).collect::<Vec<_>>(),
+        [0, 1, 2]
+    );
+    assert!(matches!(
+        ProcessorPool::new(0),
+        Err(ProcessorError::EmptyPool)
+    ));
+    assert!(matches!(
+        ProcessorPool::new_with_queue_capacity(1, 0),
+        Err(ProcessorError::Queue(QueueError::InvalidCapacity))
+    ));
     Ok(())
 }
 
@@ -30,9 +39,14 @@ fn local_queue_overflow_returns_the_original_work_item() -> Result<(), Box<dyn E
     let pool = ProcessorPool::new_with_queue_capacity(1, 1)?;
     let processor = pool.iter().next().ok_or("empty pool")?;
     processor.enqueue_work_item(WorkItem::without_payload(runnable_routine()?))?;
-    let rejected = processor.enqueue_work_item(WorkItem::without_payload(runnable_routine()?)).unwrap_err();
+    let rejected = processor
+        .enqueue_work_item(WorkItem::without_payload(runnable_routine()?))
+        .unwrap_err();
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
-    assert_eq!(rejected.into_item().routine().state()?, crate::routine::RoutineState::Runnable);
+    assert_eq!(
+        rejected.into_item().routine().state()?,
+        crate::routine::RoutineState::Runnable
+    );
     Ok(())
 }
 
@@ -45,7 +59,9 @@ fn work_item_payload_and_completion_survive_local_queue() -> Result<(), Box<dyn 
     let mut item = WorkItem::new(runnable_routine()?, move || {
         marker.fetch_add(1, Ordering::SeqCst);
     });
-    let completion_handle = item.take_completion_handle().ok_or("missing completion handle")?;
+    let completion_handle = item
+        .take_completion_handle()
+        .ok_or("missing completion handle")?;
     processor.enqueue_work_item(item)?;
     let mut binding = processor.bind_current()?;
     let item = binding.dequeue_work_item()?.ok_or("missing item")?;

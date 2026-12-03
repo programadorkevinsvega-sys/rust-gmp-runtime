@@ -75,7 +75,9 @@ impl WorkItemCompletionHandle {
     /// # Errors
     /// Returns the execution/worker failure or CompletionLost if the sender disappears.
     pub fn join(self) -> WorkItemResult {
-        self.receiver.recv().unwrap_or(Err(WorkItemError::CompletionLost))
+        self.receiver
+            .recv()
+            .unwrap_or(Err(WorkItemError::CompletionLost))
     }
 }
 
@@ -145,7 +147,10 @@ impl fmt::Debug for WorkItem {
         formatter
             .debug_struct("WorkItem")
             .field("routine_id", &self.routine.id())
-            .field("completion_handle_available", &self.completion_receiver.is_some())
+            .field(
+                "completion_handle_available",
+                &self.completion_receiver.is_some(),
+            )
             .finish_non_exhaustive()
     }
 }
