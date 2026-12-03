@@ -131,8 +131,9 @@ impl Scheduler {
 
     /// Selects one item, claims its Routine, dispatches it, and waits for its outcome.
     ///
-    /// Selection prefers the next Processor's local queue, then injection/global
-    /// admission, and finally steals at most one item from another Processor.
+    /// Selection rotates its first-choice source across local, injection, global,
+    /// and stealing paths. Each steal inspects every other Processor at most once
+    /// and transfers no more than one item.
     /// Empty queues return false. A failed Routine claim is consumed and reported
     /// through the WorkItem completion channel without dispatch.
     ///
