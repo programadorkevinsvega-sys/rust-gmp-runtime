@@ -57,7 +57,11 @@ impl fmt::Display for ProcessorError {
                 write!(f, "Processor state lock was poisoned: {message}")
             }
             Self::Queue(error) => error.fmt(f),
-            Self::WorkItemRequiresFullDequeue(item) => write!(f, "work item for routine {} contains a payload; use dequeue_work_item", item.routine_id().get()),
+            Self::WorkItemRequiresFullDequeue(item) => write!(
+                f,
+                "work item for routine {} contains a payload; use dequeue_work_item",
+                item.routine_id().get()
+            ),
             Self::Routine(error) => write!(f, "could not inspect routine: {error}"),
         }
     }
