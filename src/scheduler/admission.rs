@@ -79,7 +79,7 @@ impl Scheduler {
         };
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(
-                QueueError::LockPoisoned("scheduler is shut down".into()),
+                QueueError::SchedulerClosed,
                 item,
             ));
         }
