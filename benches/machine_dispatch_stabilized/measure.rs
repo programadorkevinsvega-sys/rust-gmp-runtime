@@ -66,10 +66,12 @@ fn run_batch(
     workload: Workload,
 ) -> Result<BatchTiming, Box<dyn Error>> {
     let routines = prepare_routines(stack_manager, count)?;
+    let machine_ids = manager.machine_ids().collect::<Vec<_>>();
     let started = Instant::now();
     let mut handles = Vec::with_capacity(count);
-    for routine in routines {
-        handles.push(manager.dispatch(routine, move || workload.execute())?);
+    for (index, routine) in routines.into_iter().enumerate() {
+        let machine_id = machine_ids[index % machine_ids.len()];
+        handles.push(manager.dispatch_to(machine_id, routine, move || workload.execute())?);
     }
     let submit = started.elapsed();
     let drain_started = Instant::now();
