@@ -8,7 +8,7 @@ use crate::queue::{WorkItem, WorkItemError};
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+    pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
         let local_index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
 
@@ -69,7 +69,7 @@ impl Scheduler {
         Ok(None)
     }
 
-    fn dispatch_item(&self, item: WorkItem, machine_id: MachineId) {
+    pub(super) fn dispatch_item(&self, item: WorkItem, machine_id: MachineId) {
         let (routine, entry, completion) = item.into_parts();
         let routine_id = routine.id();
         let permit = match routine.try_start() {
