@@ -73,6 +73,7 @@ pub struct Scheduler {
     runtime: MachineProcessorManager,
     machine_ids: Vec<MachineId>,
     next_machine: AtomicUsize,
+    next_source: AtomicUsize,
     lifecycle: Mutex<Lifecycle>,
     idle: Condvar,
 }
@@ -119,6 +120,7 @@ impl Scheduler {
             runtime,
             machine_ids,
             next_machine: AtomicUsize::new(0),
+            next_source: AtomicUsize::new(0),
             lifecycle: Mutex::new(Lifecycle::default()),
             idle: Condvar::new(),
         })
