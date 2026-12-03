@@ -5,7 +5,7 @@ impl Scheduler {
     /// Returns the number of queued external and internal work items.
     ///
     /// # Errors
-    /// Returns an error if either admission queue lock is poisoned.
+    /// Returns the total queued work across local, global and injection queues.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
         let injection = self
             .admission
