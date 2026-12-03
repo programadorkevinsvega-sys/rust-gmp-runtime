@@ -23,7 +23,7 @@ pub(in crate::stack) fn release(base: NonNull<u8>, length: usize) -> Result<(), 
     memory::release(base, length).map_err(map_error)
 }
 
-fn map_error(error: MemoryError) -> StackError {
+pub(in crate::stack) fn map_error(error: MemoryError) -> StackError {
     match error {
         MemoryError::UnsupportedPlatform => StackError::UnsupportedPlatform,
         MemoryError::InvalidSystemValue { operation, value } => {
