@@ -59,12 +59,14 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
     Ok(())
 }
 
-
 #[test]
 fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 1, 1, 1)?;
-    let processor = scheduler.processor_ids().next().ok_or("processor missing")?;
+    let processor = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("processor missing")?;
     let first = published(&stacks)?;
     let second = published(&stacks)?;
 
@@ -76,14 +78,16 @@ fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<d
         rejection.error(),
         crate::queue::QueueError::Full { capacity: 1 }
     ));
-    assert_eq!(rejection.into_item().routine().state()?, crate::routine::RoutineState::Runnable);
+    assert_eq!(
+        rejection.into_item().routine().state()?,
+        crate::routine::RoutineState::Runnable
+    );
     assert_eq!(scheduler.queued_len()?, 1);
     assert!(scheduler.dispatch_one()?);
     assert_eq!(first.state()?, crate::routine::RoutineState::Dead);
     assert_eq!(second.state()?, crate::routine::RoutineState::Runnable);
     Ok(())
 }
-
 
 #[test]
 fn scheduler_pump_dispatches_concurrently_up_to_machine_capacity() -> Result<(), Box<dyn Error>> {
