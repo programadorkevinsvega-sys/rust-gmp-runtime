@@ -43,8 +43,16 @@ impl Routine {
         self.run_once_inner(entry, Some(permit))
     }
 
-    // This is the single caller-side unsafe boundary: Routine owns the live stack,
-    // exclusive context lock, and matching execution permit required by the backend.
+    // This is the sole production caller of the unsafe context backend.
+    // Routine establishes every caller-owned precondition before transferring:
+    // it derives the aligned pointer from its live stack allocation, holds the
+    // exclusive MachineContext lock, and validates the permit's Routine identity.
+    //
+    // SAFETY CONTRACT: the stack allocation and suspended caller frame remain
+    // live and non-overlapping until the backend returns; the context remains
+    // exclusively borrowed and outside the destination stack; and the permit
+    // authorizes this exact Routine. The backend catches entry panics and
+    // returns their payload only after switching back to the caller stack.
     #[allow(unsafe_code)]
     fn run_once_inner<F>(
         &self,
@@ -76,14 +84,16 @@ impl Routine {
             None => self.try_start()?,
         };
         context.started = true;
-        // SAFETY: `initial_stack_pointer` comes from this Routine's separately
-        // allocated stack bounds, which remain live through the Routine and
-        // permit ownership. `context` is exclusively locked, and `permit`
-        // authorizes this exact Routine for the one-shot transfer.
+        // SAFETY: `initial_stack_pointer` was derived from this Routine's live,
+        // non-overlapping stack allocation and validated for the target ABI.
+        // `context` is exclusively locked outside that stack, and `permit`
+        // authorizes this exact Routine until completion or panic finalization.
         let outcome = unsafe {
             crate::context::switch::run_once(&mut context.machine, initial_stack_pointer, entry)
         }
         .map_err(RoutineError::from)?;
+        // The backend returns here only after switching back to the suspended
+        // caller stack and publishing the entry outcome.
         context.saved_stack_pointer = context
             .machine
             .saved_stack_pointer()
