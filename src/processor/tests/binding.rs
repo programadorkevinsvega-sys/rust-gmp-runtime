@@ -2,10 +2,9 @@ use std::error::Error;
 use std::sync::Arc;
 use std::thread;
 
+use crate::processor::{ProcessorError, ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
-
-use super::{ProcessorError, ProcessorPool, ProcessorState};
 
 fn runnable_routine() -> Result<Routine, Box<dyn Error>> {
     let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;

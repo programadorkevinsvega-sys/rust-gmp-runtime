@@ -3,11 +3,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 
+use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
-
-use super::{ProcessorError, ProcessorPool};
 
 fn runnable_routine() -> Result<Routine, Box<dyn Error>> {
     let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
