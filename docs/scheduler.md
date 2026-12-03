@@ -80,7 +80,9 @@ nuevo y revisión de ABA, memoria, reclamación y carreras.
 La admisión y el cierre comparten el gate del lifecycle: una vez cerrado, submit,
 publish y enqueue_local rechazan el WorkItem intacto. Cada dispatch incrementa
 un contador de operaciones activas; shutdown cierra admisión, espera a que esas
-operaciones terminen y después solicita stop/join a todos los workers Machine.
+operaciones terminen, drena las colas y cancela cada WorkItem pendiente mediante
+Routine::discard con resultado de completion explícito, y después solicita
+stop/join a todos los workers Machine.
 No se mantiene el lock de lifecycle durante el dispatch ni el join de rutina.
 
 ## Validación F5
