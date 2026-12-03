@@ -10,6 +10,7 @@ const PROT_READ: c_int = 0x1;
 const PROT_WRITE: c_int = 0x2;
 const MAP_PRIVATE: c_int = 0x02;
 const MAP_ANONYMOUS: c_int = 0x20;
+#[cfg(feature = "allocator-benchmark")]
 const MADV_DONTNEED: c_int = 4;
 
 // SAFETY: These declarations match the Linux C ABI. Every range is validated
@@ -19,6 +20,7 @@ unsafe extern "C" {
     fn mmap(address: *mut c_void, length: usize, protection: c_int, flags: c_int,
         file_descriptor: c_int, offset: i64) -> *mut c_void;
     fn mprotect(address: *mut c_void, length: usize, protection: c_int) -> c_int;
+    #[cfg(feature = "allocator-benchmark")]
     fn madvise(address: *mut c_void, length: usize, advice: c_int) -> c_int;
     fn munmap(address: *mut c_void, length: usize) -> c_int;
 }
@@ -83,6 +85,7 @@ pub(super) fn release(
     Err(MemoryError::InvalidSystemValue { operation, value: i64::from(result) })
 }
 
+#[cfg(feature = "allocator-benchmark")]
 pub(super) fn discard(
     address: usize, length: usize, operation: &'static str,
 ) -> Result<(), MemoryError> {
