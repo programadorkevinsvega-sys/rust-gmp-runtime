@@ -8,6 +8,9 @@
 
 use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, WorkItem};
 
+mod scheduler;
+pub use scheduler::{Scheduler, SchedulerError};
+
 /// Scheduler-owned shared admission queues. Capacity is explicit and bounded.
 #[derive(Debug)]
 pub struct AdmissionQueues {
