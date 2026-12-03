@@ -95,10 +95,7 @@ pub(crate) fn protect_range(
     }
 }
 
-pub(crate) fn release(
-    base: NonNull<u8>,
-    length: usize,
-) -> Result<(), MemoryError> {
+pub(crate) fn release(base: NonNull<u8>, length: usize) -> Result<(), MemoryError> {
     release_address(base.as_ptr() as usize, length, "munmap")
 }
 
