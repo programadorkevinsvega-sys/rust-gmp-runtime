@@ -96,7 +96,6 @@ impl Scheduler {
             None => Ok(()),
         }
     }
-
 }
 
 fn cancel_pending_item(item: WorkItem) {
@@ -104,7 +103,9 @@ fn cancel_pending_item(item: WorkItem) {
     drop(entry);
     let message = match routine.discard() {
         Ok(()) => "scheduler shut down before dispatch".to_owned(),
-        Err(error) => format!("scheduler shut down before dispatch; routine cancellation failed: {error}"),
+        Err(error) => {
+            format!("scheduler shut down before dispatch; routine cancellation failed: {error}")
+        }
     };
     drop(completion.send(Err(WorkItemError::WorkerFailed(message))));
 }
