@@ -14,7 +14,7 @@
 
 - **Etapa 1 — Context ↔ Routine:** cerrada e integrada en `main`; [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
 - **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada en `main` mediante [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17). El Processor admite publicación sincronizada desde otros threads, el binding conserva el consumo ligado al propietario y MachineManager transporta trabajo a un MachineId explícito sin política de selección. No se implementa Scheduler.
-- **Etapa 3:** pendiente de planificación y autorización explícita; no se inicia automáticamente.
+- **Etapa 3 — Machine ↔ Processor:** autorizada e iniciada en `stage-3/machine-processor-boundary`; auditoría y planificación en curso. El plan y ADR 009 definen la capa de composición que preserva la asociación M-P de F4 mientras separa los managers.
 
 ## Estado de implementación
 
