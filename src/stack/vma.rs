@@ -33,11 +33,10 @@ impl VmaSnapshot {
 }
 
 pub(super) fn read_vma_snapshot() -> Result<VmaSnapshot, StackError> {
-    let limit_contents =
-        procfs::read_vma_limit().map_err(|source| StackError::VmaProcfs {
-            path: VMA_LIMIT_PATH,
-            source,
-        })?;
+    let limit_contents = procfs::read_vma_limit().map_err(|source| StackError::VmaProcfs {
+        path: VMA_LIMIT_PATH,
+        source,
+    })?;
     let limit = parse_limit(&limit_contents)?;
     let current = read_vma_count()?;
     VmaSnapshot::from_counts(limit, current)
