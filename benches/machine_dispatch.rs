@@ -21,7 +21,7 @@ static ENTRY_COUNT: AtomicUsize = AtomicUsize::new(0);
 fn main() -> Result<(), Box<dyn Error>> {
     let stack_manager = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
     println!(
-        "machine_dispatch target={}-{} samples={SAMPLE_COUNT} tasks_per_sample={TASK_COUNT} stack_bytes={STACK_SIZE} timed_work=enqueue_context_switch_and_join",
+        "machine_dispatch target={}-{} samples={SAMPLE_COUNT} tasks_per_sample={TASK_COUNT} stack_bytes={STACK_SIZE} timed_work=targeted_dispatch_context_switch_and_join",
         std::env::consts::OS,
         std::env::consts::ARCH
     );
