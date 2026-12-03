@@ -81,7 +81,10 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
     assert_eq!(scheduler.queued_len()?, 0);
     assert_eq!(executions.load(Ordering::SeqCst), 0);
     for completion in completions {
-        assert!(completion.join().is_err());
+        assert!(matches!(
+            completion.join(),
+            Err(crate::queue::WorkItemError::Cancelled(_))
+        ));
     }
     for routine in routines {
         assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
