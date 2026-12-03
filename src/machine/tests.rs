@@ -126,8 +126,7 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
     assert_eq!(machines.machine_ids().count(), 2);
     assert_eq!(machines.machines()?.len(), 2);
 
-    let stack_manager =
-        StackManager::new(crate::stack::StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackManager::new(crate::stack::StackConfig::new(32 * 1024)?)?;
     let routine = new_routine(&stack_manager)?;
     let target = machines
         .machine_ids()
