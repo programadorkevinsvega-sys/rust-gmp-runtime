@@ -74,31 +74,27 @@ impl Worker {
     pub(super) fn dispatch<F>(
         &self,
         routine: crate::routine::Routine,
+        permit: crate::routine::ExecutionPermit,
         entry: F,
-    ) -> Result<crate::machine::RoutineJoinHandle, (MachineError, crate::routine::Routine)>
+    ) -> Result<crate::machine::RoutineJoinHandle, MachineError>
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        let routine_id = routine.id();
-        let rollback_routine = routine.clone();
-        let (task, handle) = DispatchTask::new(self.id, routine, entry);
-        match self.commands.send(WorkerCommand::Run(task)) {
-            Ok(()) => Ok(handle),
-            Err(error) => {
-                let message = match error.0 {
+        let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
+        self.commands
+            .send(WorkerCommand::Run(task))
+            .map_err(|error| {
+                let message = match &error.0 {
                     WorkerCommand::Run(_) => "worker command channel is closed",
                     WorkerCommand::Stop => "worker returned an unexpected stop command",
                 };
-                Err((
-                    MachineError::DispatchRejected {
-                        machine_id: self.id,
-                        routine_id,
-                        message: message.into(),
-                    },
-                    rollback_routine,
-                ))
-            }
-        }
+                drop(error);
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: message.into(),
+                }
+            })?;
+        Ok(handle)
     }
 
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
