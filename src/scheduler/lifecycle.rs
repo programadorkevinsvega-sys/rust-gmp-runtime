@@ -108,5 +108,5 @@ fn cancel_pending_item(item: WorkItem) {
             format!("scheduler shut down before dispatch; routine cancellation failed: {error}")
         }
     };
-    drop(completion.send(Err(WorkItemError::WorkerFailed(message))));
+    drop(completion.send(Err(WorkItemError::Cancelled(message))));
 }
