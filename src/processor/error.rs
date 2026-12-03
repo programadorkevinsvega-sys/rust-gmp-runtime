@@ -1,4 +1,4 @@
-use crate::queue::QueueError;
+use crate::queue::{QueueError, WorkItem};
 use crate::routine::{RoutineError, RoutineId, RoutineState};
 use std::error::Error;
 use std::fmt;
@@ -29,6 +29,9 @@ pub enum ProcessorError {
     LockPoisoned(String),
     /// A local queue admission or retrieval failed.
     Queue(QueueError),
+    /// A full WorkItem was requested through the legacy routine-only dequeue API.
+    /// The original item is retained here and can be recovered without losing its payload.
+    WorkItemRequiresFullDequeue(WorkItem),
     /// A routine lifecycle query failed.
     Routine(RoutineError),
 }
@@ -54,6 +57,7 @@ impl fmt::Display for ProcessorError {
                 write!(f, "Processor state lock was poisoned: {message}")
             }
             Self::Queue(error) => error.fmt(f),
+            Self::WorkItemRequiresFullDequeue(item) => write!(f, "work item for routine {} contains a payload; use dequeue_work_item", item.routine_id().get()),
             Self::Routine(error) => write!(f, "could not inspect routine: {error}"),
         }
     }
@@ -70,7 +74,8 @@ impl Error for ProcessorError {
             | Self::DuplicateRoutine(_)
             | Self::RoutineNotRunnable { .. }
             | Self::QueueInvariantViolation(_)
-            | Self::LockPoisoned(_) => None,
+            | Self::LockPoisoned(_)
+            | Self::WorkItemRequiresFullDequeue(_) => None,
         }
     }
 }
