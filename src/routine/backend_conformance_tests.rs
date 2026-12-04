@@ -17,14 +17,13 @@ fn backends() -> Result<(StackManager, StackBackend, StackBackend), Box<dyn Erro
 }
 
 #[test]
-fn both_backends_finalize_panicking_routines_and_release_their_leases() -> Result<(), Box<dyn Error>>
-{
+fn both_backends_finalize_panicking_routines_and_release_their_leases() -> Result<(), Box<dyn Error>> {
     let (fixed_manager, fixed, go) = backends()?;
     for backend in [&fixed, &go] {
         let routine = Routine::new_with_backend(backend, RoutineMetadata::new())?;
         routine.publish()?;
-        let result =
-            routine.run_once(|| std::panic::resume_unwind(Box::new("backend conformance panic")));
+        let result = routine
+            .run_once(|| std::panic::resume_unwind(Box::new("backend conformance panic")));
         assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
         assert_eq!(routine.state()?, RoutineState::Dead);
         drop(routine);
@@ -50,9 +49,8 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
             let backend = Arc::clone(&backend);
             workers.push(thread::spawn(move || -> Result<(), String> {
                 for _ in 0..32 {
-                    let routine =
-                        Routine::new_with_backend(&backend, RoutineMetadata::new())
-                    .map_err(|error| error.to_string())?;
+                    let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())
+                        .map_err(|error| error.to_string())?;
                     let bounds = routine.stack_bounds().map_err(|error| error.to_string())?;
                     if bounds.usable_start >= bounds.usable_end {
                         return Err("backend returned invalid stack bounds".into());
@@ -65,7 +63,7 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
         for worker in workers {
             let result = worker
                 .join()
-                .map_err(|_| std::io::Error::other("routine worker panicked"))?;
+                .map_err(|error| std::io::Error::other(format!("routine worker panicked: {error:?}")))?;
             result.map_err(std::io::Error::other)?;
         }
     }
