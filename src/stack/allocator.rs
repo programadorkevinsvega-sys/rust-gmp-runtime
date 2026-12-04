@@ -6,7 +6,7 @@ use super::benchmark_metrics::StackBenchmarkMetrics;
 use super::config::{StackConfig, VmaPreflightConfig};
 use super::error::StackError;
 use super::metrics::StackMetrics;
-use super::go_inspired::GoInspiredStackManager;
+use super::backend::StackBackend;
 use super::protection;
 use super::size::round_up_to_page;
 
@@ -24,7 +24,7 @@ pub struct StackManager {
     pub(super) inner: Arc<StackManagerInner>,
     pub(super) two_phase_syscalls: bool,
     // Shared lazily-created production allocator used by legacy Routine::new callers.
-    pub(super) production_backend: Arc<Mutex<Option<GoInspiredStackManager>>>,
+    pub(super) production_backend: Arc<Mutex<Option<StackBackend>>>,
     #[cfg(feature = "allocator-benchmark")]
     pub(super) benchmark_metrics: Option<Arc<StackBenchmarkMetrics>>,
 }
@@ -92,7 +92,7 @@ impl StackManager {
     ///
     /// Returns an error if the production allocator configuration is invalid or
     /// its shared initialization lock is poisoned.
-    pub(crate) fn production_backend(&self) -> Result<GoInspiredStackManager, StackError> {
+    pub(crate) fn production_backend(&self) -> Result<StackBackend, StackError> {
         let mut shared = self.production_backend.lock().map_err(|error| {
             StackError::AdmissionPoisoned {
                 message: error.to_string(),
@@ -102,7 +102,7 @@ impl StackManager {
             return Ok(backend.clone());
         }
         let config = StackConfig::new(self.inner.requested_usable_size)?;
-        let backend = GoInspiredStackManager::new(config)?;
+        let backend = StackBackend::production(config)?;
         *shared = Some(backend.clone());
         Ok(backend)
     }
