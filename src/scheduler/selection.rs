@@ -25,7 +25,7 @@ impl Scheduler {
                             .map_err(SchedulerError::Processor)?
                         {
                             let machine_id = self.machine_ids[local_index];
-                            self.stats.selected(QueueSource::Local, machine_id.index());
+                            self.stats.selected(QueueSource::Local);
                             return Ok(Some((item, machine_id)));
                         }
                     }
@@ -37,7 +37,7 @@ impl Scheduler {
                         .map_err(SchedulerError::Queue)?
                     {
                         let machine_id = self.select_machine();
-                        self.stats.selected(QueueSource::Injection, machine_id.index());
+                        self.stats.selected(QueueSource::Injection);
                         return Ok(Some((item, machine_id)));
                     }
                 }
@@ -48,7 +48,7 @@ impl Scheduler {
                         .map_err(SchedulerError::Queue)?
                     {
                         let machine_id = self.select_machine();
-                        self.stats.selected(QueueSource::Global, machine_id.index());
+                        self.stats.selected(QueueSource::Global);
                         return Ok(Some((item, machine_id)));
                     }
                 }
@@ -67,7 +67,7 @@ impl Scheduler {
                             .map_err(SchedulerError::Processor)?
                         {
                             let machine_id = self.machine_ids[local_index];
-                            self.stats.selected(QueueSource::Stealing, machine_id.index());
+                            self.stats.selected(QueueSource::Stealing);
                             return Ok(Some((item, machine_id)));
                         }
                     }
@@ -89,7 +89,7 @@ impl Scheduler {
         item: WorkItem,
         machine_id: MachineId,
     ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
-        self.stats.attempted();
+        self.stats.attempted(machine_id.index());
         let (routine, entry, completion) = item.into_parts();
         let routine_id = routine.id();
         let permit = match routine.try_start() {
