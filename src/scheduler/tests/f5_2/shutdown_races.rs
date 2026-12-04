@@ -4,6 +4,7 @@ use std::error::Error;
 use std::sync::{Arc, Barrier};
 
 use crate::queue::WorkItem;
+use crate::scheduler::Scheduler;
 use crate::stack::{StackBackend, StackConfig};
 
 use super::published;
@@ -17,7 +18,7 @@ enum AdmissionPath {
 
 fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Error>> {
     for _ in 0..4 {
-        let scheduler = Arc::new(super::super::super::Scheduler::new(1, 8, 8, 8)?);
+        let scheduler = Arc::new(Scheduler::new(1, 8, 8, 8)?);
         let processor = scheduler
             .processor_ids()
             .next()
@@ -49,7 +50,10 @@ fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Er
         });
 
         let admission = producer.join().map_err(|payload| {
-            format!("producer panicked: {}", super::super::panic_message(payload))
+            format!(
+                "producer panicked: {}",
+                super::super::panic_message(payload)
+            )
         })?;
         shutdown.join().map_err(|payload| {
             format!(
