@@ -40,11 +40,15 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
     assert!(
         dispatch_thread
             .join()
-            .map_err(|_| "dispatcher panicked")??
+            .map_err(|payload| {
+                format!("dispatcher panicked: {}", super::panic_message(payload))
+            })??
     );
     shutdown_thread
         .join()
-        .map_err(|_| "shutdown thread panicked")?;
+        .map_err(|payload| {
+            format!("shutdown thread panicked: {}", super::panic_message(payload))
+        })?;
     assert!(shutdown_receiver.recv()?.is_ok());
     Ok(())
 }
@@ -151,8 +155,14 @@ fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Er
             shutdown_scheduler.shutdown()
         });
 
-        let admission = producer.join().map_err(|_| "producer panicked")?;
-        shutdown.join().map_err(|_| "shutdown thread panicked")??;
+        let admission = producer
+            .join()
+            .map_err(|payload| format!("producer panicked: {}", super::panic_message(payload)))?;
+        shutdown
+            .join()
+            .map_err(|payload| {
+                format!("shutdown thread panicked: {}", super::panic_message(payload))
+            })??;
 
         match admission {
             Ok(()) => {
