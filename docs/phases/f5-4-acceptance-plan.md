@@ -27,7 +27,7 @@ preemption, I/O y asignación dinámica M-P.
 | Ausencia de polling | Worker bloqueado por recepción y pump bloqueado por Condvar; no sleeps/spin/polling | Diseño y verificaciones arquitectónicas F5.3 |
 | Métricas | Profundidad final cero; intentos = completados + fallidos; distribución por fuente/worker coherente | Regresiones F5.3 y benchmark |
 | Fairness | Medición de rotación y declaración explícita de límites; no prometer fairness global estricta | Revisión/documentación pendiente |
-| Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | Target compila y pasa Clippy en CI; ejecución y resultados pendientes |
+| Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | Target compila y pasa Clippy; smoke execution de CI añadido, ejecución dedicada pendiente |
 | Reproducibilidad | Commit, toolchain, CPU, kernel, governor, comandos y salida bruta persistidos | Pendiente de ejecución en host de referencia |
 | CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc y compilación del benchmark | Aprobado 7/7 en run #900; 142 passed, 0 failed, 2 ignored (preexistentes) |
 
