@@ -276,6 +276,8 @@ jobs:
           RUST_GMP_BLOCK_STACK_SAMPLES: "10"
           RUST_GMP_BLOCK_STACK_REUSE_CYCLES: "2000"
           RUST_GMP_BLOCK_STACK_REUSE_SAMPLES: "10"
+          RUST_GMP_GO_CACHE_CYCLES: "1000000"
+          RUST_GMP_GO_CACHE_SAMPLES: "1"
           RUST_GMP_TOURNAMENT_RETENTION_STACKS: "2048"
           RUST_GMP_TOURNAMENT_RETAIN_SPANS: "0,1,4"
         run: |
@@ -298,7 +300,7 @@ jobs:
               '^demand_refill_scenario ' \
               '^stack_lifetime_sample ' \
               '^stack_lifetime_scenario ' \
-              '^retention_policy '; do
+              '^retention_policy ' \\\n              '^go_cache_allocator_sample '; do
               grep -q "$marker" "$raw" || { echo "repeat $repeat missing audit output: $marker"; exit 1; }
             done
             if grep -Eq 'warning:.*(unreachable_pub|unused import)' "$raw"; then
