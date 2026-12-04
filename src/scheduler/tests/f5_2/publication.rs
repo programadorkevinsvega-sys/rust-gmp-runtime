@@ -49,7 +49,12 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
     }
 
     for publisher in publishers {
-        assert!(publisher.join().map_err(|_| "publisher panicked")?.is_ok());
+        assert!(publisher
+            .join()
+            .map_err(|payload| {
+                format!("publisher panicked: {}", super::panic_message(payload))
+            })?
+            .is_ok());
     }
     assert_eq!(scheduler.run_until_idle(8)?, 8);
     for completion in completions {
