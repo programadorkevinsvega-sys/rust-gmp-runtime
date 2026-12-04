@@ -1,70 +1,71 @@
 # Stack backend integration boundary
 
-## Decision
+## Normative decision
 
-The runtime shares only an integration contract. It does not share allocator
-implementations, memory-management policies, synchronization strategies, or
-reclamation algorithms.
+The runtime shares only a minimal integration contract. It does not share
+allocator implementations, memory-management policies, synchronization
+strategies, caches, or reclamation algorithms. This is a cross-phase invariant,
+not a temporary implementation preference.
 
-The current `StackBackend` selector and private `StackLease` are the boundary:
-the selected manager allocates its native lease; the lease exposes only the
-validated stack bounds needed to initialize a routine context and retains
-ownership until it is dropped. Dispatch between the two backends happens at
-allocation time, not on every context switch or scheduler operation.
+## Responsibility and ownership
 
-## Backend ownership
+- **Fixed Stack backend:** owns individual mappings, guard pages, VMA
+  admission/preflight, accounting, and native release behavior.
+- **Go-inspired backend:** owns spans, slots, pools, backend-local caches,
+  accounting, synchronization, and native release behavior.
+- **Lease:** retains the selected backend's native ownership until its own
+  destructor/release path runs. It must never be converted or released through
+  another backend.
+- **Routine:** owns the lease for its lifecycle; context initialization reads
+  only validated stack bounds.
+- **Processor:** owns execution coordination and queues, not stack allocation,
+  caching, recycling, accounting, or release.
+- **Machine:** owns worker execution, not stack memory management.
+- **Scheduler:** admits, plans, selects, and distributes work; it never
+  allocates, caches, accounts for, or releases stacks.
 
-- **Fixed Stack** remains responsible for its individual mappings, guard pages,
-  VMA admission/preflight, accounting, and native release behavior.
-- **Go-inspired** remains responsible for spans, slots, global pools, optional
-  Processor-local caches, its accounting, and its native release behavior.
-- A backend-specific lease is never converted into the other backend's
-  allocation or returned through the other backend's policy.
-- Dropping a lease delegates reclamation to that lease's own implementation.
-  The runtime must not manually recycle, remap, or reinterpret backend memory.
+## Minimal shared contract
 
-## Runtime and scheduler boundary
+The common boundary is limited to requesting a stack from a selected backend,
+reading validated address bounds required by context initialization, retaining
+the native lease, and dropping that lease through its originating backend.
+Backend selection occurs at allocation/construction time, not in context
+switching or scheduler dispatch.
 
-Routine context setup consumes only the common address bounds. Runtime,
-Scheduler, Machine, and Processor must not inspect allocator-specific structures
-or make allocation/reclamation decisions. In particular, a Processor must not
-become a generic memory manager and Fixed Stack must not acquire a synthetic
-cache merely to match Go-inspired behavior.
+No scheduler, machine, or processor code may inspect spans, slots, pools,
+cache internals, guard pages, mappings, or allocator policy. No generic
+allocator may absorb the existing backend policies.
 
-Processor-local cache use is an optimization owned by the Go-inspired backend.
-It may be integrated only through an adapter that preserves exclusive cache
-ownership and the existing backend API/semantics. A routine migration must never
-cause a lease to be returned to the wrong Processor cache. If the correct
-originating cache cannot be used safely, the Go-inspired lease's existing
-global-pool release path remains authoritative. No scheduler affinity or
-migration restriction may be introduced solely to accommodate a cache.
+## Cache ownership and migration
 
-## Compatibility and performance invariants
+Local caches belong exclusively to the backend that implements them. Cache
+integration must preserve exclusive ownership and safe return to the originating
+cache. Routine migration must never return a lease to the wrong Processor
+cache. Do not impose scheduler affinity or restrict work stealing solely for
+cache convenience. If safe origin-cache return cannot be guaranteed, use the
+backend's existing global-pool/native release path.
 
-- Preserve the existing `Routine::new(&StackManager, ...)` API and Fixed
-  default.
-- Backend selection must not change routine lifecycle, context-switching,
-  panic, completion, queue, or scheduler semantics.
-- Do not add locks, heap allocations, cache lookups, or backend dispatch to
-  context-switch/dispatch hot paths unless measurements prove the change is
-  necessary and beneficial.
-- Do not change either allocator's internal implementation to satisfy the
-  integration contract.
-- Keep each backend independently selectable and benchmarkable.
+## Hot-path and compatibility invariants
+
+Do not add locks, heap allocations, cache lookups, synchronization, or backend
+dispatch to context-switch/dispatch hot paths without reproducible evidence
+that the change is necessary and beneficial. Preserve public APIs, routine
+ownership/lifecycle, and F3/F4 guarantees. Neither allocator may be internally
+rewritten to fit the common interface. A third backend must integrate through
+the minimal contract without changes to Scheduler, Machine, Processor, or the
+existing backends.
 
 ## Acceptance gates
 
 1. Default and all-feature builds, tests, Clippy, formatting, and docs pass.
-2. Shared conformance tests cover both backends for routine creation,
-   execution, completion, panic, concurrent use, and ownership release.
-3. Backend-specific tests continue to verify each allocator's own accounting,
-   guard/mapping or span/slot invariants, cache behavior, and shutdown cleanup.
-4. Run the existing allocator tournament and original backend benchmarks with
-   identical stack sizes, worker counts, operation counts, warmups, repetitions,
-   and machine conditions. Preserve raw samples and compare throughput and
-   latency distributions; do not infer performance from compilation or from a
-   scheduler-only benchmark.
-5. Any regression in established high-throughput allocator workloads must be
-   explained and resolved before acceptance. A shared API is not permission to
-   trade away either backend's demonstrated throughput.
+2. Shared conformance tests cover creation, valid bounds, execution,
+   completion, panic, concurrent use, and lease release for both backends.
+3. Backend-native tests continue to cover mapping/guard-page or span/slot/cache
+   invariants, accounting, synchronization, and shutdown cleanup.
+4. Run original backend benchmarks with identical workloads, stack sizes,
+   worker counts, operation counts, warmups, repetitions, and machine
+   conditions. Preserve raw samples and report throughput and latency
+   distributions.
+5. Resolve and explain any regression against either backend's established
+   workloads before acceptance.
 6. F3/F4 behavior and acceptance tests remain unchanged and green.
