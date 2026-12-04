@@ -82,3 +82,39 @@ fn shutdown_wakes_and_joins_parked_workers() -> Result<(), Box<dyn Error>> {
     assert_eq!(snapshot.workers.wake_transitions, 0);
     Ok(())
 }
+
+#[test]
+fn blocking_pump_observes_publications_without_lost_wakeups(
+) -> Result<(), Box<dyn Error>> {
+    use std::sync::Arc;
+
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = Arc::new(super::super::Scheduler::new(2, 4, 4, 4)?);
+    let runner_scheduler = Arc::clone(&scheduler);
+    let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
+
+    let first = WorkItem::without_payload(published(&stacks)?);
+    let first_completion = first
+        .take_completion_handle()
+        .ok_or("first completion handle missing")?;
+    scheduler.submit(first)?;
+    assert!(first_completion.join().is_ok());
+
+    // The runner may be returning from its first finite pump or already
+    // waiting. The lifecycle gate makes either interleaving safe.
+    let second = WorkItem::without_payload(published(&stacks)?);
+    let second_completion = second
+        .take_completion_handle()
+        .ok_or("second completion handle missing")?;
+    scheduler.submit(second)?;
+    assert!(second_completion.join().is_ok());
+
+    scheduler.shutdown()?;
+    runner.join().map_err(|_| "blocking pump panicked")??;
+    let snapshot = scheduler.metrics_snapshot()?;
+    assert_eq!(snapshot.dispatches.completed, 2);
+    assert_eq!(snapshot.workers.wake_transitions, 2);
+    assert_eq!(snapshot.workers.completed_dispatches, 2);
+    assert_eq!(snapshot.queues.total, 0);
+    Ok(())
+}
