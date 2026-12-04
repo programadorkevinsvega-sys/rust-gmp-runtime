@@ -114,7 +114,7 @@ jobs:
           test "$(grep -c '^context_switching sample=' context-switching-raw.txt)" -eq 10
           taskset -c "$CPU_SET" cargo bench --bench machine_dispatch_stabilized 2>&1 | tee machine-dispatch-stages-raw.txt
           test "$(grep -c '^machine_dispatch_stabilized sample=' machine-dispatch-stages-raw.txt)" -eq 270
-          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 10
+          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 30
           taskset -c "$CPU_SET" cargo bench --bench memory 2>&1 | tee memory-raw.txt
           test "$(grep -c '^stack sample=' memory-raw.txt)" -eq 10
           test "$(grep -c '^native-thread sample=' memory-raw.txt)" -eq 10
