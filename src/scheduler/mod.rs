@@ -1,10 +1,13 @@
 //! Scheduler-owned admission policy and queue coordination.
 //!
-//! F5.1 provides bounded local/global/injection admission and ownership-safe
-//! WorkItem transport. Routine remains the sole lifecycle/claim authority;
-//! Processor owns its local queue; Scheduler owns global and injection queues.
-//! This module deliberately does not implement selection loops, stealing,
-//! parking, shutdown coordination, or benchmarks (F5.2-F5.4).
+//! F5.2 builds on F5.1 admission and ownership-safe WorkItem transport with
+//! rotating source selection, bounded work stealing, exclusive Routine claims,
+//! one-shot Machine dispatch, a finite concurrent pump, and coordinated
+//! shutdown. Routine remains the sole lifecycle/claim authority; Processor
+//! owns its local queue; Scheduler owns global and injection queues.
+//!
+//! F5.4 benchmarks remain separate. Yield, Waiting, suspension/resumption,
+//! wake-up, cooperative blocking, and preemption belong to F6.
 
 use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, WorkItem};
 
