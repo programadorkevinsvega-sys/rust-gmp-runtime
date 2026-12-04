@@ -42,10 +42,13 @@ pub fn run(stack_bytes: usize, slots_per_arena: usize) -> Result<(), Box<dyn Err
             )?;
         }
     }
+    run_go_cache_microbenchmark(stack_bytes)?;
     run_retention_policies(stack_bytes, slots_per_arena)?;
     Ok(())
 }
 
+#[path = "lifecycle/cache.rs"]
+mod cache;
 #[path = "lifecycle/retention.rs"]
 mod retention;
 #[path = "lifecycle/reuse.rs"]
@@ -53,6 +56,7 @@ mod reuse;
 #[path = "lifecycle/scale.rs"]
 mod scale;
 
+use cache::run_go_cache_microbenchmark;
 use retention::*;
 use reuse::*;
 use scale::*;
