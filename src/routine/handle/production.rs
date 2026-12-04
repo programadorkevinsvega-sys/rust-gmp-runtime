@@ -7,11 +7,12 @@ use crate::routine::{RoutineError, RoutineMetadata};
 use crate::stack::{StackBackend, StackManager};
 
 impl Routine {
-    /// Allocates a routine through the legacy Fixed Stack compatibility path.
+    /// Allocates a routine through the shared Go-inspired production backend.
     ///
-    /// New production code should create one `StackBackend::production` backend
-    /// for the runtime lifetime and use `Routine::new_production` so Go-inspired
-    /// caches and pools are shared across routines.
+    /// Clones of the supplied StackManager share one lazily initialized
+    /// Go-inspired allocator, including its pools and worker-local caches.
+    /// Fixed remains available only through explicit `StackBackend::fixed`
+    /// selection and `Routine::new_with_backend`.
     ///
     /// # Errors
     ///
@@ -21,10 +22,11 @@ impl Routine {
         stack_manager: &StackManager,
         metadata: RoutineMetadata,
     ) -> Result<Self, RoutineError> {
-        Self::new_with_backend(&StackBackend::fixed(stack_manager.clone()), metadata)
+        let backend = StackBackend::GoInspired(stack_manager.production_backend()?);
+        Self::new_with_backend(&backend, metadata)
     }
 
-    /// Allocates a routine using the production backend.
+    /// Allocates a routine using an explicitly shared production backend.
     ///
     /// Pass the same backend instance to all routines in a runtime. This keeps
     /// Go-inspired's manager, global pool, metrics, and per-thread caches shared.
