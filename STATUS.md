@@ -1,82 +1,61 @@
 # Estado del proyecto
 
-**Estado funcional:** F1-F4.3 cerradas e integradas en main. F4.3 se integró
-mediante [PR #9](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/9).
+**Rama principal:** `main`.
 
-**Desacoplamiento:** etapa 1 cerrada mediante
-[PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
-Etapa 2 cerrada mediante
-[PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17),
-merge commit 5a7c69aa5a79a23d87eab902d8c32e50585a113c. Etapa 3 —Machine ↔
-Processor— cerrada e integrada mediante
-[PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18),
-merge commit 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd. CI post-merge sobre ese
-commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474). Etapa 4 — Stack ↔ Platform — cerrada mediante PR #23, merge commit 0849aaf7066713a91898aed4bd5d3c18410efd7e. CI post-merge run #417: 7/7 jobs, incluida cobertura all-features.
+## Estado funcional
 
-## Fase funcional actual
+- **F1-F4.3:** cerradas e integradas.
+- **F5.1 — WorkItem, admisión y colas:** cerrada e integrada.
+- **F5.2 — selección, dispatch y stealing:** cerrada e integrada.
+- **F5.3 — parking, wake-up, shutdown y métricas iniciales:** cerrada e integrada mediante [PR #30](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/30), merge commit `6ae042e2fd2a8033e6ef36259e86e4ab4357db74`.
+- **F5.4 — aceptación final y benchmarks reproducibles:** en implementación en `phase/f5-4-acceptance-benchmarks` (PR #31). CI inicial aprobado 7/7; 142 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes de VMA/allocator siguen ignoradas. El benchmark se ejecutó en CI: 9 configuraciones, 10 muestras cada una; salida bruta y análisis versionados. La medición en runner hospedado es diagnóstica; falta repetición en host dedicado/controlado antes de fijar baseline de rendimiento. Todavía no se declara cerrada.
 
-- **F1-F4.3:** cerradas e integradas en main. F4.1 aporta Processor pool,
-  colas locales y binding exclusivo; F4.2 añade worker por P, registro M en TLS,
-  rollback de startup y shutdown/join; F4.3 integra dispatch one-shot de G,
-  context switching y resultado observable mediante join.
-- **F5 — Scheduler G-M-P:** F5.1 y F5.2 implementadas en la rama del PR #28,
-  aún no integradas en main. F5.2 incluye admisión acotada, selección rotativa,
-  stealing, claim exclusivo, dispatch one-shot, pump finito y shutdown coordinado.
-  F5.3 (parking/unparking coordinado y métricas iniciales) y F5.4 (aceptación y
-  benchmark reproducible) siguen pendientes.
+PR #30 cerró F5.3 con CI completo: 6/6 jobs aprobados; 141 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes quedaron ignoradas (diagnóstico de VMA/allocator, fuera del alcance F5.3).
+
+## Alcance actual de F5
+
+El Scheduler implementa admisión acotada, selección rotativa de local/injection/global/stealing, reclamación exclusiva por Routine, dispatch one-shot, pump finito caller-driven, parking del caller mediante Condvar, notificación coordinada, shutdown y métricas diagnósticas. No es un servicio autónomo en segundo plano.
+
+F5 no implementa yield, transición Running -> Runnable por cesión, Waiting, suspensión/reanudación de G, wake-up de G, bloqueo cooperativo ni preemption. Esos mecanismos pertenecen a F6.
+
+## F5.4 en curso
+
+- Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; versión reforzada aprobada en run #927.
+- Matriz integral de aceptación: ejecución única, ausencia de pérdidas/duplicados, stealing, reclamación concurrente, publicación, parking/wake-up, shutdown y consistencia de métricas.
+- Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; 9 configuraciones × 10 muestras ejecutadas; raw y análisis versionados; repetición en host dedicado/controlado pendiente.
+- Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). Run #927 ejecutó el benchmark completo en runner Linux x86_64 con Rust 1.85.0; 90 muestras, metadatos y salida bruta versionados. Por ser runner hospedado y tener governor no disponible, sus tiempos son diagnósticos, no baseline. Repetición dedicada/controlada pendiente.
+- Informe final con evidencia, limitaciones y decisión de aceptación.
+
+El último workflow del head actual, [run #919](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47257284528), está pendiente de iniciar jobs; el baseline anterior no sustituye esa revalidación. Run #927 aprobó 8/8 jobs; suite 142 passed, 0 failed, 2 ignored (pruebas manuales VMA/allocator preexistentes). La ejecución del benchmark y sus resultados están versionados. El cierre aún requiere repetición en host dedicado/controlado y revisión final de la matriz de aceptación.
 
 ## Etapas de desacoplamiento
 
-- **Etapa 1 — Context ↔ Routine:** cerrada e integrada en main (PR #11).
-- **Etapa 2 — Processor ↔ Scheduler / Machine routing:** cerrada e integrada
-  (PR #17). Processor admite publicación sincronizada desde otros threads;
-  binding conserva consumo ligado al owner y MachineManager usa MachineId
-  explícito sin política de selección.
-- **Etapa 3 — Machine ↔ Processor:** cerrada e integrada (PR #18). MachineManager
-  administra threads/transporte sin importar Processor; Runtime conserva
-  composición M-P. CI post-merge: run #311, 6/6.
-- **Contrato Routine ↔ Scheduler / límites F5-F6:** documentado en ADR 010,
-  PHASES.md y docs/scheduler.md. La implementación F5.2 está en revisión en
-  [PR #28](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/28);
-  no se declara integrada hasta confirmar el merge.
+- Etapa 1 — Context ↔ Routine: cerrada e integrada (PR #11).
+- Etapa 2 — Processor ↔ Scheduler / Machine routing: cerrada e integrada (PR #17).
+- Etapa 3 — Machine ↔ Processor: cerrada e integrada (PR #18).
+- Etapa 4 — Stack ↔ Platform: cerrada e integrada (PR #23).
 
-## Estado de implementación
+## Evidencia histórica de integración
 
-- En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo,
-  retorna al stack del worker y entrega resultado/panic por join handle.
-- MachineManager transporta a MachineId explícito y no selecciona destino.
-  Scheduler F5.2 aporta selección acotada, dispatch y balanceo mediante stealing
-  en PR #28; todavía no hay scheduler autónomo, yield/reanudación ni runtime M:N
-  funcional completo.
-- Context switching específico de Linux x86_64/System V AMD64; no se declara
-  soporte para otras plataformas.
-- Los archivos Rust de scaffold con comentarios no implementan funcionalidades.
-  No hay dependencias externas.
+- Etapa 1 — Context ↔ Routine: [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
+- Etapa 2 — Processor ↔ Scheduler / Machine routing: [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`.
+- Etapa 3 — Machine ↔ Processor: [PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18), merge commit `5e422823a3a45cafacbb9ad39ebc0f442cb14cfd`; CI post-merge run #311, 6/6 jobs.
+- Etapa 4 — Stack ↔ Platform: [PR #23](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/23), merge commit `0849aaf7066713a91898aed4bd5d3c18410efd7e`; CI post-merge run #417, 7/7 jobs.
+- F5.3: [PR #30](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/30), merge commit `6ae042e2fd2a8033e6ef36259e86e4ab4357db74`; CI 6/6 jobs, 141 passed, 0 failed, 2 ignored.
 
-## Verificación de etapa 3
+## Estado de implementación y plataforma
 
-CI post-merge sobre 5e422823a3a45cafacbb9ad39ebc0f442cb14cfd: run #311, 6/6:
-Tests, Formatting, Documentation, Architectural boundaries, Clippy y Forbidden
-patterns. Evidencia: [workflow run #311](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47071349474).
-
-## Verificación de etapa 4
-
-PR #23 integrado en main mediante merge commit
-0849aaf7066713a91898aed4bd5d3c18410efd7e. CI post-merge run #417, 7/7:
-Formatting, Documentation, Clippy, Tests, Architectural boundaries, Forbidden
-patterns y Stack feature coverage (Clippy y pruebas con todas las features).
-Evidencia: [workflow run #417](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47109281748).
+- En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo, retorna al stack del worker y entrega resultado/panic mediante join handle.
+- MachineManager transporta a MachineId explícito y no selecciona destino. Scheduler aporta selección acotada, dispatch y stealing.
+- Context switching específico de Linux x86_64/System V AMD64. No se declara soporte para otras plataformas.
+- No hay dependencias externas directas ni transitivas permitidas por el diseño.
 
 ## Documentos de referencia
 
 - [SPEC.md](./SPEC.md): especificación técnica.
-- [PHASES.md](./PHASES.md): roadmap y criterios por fase.
-- [Informe de F1](./docs/phases/phase-1-report.md).
-- [Informe de etapa 2](./docs/phases/decoupling-stage-2-report.md).
-- [Informe de etapa 3](./docs/phases/decoupling-stage-3-report.md).
-- [Informe de etapa 4](./docs/phases/decoupling-stage-4-report.md).
-- [ADR 004](./docs/decisions/004-scheduler-design.md).
-- [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md).
-- [ADR 009](./docs/decisions/009-machine-processor-boundary.md).
-- [ADR 010](./docs/decisions/010-routine-scheduler-boundary.md).
+- [PHASES.md](./PHASES.md): roadmap, alcance y puertas de salida.
+- [Scheduler](./docs/scheduler.md): ownership, política, selección y límites F5/F6.
+- [Auditoría de entrada F5](./docs/phases/phase-5-entry-audit.md).
+- [Diseño F5.3](./docs/phases/f5-3-parking-metrics-design.md).
 - [Metodología de benchmarks](./docs/benchmarks/methodology.md).
+- [ADR 004](./docs/decisions/004-scheduler-design.md), [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md), [ADR 009](./docs/decisions/009-machine-processor-boundary.md) y [ADR 010](./docs/decisions/010-routine-scheduler-boundary.md).

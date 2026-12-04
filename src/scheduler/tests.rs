@@ -92,3 +92,6 @@ mod f5_2;
 
 #[path = "tests/f5_3.rs"]
 mod f5_3;
+
+#[path = "tests/f5_4.rs"]
+mod f5_4;

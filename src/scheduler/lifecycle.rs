@@ -78,6 +78,16 @@ impl Scheduler {
             }
         }
         let (selected, dispatches, dispatches_by_machine) = self.stats.snapshot();
+        let mut local_queue_locks = Vec::with_capacity(self.processors.len());
+        for processor in self.processors.iter() {
+            local_queue_locks.push(
+                processor
+                    .local_queue_lock_metrics()
+                    .map_err(SchedulerError::Processor)?,
+            );
+        }
+        let global_queue_locks = self.admission.global_lock_metrics();
+        let injection_queue_locks = self.admission.injection_lock_metrics();
         Ok(SchedulerMetricsSnapshot {
             queues: QueueDepths {
                 local,
@@ -89,6 +99,9 @@ impl Scheduler {
             dispatches,
             workers,
             dispatches_by_machine,
+            local_queue_locks,
+            global_queue_locks,
+            injection_queue_locks,
         })
     }
 

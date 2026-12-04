@@ -10,7 +10,7 @@ pub use global::GlobalQueue;
 pub use injection::InjectionQueue;
 pub use local::LocalWorkQueue;
 pub use overflow::{QueueError, RejectedWorkItem};
-pub use storage::WorkQueue;
+pub use storage::{QueueLockMetrics, WorkQueue};
 pub use work_item::{
     WorkCompletionSender, WorkEntry, WorkItem, WorkItemCompletionHandle, WorkItemError,
     WorkItemResult,

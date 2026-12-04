@@ -39,6 +39,9 @@ impl GlobalQueue {
     pub fn is_empty(&self) -> Result<bool, QueueError> {
         self.0.is_empty()
     }
+    pub(crate) fn lock_metrics_snapshot(&self) -> super::QueueLockMetrics {
+        self.0.lock_metrics_snapshot()
+    }
     /// Returns the configured capacity.
     pub fn capacity(&self) -> usize {
         self.0.capacity()

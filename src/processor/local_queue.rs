@@ -19,4 +19,7 @@ impl LocalQueue {
     pub(super) fn len(&self) -> Result<usize, QueueError> {
         self.0.len()
     }
+    pub(super) fn lock_metrics_snapshot(&self) -> crate::queue::QueueLockMetrics {
+        self.0.lock_metrics_snapshot()
+    }
 }

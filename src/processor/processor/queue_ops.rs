@@ -9,6 +9,16 @@ impl Processor {
     ///
     /// # Errors
     /// Returns an error if the Processor lock or local queue lock is poisoned.
+    pub(crate) fn local_queue_lock_metrics(
+        &self,
+    ) -> Result<crate::queue::QueueLockMetrics, ProcessorError> {
+        let inner = self.lock_inner()?;
+        Ok(inner.queue.lock_metrics_snapshot())
+    }
+    /// Returns the number of items waiting in this Processor's local queue.
+    ///
+    /// # Errors
+    /// Returns an error if the Processor lock or local queue lock is poisoned.
     pub(crate) fn local_queue_len(&self) -> Result<usize, ProcessorError> {
         let inner = self.lock_inner()?;
         inner.queue.len().map_err(ProcessorError::Queue)

@@ -63,7 +63,9 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     assert_eq!(snapshot.workers.completed_dispatches, 3);
     assert_eq!(snapshot.selected.injection, 1);
     assert_eq!(snapshot.selected.global, 1);
-    assert_eq!(snapshot.selected.local, 1);
+    // Another worker may steal the locally published task before the owning
+    // processor consumes it; both outcomes are valid scheduler behavior.
+    assert_eq!(snapshot.selected.local + snapshot.selected.stealing, 1);
     assert_eq!(snapshot.queues.total, 0);
     Ok(())
 }

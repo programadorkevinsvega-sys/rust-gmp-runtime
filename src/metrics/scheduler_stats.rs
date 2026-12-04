@@ -2,6 +2,8 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::queue::QueueLockMetrics;
+
 /// Cumulative work-selection counts by queue source.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueSourceCounts {
@@ -73,6 +75,12 @@ pub struct SchedulerMetricsSnapshot {
     pub workers: WorkerActivity,
     /// Cumulative dispatch count for each Machine in stable Machine ID order.
     pub dispatches_by_machine: Vec<u64>,
+    /// Cumulative mutex contention for the local queues, in Processor ID order.
+    pub local_queue_locks: Vec<QueueLockMetrics>,
+    /// Cumulative mutex contention for the shared global queue.
+    pub global_queue_locks: QueueLockMetrics,
+    /// Cumulative mutex contention for the shared injection queue.
+    pub injection_queue_locks: QueueLockMetrics,
 }
 
 #[derive(Debug, Default)]
