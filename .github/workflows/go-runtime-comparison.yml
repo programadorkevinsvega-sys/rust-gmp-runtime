@@ -100,36 +100,6 @@ jobs:
           test "$(grep -c '^go comparison sample ' go-runtime-comparison-raw.txt)" -eq 90
           test "$(grep -c '^go comparison summary ' go-runtime-comparison-raw.txt)" -eq 9
 
-      - name: Run isolated runtime diagnostics
-        env:
-          GIT_COMMIT: ${{ github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          CPU_SET="${{ steps.cpus.outputs.list }}"
-          taskset -c "$CPU_SET" cargo bench --bench routine_lifecycle 2>&1 | tee routine-lifecycle-raw.txt
-          test "$(grep -c '^routine sample=' routine-lifecycle-raw.txt)" -eq 10
-          test "$(grep -c '^native-thread sample=' routine-lifecycle-raw.txt)" -eq 10
-          taskset -c "$CPU_SET" cargo bench --bench context_switching 2>&1 | tee context-switching-raw.txt
-          test "$(grep -c '^context_switching sample=' context-switching-raw.txt)" -eq 10
-          taskset -c "$CPU_SET" cargo bench --bench machine_dispatch_stabilized 2>&1 | tee machine-dispatch-stages-raw.txt
-          test "$(grep -c '^machine_dispatch_stabilized sample=' machine-dispatch-stages-raw.txt)" -eq 270
-          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 30
-          taskset -c "$CPU_SET" cargo bench --bench memory 2>&1 | tee memory-raw.txt
-          test "$(grep -c '^stack sample=' memory-raw.txt)" -eq 10
-          test "$(grep -c '^native-thread sample=' memory-raw.txt)" -eq 10
-          taskset -c "$CPU_SET" cargo bench --bench work_stealing 2>&1 | tee work-stealing-raw.txt
-          test "$(grep -c '^work_stealing scenario=.* sample=' work-stealing-raw.txt)" -eq 20
-          taskset -c "$CPU_SET" cargo bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee allocator-high-cardinality-raw.txt
-          if grep -q '^high_cardinality skipped ' allocator-high-cardinality-raw.txt; then
-            echo "high-cardinality allocator benchmark skipped by the runner VMA preflight"
-          else
-            test "$(grep -c '^high_cardinality strategy=.* sample=' allocator-high-cardinality-raw.txt)" -eq 160
-          fi
-          taskset -c "$CPU_SET" cargo bench --bench heap_allocations 2>&1 | tee heap-allocations-raw.txt
-          test "$(grep -c '^heap_alloc sample=.* scenario=routine_create_discard_drop ' heap-allocations-raw.txt)" -eq 10
-          test "$(grep -c '^heap_alloc sample=.* scenario=work_item_create_drop ' heap-allocations-raw.txt)" -eq 10
-
       - name: Preserve raw measurements and environment
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -139,13 +109,122 @@ jobs:
             comparison-environment.txt
             rust-gmp-comparison-raw.txt
             go-runtime-comparison-raw.txt
-            routine-lifecycle-raw.txt
-            context-switching-raw.txt
-            machine-dispatch-stages-raw.txt
-            memory-raw.txt
-            work-stealing-raw.txt
-            allocator-high-cardinality-raw.txt
-            heap-allocations-raw.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  runtime-diagnostics:
+    name: Runtime diagnostic ${{ matrix.benchmark }} (repeat ${{ matrix.repeat }})
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
+        benchmark:
+          - routine_lifecycle
+          - context_switching
+          - machine_dispatch_stabilized
+          - memory
+          - work_stealing
+          - allocator_high_cardinality
+          - heap_allocations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Select four available CPUs and record environment
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "repeat=${{ matrix.repeat }}"
+            echo "benchmark=${{ matrix.benchmark }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+          } > diagnostic-environment.txt
+
+      - name: Run isolated diagnostic benchmark
+        shell: bash
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          CPU_SET="${{ steps.cpus.outputs.list }}"
+          case "${{ matrix.benchmark }}" in
+            routine_lifecycle)
+              taskset -c "$CPU_SET" cargo bench --bench routine_lifecycle 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^routine sample=' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^native-thread sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            context_switching)
+              taskset -c "$CPU_SET" cargo bench --bench context_switching 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^context_switching sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            machine_dispatch_stabilized)
+              taskset -c "$CPU_SET" cargo bench --bench machine_dispatch_stabilized 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^machine_dispatch_stabilized sample=' diagnostic-raw.txt)" -eq 270
+              test "$(grep -c '^dispatch_stage sample=' diagnostic-raw.txt)" -eq 30
+              ;;
+            memory)
+              taskset -c "$CPU_SET" cargo bench --bench memory 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^stack sample=' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^native-thread sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            work_stealing)
+              taskset -c "$CPU_SET" cargo bench --bench work_stealing 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^work_stealing scenario=.* sample=' diagnostic-raw.txt)" -eq 20
+              ;;
+            allocator_high_cardinality)
+              taskset -c "$CPU_SET" cargo bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee diagnostic-raw.txt
+              if grep -q '^high_cardinality skipped ' diagnostic-raw.txt; then
+                echo "high-cardinality benchmark skipped by runner VMA preflight"
+              else
+                test "$(grep -c '^high_cardinality strategy=.* sample=' diagnostic-raw.txt)" -eq 160
+              fi
+              ;;
+            heap_allocations)
+              taskset -c "$CPU_SET" cargo bench --bench heap_allocations 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^heap_alloc sample=.* scenario=routine_create_discard_drop ' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^heap_alloc sample=.* scenario=work_item_create_drop ' diagnostic-raw.txt)" -eq 10
+              ;;
+            *)
+              echo "unknown diagnostic benchmark: ${{ matrix.benchmark }}"
+              exit 2
+              ;;
+          esac
+
+      - name: Preserve diagnostic output
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: diagnostic-${{ matrix.benchmark }}-${{ github.sha }}-repeat-${{ matrix.repeat }}
+          path: |
+            diagnostic-environment.txt
+            diagnostic-raw.txt
           if-no-files-found: warn
           retention-days: 90
 
