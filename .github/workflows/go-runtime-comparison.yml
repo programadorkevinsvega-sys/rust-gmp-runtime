@@ -63,6 +63,18 @@ jobs:
           print(",".join(map(str, cpus[:4])))
           ' "$allowed")"
           echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "go_version=$(go version)"
+            echo "rust_toolchain=1.85.0"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+          } > comparison-environment.txt
 
       - name: Run Rust GMP scheduler benchmark
         env:
@@ -88,6 +100,7 @@ jobs:
         with:
           name: rust-vs-go-runtime-${{ github.sha }}
           path: |
+            comparison-environment.txt
             rust-gmp-comparison-raw.txt
             go-runtime-comparison-raw.txt
           if-no-files-found: warn
