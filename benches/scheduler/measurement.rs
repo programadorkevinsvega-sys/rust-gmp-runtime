@@ -5,31 +5,11 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::StackManager;
 use super::workload::{admit, prepare_work, verify_execution_count};
 mod support;
-use support::{lock_metrics_delta, percentile, process_usage, report_summary, ProcessUsage};
+use support::{lock_metrics_delta, percentile, process_usage, report_summary, ProcessUsage, Sample};
 const SAMPLE_COUNT: usize = 10;
 const WARMUP_TASKS: usize = 16;
 const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
 const LOADS: [(usize, &str); 3] = [(32, "low"), (128, "medium"), (512, "high")];
-
-struct Sample {
-    submit: Duration,
-    dispatch: Duration,
-    end_to_end: Duration,
-    cpu_ticks: u64,
-    peak_rss_kib: u64,
-    task_p50_ns: u128,
-    task_p95_ns: u128,
-    task_p99_ns: u128,
-    task_max_ns: u128,
-    local: u64,
-    injection: u64,
-    global: u64,
-    stealing: u64,
-    by_worker: Vec<u64>,
-    local_lock_metrics: Vec<QueueLockMetrics>,
-    injection_lock_metrics: QueueLockMetrics,
-    global_lock_metrics: QueueLockMetrics,
-}
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let stacks = StackManager::new(rust_gmp_runtime::stack::StackConfig::new(32 * 1024)?)?;
