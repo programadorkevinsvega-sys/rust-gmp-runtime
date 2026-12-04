@@ -55,10 +55,14 @@ pub(super) fn flush_current_thread_cache(
                     operation: "borrow the current thread's Go-inspired cache for flush",
                     observed: error.to_string(),
                 })?;
-            match caches.remove(&key) {
-                Some(mut cache) => cache.flush_cache(),
-                None => Ok(0),
+            let flushed = match caches.get_mut(&key) {
+                Some(cache) => cache.flush_cache()?,
+                None => return Ok(0),
+            };
+            if let Some(cache) = caches.remove(&key) {
+                drop(cache);
             }
+            Ok(flushed)
         })
         .map_err(|error| StackError::MetricsInvariant {
             operation: "access the current thread's Go-inspired cache for flush",
