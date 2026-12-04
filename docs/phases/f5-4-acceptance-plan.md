@@ -17,7 +17,7 @@ preemption, I/O y asignación dinámica M-P.
 
 | Área | Evidencia requerida | Estado |
 |---|---|---|
-| Modelo secuencial | Traza reproducible con semilla fija sobre local, injection, global y stealing; cada operación tiene completion y ejecución contabilizada | Prueba añadida y aprobada en CI (run #900) |
+| Modelo secuencial | Traza reproducible con semilla fija sobre local, injection, global y stealing; cada operación tiene completion y ejecución contabilizada | Versión reforzada añadida; revalidación pendiente (run #919) |
 | Ejecución única | Contador por rutina igual a uno; reclamación concurrente de una G no permite doble dispatch | Regresiones F5.2 existentes; incluir en suite completa |
 | Cuatro fuentes | Contadores de selección coinciden con las rutas esperadas; rotación no omite una fuente con trabajo disponible | Regresión F5.2 existente y modelo nuevo |
 | Admisión/overflow | Capacidad acotada; rechazo devuelve WorkItem intacto; cierre rechaza admisión | Regresiones F5.1/F5.2 |
@@ -29,7 +29,7 @@ preemption, I/O y asignación dinámica M-P.
 | Fairness | Medición de rotación y declaración explícita de límites; no prometer fairness global estricta | Revisión/documentación pendiente |
 | Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | Target compila y pasa Clippy; smoke execution de CI añadido, ejecución dedicada pendiente |
 | Reproducibilidad | Commit, toolchain, CPU, kernel, governor, comandos y salida bruta persistidos | Pendiente de ejecución en host de referencia |
-| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc y compilación del benchmark | Aprobado 7/7 en run #900; 142 passed, 0 failed, 2 ignored (preexistentes) |
+| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc, compilación y smoke execution del benchmark | Baseline anterior: 7/7 en run #900; head actual: run #919 pendiente |
 
 ## Benchmark
 
@@ -61,6 +61,8 @@ ignorado o no ejecutado debe quedar explícito. No se crea F5.5.
   Architectural boundaries, Forbidden patterns y Scheduler benchmark build).
 - Suite principal: 142 passed, 0 failed, 2 ignored. Los dos ignorados son
   pruebas manuales VMA/allocator que ya existían y no pertenecen a F5.4.
-- La prueba `seeded_sequential_model_preserves_every_routine_exactly_once`
-  pasó. El benchmark se compiló y pasó Clippy; no se ejecutó para obtener
-  resultados de rendimiento en este workflow.
+- La versión inicial de `seeded_sequential_model_preserves_every_routine_exactly_once`
+  pasó en run #900; después se fortaleció para mantener un modelo de pendientes
+  y verificar la profundidad de cola tras cada operación. Esa versión reforzada
+  espera revalidación en run #919. El benchmark compiló y pasó Clippy en #900; se
+  añadió un smoke execution job y su resultado está pendiente.
