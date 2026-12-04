@@ -6,7 +6,7 @@ use super::metrics::AtomicMetrics;
 use super::slot::SlotToken;
 use super::span::local_free_state;
 
-/// Exclusive local cache that a future Processor can own directly.
+/// Exclusive local cache owned by the Go-inspired backend for one worker thread.
 pub struct ProcessorStackCache {
     pub(super) inner: Arc<Inner>,
     slots: Vec<SlotToken>,
