@@ -136,6 +136,36 @@ impl Scheduler {
         })
     }
 
+    /// Starts a scheduler using the logical parallelism visible to this process.
+    ///
+    /// Queue capacities remain explicit: the runtime does not impose a hidden
+    /// global routine limit, and callers choose admission/backpressure according
+    /// to their memory budget. The worker count follows OS/container-visible CPUs.
+    ///
+    /// # Errors
+    /// Returns an error if parallelism cannot be determined or resources cannot
+    /// be created.
+    pub fn for_host(
+        local_queue_capacity: usize,
+        global_queue_capacity: usize,
+        injection_queue_capacity: usize,
+    ) -> Result<Self, SchedulerError> {
+        let worker_count = std::thread::available_parallelism()
+            .map_err(ProcessorError::ParallelismUnavailable)?
+            .get();
+        Self::new(
+            worker_count,
+            local_queue_capacity,
+            global_queue_capacity,
+            injection_queue_capacity,
+        )
+    }
+
+    /// Returns the number of native Machine workers managed by this scheduler.
+    pub fn worker_count(&self) -> usize {
+        self.machine_ids.len()
+    }
+
     /// Selects one item, claims its Routine, dispatches it, and waits for its outcome.
     ///
     /// Selection rotates its first-choice source across local, injection, global,
