@@ -15,7 +15,6 @@ const SCALE_FLAG: &str = "RUST_GMP_RUN_SCHEDULER_SCALE";
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    let workers = worker_counts()?;
     let loads = load_points();
     let sample_count = if std::env::var_os(SCALE_FLAG).is_some() {
         SCALE_SAMPLE_COUNT
@@ -23,8 +22,8 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
         SAMPLE_COUNT
     };
 
-    for worker_count in workers {
-        for &(task_count, load_name) in &loads {
+    for &(task_count, load_name) in &loads {
+        for worker_count in worker_counts(task_count)? {
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
             run_batch(&scheduler, &stacks, WARMUP_TASKS)?;
             let mut samples = Vec::with_capacity(sample_count);
@@ -192,8 +191,8 @@ fn measure_batch(
 }
 
 
-fn worker_counts() -> Result<Vec<usize>, Box<dyn Error>> {
-    let available = std::thread::available_parallelism()?.get();
+fn worker_counts(task_count: usize) -> Result<Vec<usize>, Box<dyn Error>> {
+    let available = std::thread::available_parallelism()?.get().min(task_count);
     let mut counts = Vec::new();
     let mut count = 1usize;
     while count < available {
