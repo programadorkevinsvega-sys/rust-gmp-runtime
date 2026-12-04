@@ -58,11 +58,10 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     Ok(())
 }
 
-
 #[test]
 fn both_stack_backends_share_the_same_routine_execution_contract() -> Result<(), Box<dyn Error>> {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::stack::{GoInspiredOptions, StackBackend};
 
