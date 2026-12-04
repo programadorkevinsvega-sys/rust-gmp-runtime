@@ -52,8 +52,8 @@ fn run_sample(
     let config = StackConfig::new(8 * 1024)?;
     let options = GoInspiredOptions::default().with_slots_per_span(slots_per_span);
     let manager = GoInspiredStackManager::with_options(config, options)?;
-    let before = manager.vma_snapshot()?;
     let mut stacks = Vec::with_capacity(cardinality);
+    let before = manager.vma_snapshot()?;
     let started = Instant::now();
     for _ in 0..cardinality {
         stacks.push(manager.allocate()?);
