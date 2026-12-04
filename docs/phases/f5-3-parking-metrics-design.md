@@ -2,7 +2,7 @@
 
 ## Estado
 
-Diseño de implementación para F5.3, basado en la topología integrada por F5.2. No declara la fase implementada ni sustituye sus pruebas de aceptación.
+Diseño aplicado en la implementación de F5.3 sobre la topología integrada por F5.2. La implementación y sus pruebas específicas están en esta rama; el cierre definitivo depende de que el CI completo pase sobre el último commit y de la revisión final del PR.
 
 ## Decisión de parking
 
@@ -46,6 +46,14 @@ Los contadores son diagnósticos, no métricas de latencia ni prueba de fairness
 5. Cola vacía prolongada: el worker permanece bloqueado en recepción; no hay loop de sondeo.
 6. Distribución: verificar que los contadores por Machine/P coinciden con los despachos realizados y que las profundidades por cola coinciden con el estado real.
 7. Las métricas no deben cambiar la semántica de ownership, reclamación, cancelación ni cierre de F5.2.
+
+## Cobertura implementada
+
+- Tests de parking inicial, wake-up, retorno a idle, snapshots y contadores.
+- Tests del pump bloqueante para publicación injection/global/local, incluida la carrera de entrada a espera.
+- Tests de shutdown del pump bloqueado y de workers aparcados.
+- Test de contadores para las cuatro fuentes y profundidades de colas por Processor.
+- Stress test con cuatro productores, 64 rutinas y cuatro Machines, verificando ejecuciones, wake-ups y distribución por Machine.
 
 ## Puerta de salida
 
