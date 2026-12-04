@@ -30,6 +30,10 @@ name = "routine_lifecycle"
 harness = false
 
 [[bench]]
+name = "stack_backend_integration"
+harness = false
+
+[[bench]]
 name = "context_switching"
 harness = false
 
