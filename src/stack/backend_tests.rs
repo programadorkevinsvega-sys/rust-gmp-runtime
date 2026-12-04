@@ -70,7 +70,10 @@ fn concurrent_workers_keep_independent_caches_and_allow_migration() -> Result<()
         }));
     }
     for worker in workers {
-        worker.join().map_err(|_| "worker panicked")??;
+        worker.join().map_err(|worker_panic| {
+            drop(worker_panic);
+            "worker panicked"
+        })??;
     }
 
     let metrics = metrics(&backend)?;
