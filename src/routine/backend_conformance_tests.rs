@@ -65,7 +65,10 @@ fn both_backends_support_concurrent_independent_routine_ownership()
             }));
         }
         for worker in workers {
-            worker.join().map_err(|_| "routine worker panicked")??;
+            let result = worker
+                .join()
+                .map_err(|_| std::io::Error::other("routine worker panicked"))?;
+            result.map_err(std::io::Error::other)?;
         }
     }
     assert_eq!(fixed_manager.metrics()?.active_stacks, 0);
