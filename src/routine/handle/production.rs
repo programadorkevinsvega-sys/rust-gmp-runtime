@@ -1,6 +1,5 @@
 use std::sync::{Arc, Mutex};
 
-use super::id::RoutineId;
 use super::super::context_storage::RoutineContext;
 use super::id::RoutineId;
 use super::{Routine, RoutineInner, RoutineLifecycle};
