@@ -13,7 +13,8 @@ mod report;
 #[path = "allocator_high_cardinality/workers.rs"]
 mod workers;
 
-const BASE_STACKS: usize = 100_000;
+// Keep headroom for the 8-worker scenario under the runner VMA ceiling.
+const BASE_STACKS: usize = 70_000;
 const WORKER_COUNTS: [usize; 4] = [1, 2, 4, 8];
 const OPERATIONS_PER_WORKER: usize = 5_000;
 const SAMPLES: usize = 10;
