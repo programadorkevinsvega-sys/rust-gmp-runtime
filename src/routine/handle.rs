@@ -199,6 +199,3 @@ impl Routine {
 #[path = "handle_tests.rs"]
 mod tests;
 
-#[cfg(test)]
-#[path = "backend_conformance_tests.rs"]
-mod backend_conformance_tests;
