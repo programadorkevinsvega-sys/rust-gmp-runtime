@@ -1,6 +1,9 @@
 name: F5.4 controlled scheduler benchmark
 
 on:
+  push:
+    branches:
+      - phase/f5-4-acceptance-benchmarks
   workflow_dispatch:
 
 concurrency:
