@@ -8,10 +8,12 @@ Diseño de implementación para F5.3, basado en la topología integrada por F5.2
 
 - Cada Machine conserva su único hilo nativo y su único canal de comandos.
 - El worker espera comandos mediante la recepción bloqueante de `std::sync::mpsc`; no consulta periódicamente colas ni usa `sleep`, spin loops o polling.
-- El envío de `Run` o `Stop` al canal es la notificación de wake-up. El canal conserva comandos enviados antes de que el receptor entre en espera, por lo que no se añade una señalización paralela susceptible de perderse.
+- El envío de `Run` o `Stop` al canal es la notificación que despierta al worker M. El canal conserva comandos enviados antes de que el receptor entre en espera.
+- `run_until_shutdown` usa una Condvar asociada al mutex del lifecycle para dormir al hilo caller cuando todas las colas están vacías. `submit`, `publish` y `enqueue_local` notifican después de una admisión exitosa mientras conservan el mismo gate. La comprobación de cola vacía y la publicación quedan ordenadas por ese mutex: no existe una ventana entre comprobar vacío y dormir en la que pueda perderse la notificación.
+- El pump es caller-driven y no crea un thread coordinador adicional. `run_until_idle` conserva su semántica finita; `run_until_shutdown` es la API bloqueante que procesa publicaciones hasta el cierre.
 - No se introduce un segundo mutex/condvar para duplicar el estado de disponibilidad del canal. La cola del canal es la fuente de verdad de comandos pendientes.
 - La Machine vuelve a esperar después de completar una Routine. El estado de Machine describe actividad del worker, nunca cambia el estado de la Routine.
-- El Scheduler sigue siendo caller-driven mediante `dispatch_one` y `run_until_idle`. F5.3 no convierte el pump en un servicio autónomo ni promete que `submit` ejecute trabajo sin que el caller impulse el Scheduler.
+- El Scheduler sigue siendo caller-driven: `dispatch_one` y `run_until_idle` son finitos; `run_until_shutdown` mantiene el pump del caller bloqueado y lo despierta cuando se publica trabajo. `submit` por sí solo no crea un hilo de ejecución ni ejecuta trabajo si nadie está impulsando el pump.
 
 ## Ownership y límites
 
@@ -30,7 +32,7 @@ Exponer snapshots de solo lectura y contadores acumulativos, sin instrumentació
 - Selecciones atendidas desde local, injection, global y stealing.
 - Despachos intentados, completados y fallidos.
 - Despachos por Machine/P, respetando la asociación M-P establecida.
-- Transiciones de worker a inactivo/espera y reactivaciones por trabajo.
+- Transiciones acumuladas de worker a inactivo/espera, wake-ups por comando y despachos completados (contados dentro del control de Machine).
 - Cantidad de Machines inactivas, ejecutando, detenidas o fallidas en el snapshot.
 
 Los contadores son diagnósticos, no métricas de latencia ni prueba de fairness. No se añadirá instrumentación de tiempo ni benchmark en F5.3; eso corresponde a F5.4.
@@ -38,7 +40,7 @@ Los contadores son diagnósticos, no métricas de latencia ni prueba de fairness
 ## Pruebas requeridas
 
 1. Worker que ya está esperando: publicar y despachar trabajo; debe despertar y ejecutarlo exactamente una vez.
-2. Trabajo enviado antes de que el worker alcance la espera: el comando debe conservarse y ejecutarse, sin wake-up perdido.
+2. Publicación antes de que el pump caller empiece a esperar y publicación concurrente con la transición a espera: ambas deben procesarse, sin wake-up perdido.
 3. Repetir ciclos idle -> dispatch -> idle con múltiples workers y verificar ejecuciones y contadores.
 4. Shutdown mientras el worker está inactivo: Stop debe despertarlo y permitir join.
 5. Cola vacía prolongada: el worker permanece bloqueado en recepción; no hay loop de sondeo.
