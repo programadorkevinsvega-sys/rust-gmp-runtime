@@ -21,20 +21,17 @@ concurrency:
 
 jobs:
   compare:
-    name: Linux x86_64 controlled comparison (repeat ${{ matrix.repeat }})
-    strategy:
-      fail-fast: false
-      matrix:
-        repeat: [1, 2, 3]
+    name: Linux x86_64 homogeneous-runner comparison (3 sequential repeats)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
-      - name: Checkout candidate
+      - name: Checkout frozen candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
 
-      - name: Verify runner and Go installation
+      - name: Verify runner, pin CPUs, and record hardware identity
+        id: environment
         shell: bash
         run: |
           set -euo pipefail
@@ -42,20 +39,6 @@ jobs:
           test "$(uname -m)" = x86_64
           command -v go >/dev/null
           command -v taskset >/dev/null
-          go version
-          nproc
-          lscpu
-
-      - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-
-      - name: Select four available CPUs
-        id: cpus
-        shell: bash
-        run: |
-          set -euo pipefail
           allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
           selected="$(python3 -c '
           import sys
@@ -68,9 +51,7 @@ jobs:
           ' "$allowed")"
           echo "list=$selected" >> "$GITHUB_OUTPUT"
           {
-            echo "commit=$GITHUB_SHA"
-            echo "pr_head_commit=${{ github.event.pull_request.head.sha }}"
-            echo "independent_repeat=${{ matrix.repeat }}"
+            echo "head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "runner_os=$RUNNER_OS"
             echo "runner_arch=$RUNNER_ARCH"
             echo "go_version=$(go version)"
@@ -80,35 +61,42 @@ jobs:
             echo "benchmark_cpu_set=$selected"
             echo "load_average=$(cat /proc/loadavg)"
             lscpu
-          } > comparison-environment.txt
+          } | tee comparison-environment.txt
 
-      - name: Run Rust GMP scheduler benchmark
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Run three paired repetitions on this same VM
+        shell: bash
         env:
-          GIT_COMMIT: ${{ github.sha }}
-        shell: bash
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          CPU_SET: ${{ steps.environment.outputs.list }}
         run: |
           set -euo pipefail
-          taskset -c "${{ steps.cpus.outputs.list }}" cargo bench --bench scheduler 2>&1 | tee rust-gmp-comparison-raw.txt
-          test "$(grep -c '^scheduler sample ' rust-gmp-comparison-raw.txt)" -eq 90
-          test "$(grep -c '^scheduler summary ' rust-gmp-comparison-raw.txt)" -eq 9
+          for repeat in 1 2 3; do
+            echo "=== PAIRED REPETITION $repeat ==="
+            taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee "rust-gmp-repeat-$repeat.txt"
+            test "$(grep -c '^scheduler sample ' "rust-gmp-repeat-$repeat.txt")" -eq 90
+            test "$(grep -c '^scheduler summary ' "rust-gmp-repeat-$repeat.txt")" -eq 9
 
-      - name: Run Go runtime goroutine baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          taskset -c "${{ steps.cpus.outputs.list }}" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee go-runtime-comparison-raw.txt
-          test "$(grep -c '^go comparison sample ' go-runtime-comparison-raw.txt)" -eq 90
-          test "$(grep -c '^go comparison summary ' go-runtime-comparison-raw.txt)" -eq 9
+            taskset -c "$CPU_SET" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee "go-runtime-repeat-$repeat.txt"
+            test "$(grep -c '^go comparison sample ' "go-runtime-repeat-$repeat.txt")" -eq 90
+            test "$(grep -c '^go comparison summary ' "go-runtime-repeat-$repeat.txt")" -eq 9
+          done
+          echo "paired_repetitions=3" >> "$GITHUB_STEP_SUMMARY"
+          echo "runner_identity=single GitHub-hosted VM; three sequential paired repetitions" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Preserve raw measurements and environment
+      - name: Preserve all paired raw measurements
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: rust-vs-go-runtime-${{ github.sha }}-repeat-${{ matrix.repeat }}
+          name: rust-vs-go-runtime-${{ github.event.pull_request.head.sha || github.sha }}-three-paired-repeats
           path: |
             comparison-environment.txt
-            rust-gmp-comparison-raw.txt
-            go-runtime-comparison-raw.txt
+            rust-gmp-repeat-*.txt
+            go-runtime-repeat-*.txt
           if-no-files-found: warn
           retention-days: 90
 
