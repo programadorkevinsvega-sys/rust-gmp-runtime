@@ -74,3 +74,23 @@ declara integrado ni aprobado hasta completar esas verificaciones.
 Referencia normativa: [SPEC Parte XXIII](./SPEC.md),
 [reglas de backends](./agente_rules.d/55-stack-backends.md) y
 [documentación de integración](./docs/architecture/stack-backend-integration.md).
+
+### Integración de cachés Go-inspired en PR #35
+
+- El adaptador del backend conecta el ciclo de vida de `Routine` con las APIs
+  nativas `allocate_cached()` y `release_to_cache()`; no modifica algoritmos
+  internos del motor.
+- Cada hilo nativo usa su propia `ProcessorStackCache`, propiedad privada del
+  adaptador. Los leases migrados se devuelven a la caché del hilo que los libera,
+  sin afinidad ni cambios en Scheduler/Processor. Los workers vacían su caché al
+  salir; los hilos de aplicación de larga duración pueden llamar
+  `StackBackend::flush_current_thread_cache()`.
+- Se añadieron pruebas de concurrencia, migración entre hilos y work stealing
+  real mediante Scheduler, verificando reutilización de la caché receptora.
+- El benchmark `stack_backend_integration` compara Fixed y Go-inspired mediante
+  ejecución stackful de Routine, 1/4 workers, warmup, 7 muestras, throughput,
+  latencia p50/p95, asignaciones/liberaciones y contadores de caché. CI conserva
+  el output crudo como artifact.
+- **Pendiente:** CI del HEAD actual, auditoría del artifact y comparación medida
+  contra la referencia histórica superior a 1 millón de operaciones/s. No se
+  declara preservado ese rendimiento hasta medirlo en condiciones equivalentes.
