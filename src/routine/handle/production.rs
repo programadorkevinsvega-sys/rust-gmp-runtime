@@ -22,7 +22,7 @@ impl Routine {
         stack_manager: &StackManager,
         metadata: RoutineMetadata,
     ) -> Result<Self, RoutineError> {
-        let backend = StackBackend::GoInspired(stack_manager.production_backend()?);
+        let backend = stack_manager.production_backend()?;
         Self::new_with_backend(&backend, metadata)
     }
 
