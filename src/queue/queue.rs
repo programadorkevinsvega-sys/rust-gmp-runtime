@@ -163,7 +163,7 @@ impl WorkQueue {
                 self.lock_acquisitions.fetch_add(1, Ordering::Relaxed);
                 Ok(guard)
             }
-            Err(TryLockError::Poisoned(error)) => Err(QueueError::LockPoisoned(error.to_string()))
+            Err(TryLockError::Poisoned(error)) => Err(QueueError::LockPoisoned(error.to_string())),
             Err(TryLockError::WouldBlock) => {
                 self.lock_contended.fetch_add(1, Ordering::Relaxed);
                 let started = Instant::now();
