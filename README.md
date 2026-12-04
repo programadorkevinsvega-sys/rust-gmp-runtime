@@ -115,3 +115,29 @@ Este proyecto está licenciado bajo cualquiera de las siguientes licencias, a tu
 ### Contribuciones
 
 Salvo que se indique expresamente lo contrario, cualquier contribución enviada intencionadamente para su inclusión en este proyecto, según se define en la licencia Apache-2.0, tendrá doble licencia como se indica arriba, sin términos o condiciones adicionales.
+
+
+## Contrato de integración de stack backends
+
+Los motores de stack son propietarios de su memoria y de todo su ciclo de vida.
+La interfaz compartida solo permite solicitar un stack, consultar los límites
+necesarios para inicializar el contexto y conservar/devolver el lease nativo.
+No unifica algoritmos, caches, sincronización, accounting ni políticas de
+reclamación.
+
+- **Fixed Stack:** mantiene mappings individuales, guard pages, VMA
+  admission/preflight, accounting y liberación nativa.
+- **Go-inspired:** mantiene spans, slots, pools, caches locales cuando el
+  ciclo de vida lo permite, accounting y liberación nativa.
+- **Routine:** posee el lease durante su ciclo de vida.
+- **Processor:** coordina ejecución y colas; no administra stacks ni caches.
+- **Machine:** ejecuta rutinas en workers; no administra stacks.
+- **Scheduler:** planifica y distribuye trabajo; no asigna, cachea ni libera
+  memoria de stacks.
+
+No se introducen locks, asignaciones, cache lookups ni dispatch de backend en
+context-switch/dispatch hot paths sin evidencia reproducible. Los contratos y
+puertas de aceptación están en
+[stack backend integration](./docs/architecture/stack-backend-integration.md)
+y las reglas obligatorias en
+[agente_rules.d/55-stack-backends.md](./agente_rules.d/55-stack-backends.md).
