@@ -40,6 +40,31 @@ a F6.
 Cambios de ownership, firmas de interfaces existentes o dirección de
 dependencias requieren revisión arquitectónica y ADR antes de tocar código.
 
+## Capacidad de workers y escalabilidad
+
+`Scheduler::new(workers, local_capacity, global_capacity, injection_capacity)` conserva el control explícito. `Scheduler::for_host(local_capacity, global_capacity, injection_capacity)` detecta
+`std::thread::available_parallelism()` y crea un Machine nativo por CPU lógico visible
+para el proceso, respetando los límites que exponga el sistema operativo o el
+contenedor. `worker_count()` permite inspeccionar la topología resultante. No existe
+un límite global fijo de cuatro workers.
+
+Las capacidades de colas siguen siendo explícitas y configurables; no se
+confunden con un máximo de rutinas del runtime. Cuando una cola alcanza su
+capacidad, devuelve el WorkItem intacto para que el productor aplique
+backpressure, reintente o gestione overflow. Para cargas de alta cardinalidad,
+el productor debe dimensionar las colas según su presupuesto de memoria y no
+asumir que una cola acotada equivale a un límite de rutinas total. El Scheduler
+no reserva memoria de stacks ni cambia la política de Go-inspired.
+
+El benchmark `scheduler` barre potencias de dos hasta el paralelismo visible y
+añade el valor exacto del host; no prueba workers por encima del número de
+rutinas de cada carga. Para activar la matriz de cardinalidad se define
+`RUST_GMP_RUN_SCHEDULER_SCALE=1`: 1k, 10k, 100k, 500k y 1M rutinas, con
+tres muestras por celda. Esta matriz es opt-in porque el coste de stacks,
+metadatos y colas puede exceder la memoria/espacio virtual del runner. Deben
+registrarse el tamaño realmente completado y los fallos; no se declara soporte
+de un millón solo por compilar el benchmark o crear estructuras vacías.
+
 ## Responsabilidades y ownership
 
 - **Routine (G):** autoridad única sobre identidad, estado, contexto, stack,
