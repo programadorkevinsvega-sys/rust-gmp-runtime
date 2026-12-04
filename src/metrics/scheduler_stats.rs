@@ -42,7 +42,7 @@ pub struct QueueDepths {
 /// Current worker activity sampled from Machine lifecycle snapshots.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WorkerActivity {
-    /// Workers blocked waiting for a command.
+    /// Workers idle and available for a command (including blocked receivers).
     pub parked: usize,
     /// Workers currently executing a Routine.
     pub running: usize,
@@ -52,6 +52,12 @@ pub struct WorkerActivity {
     pub failed: usize,
     /// Workers still starting.
     pub starting: usize,
+    /// Cumulative transitions into the parked/idle state across workers.
+    pub park_transitions: u64,
+    /// Cumulative command wake-ups across workers.
+    pub wake_transitions: u64,
+    /// Cumulative completed Routine dispatches across workers.
+    pub completed_dispatches: u64,
 }
 
 /// Immutable point-in-time diagnostics for the Scheduler.
