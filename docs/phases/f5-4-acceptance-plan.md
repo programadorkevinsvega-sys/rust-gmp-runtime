@@ -2,10 +2,7 @@
 
 ## Estado
 
-F5.4 sigue abierta. La suite CI #953 aprobó 8/8 jobs sobre el commit
-`3195e6cf710fc0a7ca42cc204191513247aa96dc` (142 passed, 0 failed, 2
-ignored). Ese resultado no valida el HEAD actual. El CI #954 sobre la
-actualización documental anterior terminó cancelado.
+F5.4 sigue abierta. El HEAD actual `6e3c0f15dbcfa676e508c90b5f788dd3bafd7abb` ya tiene CI verde en push (#962) y pull request (#963), ambos con 8/8 jobs aprobados. El workflow de benchmark GitHub-hosted (#6) también terminó correctamente sobre el mismo commit y conservó metadatos y salida bruta. La evidencia ya corresponde al HEAD actual; queda la revisión técnica de métricas y el resto de criterios de cierre.
 
 Se eliminó la dependencia de un runner self-hosted. El workflow F5.4 ahora usa
 una VM hospedada por GitHub Actions (`ubuntu-24.04`), verifica Linux x86_64 y
@@ -36,10 +33,10 @@ preemption, I/O y asignación dinámica M-P.
 | Ausencia de polling | Worker bloqueado por recepción y pump bloqueado por Condvar; no sleeps/spin/polling | Diseño y verificaciones arquitectónicas aprobadas en CI #953; repetir CI en HEAD |
 | Métricas | Profundidad final cero; intentos = completados + fallidos; distribución por fuente/worker coherente | Revisadas estructuralmente en artifact #953; revisar de nuevo artifact del HEAD |
 | Fairness | Medición de rotación y declaración explícita de límites; no prometer fairness global estricta | Rotación de fuente y Processor acotada; stealing bounded; no se promete fairness global estricta |
-| Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | 9 configuraciones × 10 muestras en artifact #953 (diagnóstico); nueva ejecución GitHub-hosted del HEAD pendiente |
+| Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | Aprobada la ejecución: benchmark GitHub-hosted #6, 9 configuraciones × 10 muestras en el HEAD actual; análisis comparativo/variabilidad aún pendiente |
 | Reproducibilidad | Commit, toolchain, CPU, kernel, runner, comandos y salida bruta persistidos | Artifact #953 contiene Linux x86_64/Rust 1.85.0/CPU/kernel; governor unavailable. Nuevo workflow registra metadatos completos y conserva salida bruta |
-| Runner | VM hospedada por GitHub Actions, Linux x86_64, >=4 vCPU disponibles y evidencia de entorno | Configurado en `ubuntu-24.04`; validar ejecución real y artifact del HEAD |
-| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc, compilación y ejecución del benchmark | #953 aprobó 8/8 sobre commit anterior; CI del HEAD definitivo pendiente |
+| Runner | VM hospedada por GitHub Actions, Linux x86_64, >=4 vCPU disponibles y evidencia de entorno | Aprobado: benchmark #6, Ubuntu 24.04, Linux x86_64, 4 vCPU, cpuset 0-3; metadatos preservados |
+| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc, compilación y ejecución del benchmark | Aprobado en HEAD actual: push #962 y pull_request #963, ambos 8/8 jobs verdes |
 
 ## Benchmark
 
@@ -87,13 +84,15 @@ ejecutado debe quedar explícito. No se crea F5.5.
 - Artifact: [scheduler-benchmark-3195e6cf](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47260341950/artifacts/15805973374).
 - Limitación: runner hospedado compartido; datos diagnósticos, no baseline de hardware dedicado.
 
-## Ejecuciones actuales
+## Ejecuciones actuales — HEAD 6e3c0f15
 
-La ejecución controlada anterior basada en self-hosted queda obsoleta por el
-cambio de arquitectura del runner. La nueva ejecución GitHub-hosted disparada
-por el push del workflow/documentación debe validarse por commit, estado de
-jobs y artifact. No se declara CI ni benchmark aprobados para HEAD hasta
-comprobar los resultados reales.
+- [CI push #962](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47263302521): completado con éxito, 8/8 jobs; incluye formatting, forbidden patterns, arquitectura, Clippy, tests all-features, rustdoc, benchmark build y benchmark execution.
+- [CI pull_request #963](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47263307159): completado con éxito, 8/8 jobs.
+- [Benchmark GitHub-hosted #6](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47263302081): completado con éxito en VM Ubuntu 24.04; 4 vCPU, CPU Intel Xeon Platinum 8573C, kernel 7.0.0-1020-azure, cpuset 0-3, governor schedutil; 90 muestras y 9 resúmenes.
+- Artifact benchmark hospedado: [f5-4-github-hosted-scheduler-6e3c0f15](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47263302081/artifacts/15807764633). Contiene metadatos y salida cruda.
+- Artifact benchmark de CI: [scheduler-benchmark-6e3c0f15](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47263302521/artifacts/15806788865), también con 90 muestras y 9 resúmenes.
+- El benchmark GitHub-hosted registra governor `schedutil`; esto se conserva como dato del entorno, no se fuerza a `performance`. La VM sigue siendo virtualizada y no ofrece aislamiento bare-metal.
+- Las dos rutas CI validan el mismo SHA que el benchmark. La fase permanece abierta hasta completar revisión de métricas y todos los criterios funcionales/documentales.
 
 ## Evidencia histórica
 
