@@ -27,9 +27,9 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     let mut pending = 0usize;
     let mut dispatched = 0usize;
 
-    // Force one deterministic selection from each path: local, stealing,
-    // injection, and global. The second local item remains on P0 so the next
-    // selection from P1 must reach it through bounded stealing.
+    // Seed the local queue on P0 with two items. The first dispatch takes
+    // one locally; after injection and global dispatches, the fourth selection
+    // starts at P3 and must steal the remaining item from P0.
     for _ in 0..2 {
         enqueue_model_item(
             &scheduler,
