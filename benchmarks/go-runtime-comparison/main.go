@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math/bits"
 	"runtime"
 	"sort"
 	"sync"
@@ -27,22 +26,20 @@ type observation struct {
 	gc       uint32
 }
 
-func taskKernel() {
-	started := time.Now()
+func taskKernel() uint64 {
 	value := uint64(0x9e3779b9)
 	for i := 0; i < 64; i++ {
 		value = value*6364136223846793005 + 1442695040888963407
 	}
-	sink.Add(value)
-	_ = started
+	return value
 }
 
-func runBatch(workers, tasks int) observation {
+func runBatch(tasks int) observation {
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	latencies := make([]time.Duration, tasks)
-	var completed atomic.Int64
+	results := make([]uint64, tasks)
 	var wg sync.WaitGroup
 	wg.Add(tasks)
 	started := time.Now()
@@ -50,17 +47,19 @@ func runBatch(workers, tasks int) observation {
 		index := i
 		go func() {
 			taskStarted := time.Now()
-			taskKernel()
+			results[index] = taskKernel()
 			latencies[index] = time.Since(taskStarted)
-			completed.Add(1)
 			wg.Done()
 		}()
 	}
 	wg.Wait()
 	elapsed := time.Since(started)
 	runtime.ReadMemStats(&after)
-	if completed.Load() != int64(tasks) {
-		panic(fmt.Sprintf("completed %d tasks, expected %d", completed.Load(), tasks))
+	for _, result := range results {
+		if result == 0 {
+			panic("task result missing")
+		}
+		sink.Add(result)
 	}
 	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
 	p := func(percent int) time.Duration {
@@ -85,11 +84,11 @@ func main() {
 		runtime.GOMAXPROCS(workers)
 		for _, tasks := range []int{32, 128, 512} {
 			for i := 0; i < warmupTasks; i++ {
-				runBatch(workers, 1)
+				runBatch(1)
 			}
 			samples := make([]observation, 0, sampleCount)
 			for i := 0; i < sampleCount; i++ {
-				s := runBatch(workers, tasks)
+				s := runBatch(tasks)
 				fmt.Printf("go comparison sample workers=%d tasks=%d index=%d end_to_end_ns=%d ns_per_task=%d tasks_per_second=%.2f task_p50_ns=%d task_p95_ns=%d task_p99_ns=%d task_max_ns=%d alloc_bytes=%d heap_bytes=%d sys_bytes=%d gc_cycles=%d completed=%d\n",
 					workers, tasks, i, s.endToEnd.Nanoseconds(), s.endToEnd.Nanoseconds()/int64(tasks),
 					float64(tasks)/s.endToEnd.Seconds(), s.taskP50.Nanoseconds(), s.taskP95.Nanoseconds(),
@@ -105,5 +104,5 @@ func main() {
 				workers, tasks, len(samples), median, median/int64(tasks), float64(tasks)/(float64(median)/1e9))
 		}
 	}
-	_ = bits.Len64(sink.Load())
+	_ = sink.Load()
 }
