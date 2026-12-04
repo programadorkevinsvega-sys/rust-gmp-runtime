@@ -22,7 +22,11 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        self.admission.admit_injection(item)
+        let result = self.admission.admit_injection(item);
+        if result.is_ok() {
+            self.work_available.notify_one();
+        }
+        result
     }
 
     /// Publishes scheduler-internal work into the bounded global queue.
@@ -43,7 +47,11 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        self.admission.admit_global(item)
+        let result = self.admission.admit_global(item);
+        if result.is_ok() {
+            self.work_available.notify_one();
+        }
+        result
     }
 
     /// Returns stable Processor identifiers accepted by this scheduler.
@@ -74,7 +82,7 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        match self
+        let result = match self
             .processors
             .iter()
             .find(|processor| processor.id() == processor_id)
@@ -84,6 +92,10 @@ impl Scheduler {
                 QueueError::UnknownProcessor(processor_id.index()),
                 item,
             )),
+        };
+        if result.is_ok() {
+            self.work_available.notify_one();
         }
+        result
     }
 }
