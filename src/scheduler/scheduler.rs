@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use crate::machine::{MachineError, MachineId};
 use crate::metrics::SchedulerStats;
-use crate::processor::{ProcessorError, ProcessorPool};
+use crate::processor::ProcessorPool;
 use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
 
