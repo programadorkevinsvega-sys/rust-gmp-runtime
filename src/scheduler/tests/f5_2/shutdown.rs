@@ -152,9 +152,7 @@ fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Er
         });
 
         let admission = producer.join().map_err(|_| "producer panicked")?;
-        shutdown
-            .join()
-            .map_err(|_| "shutdown thread panicked")??;
+        shutdown.join().map_err(|_| "shutdown thread panicked")??;
 
         match admission {
             Ok(()) => {
@@ -199,4 +197,3 @@ fn shutdown_race_with_publish_is_atomic() -> Result<(), Box<dyn Error>> {
 fn shutdown_race_with_enqueue_local_is_atomic() -> Result<(), Box<dyn Error>> {
     assert_admission_races_shutdown(AdmissionPath::Local)
 }
-
