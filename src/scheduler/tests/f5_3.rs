@@ -116,3 +116,42 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     assert_eq!(snapshot.queues.total, 0);
     Ok(())
 }
+
+#[test]
+fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>> {
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
+    let processors = scheduler.processor_ids().collect::<Vec<_>>();
+    let local_owner = *processors.first().ok_or("local Processor missing")?;
+
+    scheduler.enqueue_local(
+        local_owner,
+        WorkItem::without_payload(published(&stacks)?),
+    )?;
+    assert!(scheduler.dispatch_one()?);
+
+    scheduler.submit(WorkItem::without_payload(published(&stacks)?))?;
+    assert!(scheduler.dispatch_one()?);
+
+    scheduler.publish(WorkItem::without_payload(published(&stacks)?))?;
+    assert!(scheduler.dispatch_one()?);
+
+    // Three successful selections rotate the next source to stealing and the
+    // next Processor to index 1, making Processor 0 the deterministic victim.
+    scheduler.enqueue_local(
+        local_owner,
+        WorkItem::without_payload(published(&stacks)?),
+    )?;
+    assert!(scheduler.dispatch_one()?);
+
+    let snapshot = scheduler.metrics_snapshot()?;
+    assert_eq!(snapshot.selected.local, 1);
+    assert_eq!(snapshot.selected.injection, 1);
+    assert_eq!(snapshot.selected.global, 1);
+    assert_eq!(snapshot.selected.stealing, 1);
+    assert_eq!(snapshot.dispatches.attempted, 4);
+    assert_eq!(snapshot.dispatches.completed, 4);
+    assert_eq!(snapshot.dispatches.failed, 0);
+    assert_eq!(snapshot.dispatches_by_machine.iter().sum::<u64>(), 4);
+    Ok(())
+}
