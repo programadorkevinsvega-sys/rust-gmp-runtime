@@ -24,7 +24,8 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
             for sample_index in 0..SAMPLE_COUNT {
                 let sample = measure_batch(&scheduler, &stacks, task_count)?;
                 println!(
-                    "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{},steal:{} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
+                    "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{},steal:{} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
+                    sample.prepare.as_nanos(),
                     sample.submit.as_nanos(),
                     sample.dispatch.as_nanos(),
                     sample.end_to_end.as_nanos(),
@@ -79,10 +80,13 @@ fn measure_batch(
     stacks: &StackManager,
     task_count: usize,
 ) -> Result<Sample, Box<dyn Error>> {
-    let prepared = prepare_work(scheduler, stacks, task_count)?;
     let before = scheduler.metrics_snapshot()?;
     let usage_before = process_usage()?;
+    // Include creation/preparation, admission, dispatch and joining in the same timed boundary as Go.
     let started = Instant::now();
+    let prepare_started = Instant::now();
+    let prepared = prepare_work(scheduler, stacks, task_count)?;
+    let prepare = prepare_started.elapsed();
     let submit_started = Instant::now();
     for (item, admission) in prepared.items {
         admit(scheduler, item, admission)?;
@@ -91,14 +95,13 @@ fn measure_batch(
     let dispatch_started = Instant::now();
     let dispatched = scheduler.run_until_idle(task_count)?;
     let dispatch = dispatch_started.elapsed();
-    let end_to_end = started.elapsed();
-
     if dispatched != task_count {
         return Err(format!("scheduler dispatched {dispatched}/{task_count} tasks").into());
     }
     for completion in prepared.completions {
         completion.join()?;
     }
+    let end_to_end = started.elapsed();
     verify_execution_count(&prepared.executions, task_count)?;
 
     let mut task_latencies = prepared
@@ -159,6 +162,7 @@ fn measure_batch(
     }
 
     Ok(Sample {
+        prepare,
         submit,
         dispatch,
         end_to_end,

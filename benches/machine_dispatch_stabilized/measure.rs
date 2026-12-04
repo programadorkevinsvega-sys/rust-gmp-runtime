@@ -71,7 +71,11 @@ fn run_batch(
     let mut handles = Vec::with_capacity(count);
     for (index, routine) in routines.into_iter().enumerate() {
         let machine_id = machine_ids[index % machine_ids.len()];
-        handles.push(manager.dispatch_to(machine_id, routine, move || workload.execute())?);
+        routine.publish()?;
+        let permit = routine.try_start()?;
+        handles.push(
+            manager.dispatch_claimed_to(machine_id, routine, permit, move || workload.execute())?,
+        );
     }
     let submit = started.elapsed();
     let drain_started = Instant::now();

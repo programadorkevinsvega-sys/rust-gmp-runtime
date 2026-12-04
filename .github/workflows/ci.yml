@@ -111,3 +111,44 @@ jobs:
           path: scheduler-benchmark-raw.txt
           if-no-files-found: error
           retention-days: 90
+
+  allocator-tournament-build:
+    name: Allocator tournament build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
+        run: cargo bench --bench allocator_tournament --features allocator-benchmark --no-run
+
+  allocator-tournament-execution:
+    name: Allocator tournament execution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Run complete allocator tournament
+        env:
+          RUST_GMP_RUN_ALLOCATOR_TOURNAMENT: "1"
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -o pipefail
+          {
+            echo "commit=${GIT_COMMIT}"
+            rustc -V
+            uname -a
+            lscpu
+            echo "vm.max_map_count=$(cat /proc/sys/vm/max_map_count)"
+            cargo bench --bench allocator_tournament --features allocator-benchmark
+          } 2>&1 | tee allocator-tournament-raw.txt
+      - name: Preserve raw allocator tournament results
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: allocator-tournament-${{ github.event.pull_request.head.sha || github.sha }}
+          path: allocator-tournament-raw.txt
+          if-no-files-found: error
+          retention-days: 90

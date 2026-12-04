@@ -11,6 +11,7 @@ pub(super) struct ProcessUsage {
 }
 
 pub(super) struct Sample {
+    pub(super) prepare: Duration,
     pub(super) submit: Duration,
     pub(super) dispatch: Duration,
     pub(super) end_to_end: Duration,
@@ -56,6 +57,10 @@ pub(super) fn percentile(sorted: &[u128], percentile: usize) -> u128 {
 }
 
 pub(super) fn report_summary(workers: usize, load: &str, tasks: usize, samples: &[Sample]) {
+    let mut prepare = samples
+        .iter()
+        .map(|sample| sample.prepare)
+        .collect::<Vec<_>>();
     let mut submit = samples
         .iter()
         .map(|sample| sample.submit)
@@ -72,14 +77,16 @@ pub(super) fn report_summary(workers: usize, load: &str, tasks: usize, samples: 
         .iter()
         .map(|sample| sample.cpu_ticks)
         .collect::<Vec<_>>();
+    prepare.sort_unstable();
     submit.sort_unstable();
     dispatch.sort_unstable();
     total.sort_unstable();
     cpu.sort_unstable();
     let median = total[total.len() / 2];
     println!(
-        "scheduler summary workers={workers} load={load} tasks={tasks} samples={} median_submit_ns={} median_dispatch_ns={} median_end_to_end_ns={} median_ns_per_task={} median_tasks_per_second={:.2} median_process_cpu_ticks={} max_process_peak_rss_kib={} max_observed_end_to_end_ns={} spread_ns={}",
+        "scheduler summary workers={workers} load={load} tasks={tasks} samples={} median_prepare_ns={} median_submit_ns={} median_dispatch_ns={} median_end_to_end_ns={} median_ns_per_task={} median_tasks_per_second={:.2} median_process_cpu_ticks={} max_process_peak_rss_kib={} max_observed_end_to_end_ns={} spread_ns={}",
         samples.len(),
+        prepare[prepare.len() / 2].as_nanos(),
         submit[submit.len() / 2].as_nanos(),
         dispatch[dispatch.len() / 2].as_nanos(),
         median.as_nanos(),
