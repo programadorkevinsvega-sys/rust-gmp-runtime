@@ -127,8 +127,12 @@ reclamación.
 
 - **Fixed Stack:** mantiene mappings individuales, guard pages, VMA
   admission/preflight, accounting y liberación nativa.
-- **Go-inspired:** mantiene spans, slots, pools, caches locales cuando el
-  ciclo de vida lo permite, accounting y liberación nativa.
+- **Go-inspired:** mantiene spans, slots, pools, caches locales, accounting y
+  liberación nativa. El adaptador usa allocate_cached()/release_to_cache() con
+  una cache privada por hilo; los leases migrados se reciclan en el hilo que
+  los libera, sin imponer afinidad ni limitar work stealing. Los hilos de
+  aplicación pueden vaciar explícitamente su cache con
+  StackBackend::flush_current_thread_cache().
 - **Routine:** posee el lease durante su ciclo de vida.
 - **Processor:** coordina ejecución y colas; no administra stacks ni caches.
 - **Machine:** ejecuta rutinas en workers; no administra stacks.
