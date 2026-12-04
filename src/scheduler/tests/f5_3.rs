@@ -1,10 +1,10 @@
 use std::error::Error;
 
 use crate::routine::{Routine, RoutineMetadata};
-use crate::stack::StackManager;
+use crate::stack::StackBackend;
 
-fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
-    let routine = Routine::new(stacks, RoutineMetadata::new())?;
+fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
+    let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
     routine.publish()?;
     Ok(routine)
 }
