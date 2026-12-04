@@ -165,7 +165,9 @@ fn run_scenario(
         let freed_bytes = after.freed_bytes.saturating_sub(before.freed_bytes);
         let reallocations = after.reallocations.saturating_sub(before.reallocations);
         let live_delta = after.live_bytes as i128 - before.live_bytes as i128;
-        let stack_allocations = stack_after.allocations.saturating_sub(stack_before.allocations);
+        let stack_allocations = stack_after
+            .allocations
+            .saturating_sub(stack_before.allocations);
         let stack_releases = stack_after.releases.saturating_sub(stack_before.releases);
         if stack_allocations != OPERATIONS as u64 || stack_releases != stack_allocations {
             return Err(format!(
