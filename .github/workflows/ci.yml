@@ -170,22 +170,25 @@ jobs:
 
   vma-fragmentation-benchmark:
     name: VMA fragmentation measurements
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+      - name: Raise and record the runner VMA ceiling for the diagnostic matrix
+        run: |
+          set -euo pipefail
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee vma-fragmentation-raw.txt
+          sudo sysctl -w vm.max_map_count=4194304
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a vma-fragmentation-raw.txt
       - name: Record host VMA limit and run three-repeat span matrix
         env:
           RUST_GMP_VMA_SCALE_POINTS: 1000,10000,100000
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          set -o pipefail
-          printf 'vm.max_map_count=' | tee vma-fragmentation-raw.txt
-          cat /proc/sys/vm/max_map_count | tee -a vma-fragmentation-raw.txt
-          printf 'initial_maps=' | tee -a vma-fragmentation-raw.txt
-          wc -l < /proc/self/maps | tee -a vma-fragmentation-raw.txt
+          set -euo pipefail
+          printf 'candidate_commit=%s\\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
           cargo bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
       - name: Preserve raw VMA measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
