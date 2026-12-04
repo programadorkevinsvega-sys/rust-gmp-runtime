@@ -183,82 +183,84 @@ impl fmt::Debug for StackLease {
 mod tests {
     use super::{StackBackend, StackConfig};
     use crate::stack::GoInspiredStackMetrics;
+    use std::error::Error;
 
-    fn metrics(backend: &StackBackend) -> GoInspiredStackMetrics {
+    fn metrics(backend: &StackBackend) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
         match backend {
-            StackBackend::GoInspired(manager) => manager.metrics().unwrap_or_default(),
-            StackBackend::Fixed(_) => unreachable!("test uses Go-inspired backend"),
+            StackBackend::GoInspired(manager) => Ok(manager.metrics()?),
+            StackBackend::Fixed(_) => Err("test requires Go-inspired backend".into()),
         }
     }
 
     #[test]
-    fn runtime_backend_uses_cached_allocate_and_release_on_one_worker() {
-        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024).unwrap())
-            .unwrap_or_else(|error| panic!("backend creation failed: {error}"));
+    fn runtime_backend_uses_cached_allocate_and_release_on_one_worker()
+    -> Result<(), Box<dyn Error>> {
+        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
 
         for _ in 0..128 {
-            let lease = backend.allocate().unwrap_or_else(|error| panic!("allocate failed: {error}"));
+            let lease = backend.allocate()?;
             drop(lease);
         }
 
-        let metrics = metrics(&backend);
+        let metrics = metrics(&backend)?;
         assert_eq!(metrics.allocations, 128);
         assert_eq!(metrics.releases, 128);
         assert_eq!(metrics.active_stacks, 0);
         assert_eq!(metrics.cache_misses, 1);
         assert_eq!(metrics.cache_hits, 127);
+        Ok(())
     }
 
     #[test]
-    fn migrated_lease_returns_to_the_receiving_workers_cache() {
-        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024).unwrap())
-            .unwrap_or_else(|error| panic!("backend creation failed: {error}"));
-        let lease = backend.allocate().unwrap_or_else(|error| panic!("allocate failed: {error}"));
+    fn migrated_lease_returns_to_the_receiving_workers_cache()
+    -> Result<(), Box<dyn Error>> {
+        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
+        let lease = backend.allocate()?;
         let worker_backend = backend.clone();
 
         std::thread::spawn(move || {
             drop(lease);
-            let lease = worker_backend
-                .allocate()
-                .unwrap_or_else(|error| panic!("worker allocate failed: {error}"));
+            let lease = worker_backend.allocate()?;
             drop(lease);
+            Ok::<(), crate::stack::StackError>(())
         })
         .join()
-        .unwrap_or_else(|_| panic!("worker panicked"));
+        .map_err(|_| "worker panicked")??;
 
-        let metrics = metrics(&backend);
+        let metrics = metrics(&backend)?;
         assert_eq!(metrics.allocations, 2);
         assert_eq!(metrics.releases, 2);
         assert_eq!(metrics.active_stacks, 0);
         assert_eq!(metrics.cache_misses, 1);
         assert_eq!(metrics.cache_hits, 1);
+        Ok(())
     }
 
     #[test]
-    fn concurrent_workers_keep_independent_caches_and_allow_migration() {
-        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024).unwrap())
-            .unwrap_or_else(|error| panic!("backend creation failed: {error}"));
+    fn concurrent_workers_keep_independent_caches_and_allow_migration()
+    -> Result<(), Box<dyn Error>> {
+        let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
         let mut workers = Vec::new();
         for _ in 0..4 {
             let worker_backend = backend.clone();
             workers.push(std::thread::spawn(move || {
                 for _ in 0..64 {
-                    let lease = worker_backend
-                        .allocate()
-                        .unwrap_or_else(|error| panic!("worker allocate failed: {error}"));
+                    let lease = worker_backend.allocate()?;
                     drop(lease);
                 }
+                Ok::<(), crate::stack::StackError>(())
             }));
         }
         for worker in workers {
-            worker.join().unwrap_or_else(|_| panic!("worker panicked"));
+            worker.join().map_err(|_| "worker panicked")??;
         }
 
-        let metrics = metrics(&backend);
+        let metrics = metrics(&backend)?;
         assert_eq!(metrics.allocations, 256);
         assert_eq!(metrics.releases, 256);
         assert_eq!(metrics.active_stacks, 0);
         assert!(metrics.cache_hits >= 4 * 63);
         assert_eq!(metrics.cache_misses, 4);
+        Ok(())
     }
 }
