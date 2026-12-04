@@ -358,6 +358,13 @@ completo.
 
 **Objetivo:** asignar, distribuir y despachar trabajo sin busy waiting.
 
+**Estado por subfase en esta rama:** F5.1 (colas/admisión) y F5.2
+(selección/dispatch/balanceo) implementadas; F5.2 está pendiente de CI final y
+merge en PR #28. F5.3 (parking/unparking coordinado y métricas iniciales) y
+F5.4 (suite de aceptación de F5 y benchmark reproducible) siguen pendientes.
+La implementación F5.2 usa un pump finito invocado por el caller; no es un
+scheduler autónomo en segundo plano.
+
 
 ### Fronteras y contratos obligatorios (puerta de entrada de F5)
 
@@ -409,7 +416,11 @@ de tocar código.
 - Mantener secciones críticas acotadas; no retener locks durante dispatch, cambio de contexto ni I/O. Yield/suspensión de G no se implementan en F5 (pertenecen a F6).
 
 ### 5.2. Selección, dispatch y balanceo
-- Implementar scheduler loop, selección de G runnable y P, reclamación validada por Routine, transición controlada a Running, dispatch one-shot y finalización. No implementar retorno por yield ni bloqueo/suspensión de G.
+- Implementar selección de G runnable y P, reclamación validada por Routine,
+  transición controlada a Running, dispatch one-shot y finalización. El alcance
+  F5.2 entrega un pump finito caller-driven (`run_until_idle(max_dispatches)`),
+  con dispatch concurrente acotado por Machines; no un loop autónomo permanente.
+  No implementar retorno por yield ni bloqueo/suspensión de G.
 - Buscar trabajo global cuando falte trabajo local; implementar balanceo y robo de cantidad controlada entre P, con sincronización segura.
 
 ### 5.3. Parking, wake-up y métricas iniciales
