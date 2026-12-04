@@ -1,15 +1,11 @@
 use std::error::Error;
 use std::time::{Duration, Instant};
-
 use rust_gmp_runtime::queue::QueueLockMetrics;
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::StackManager;
-
 use super::workload::{admit, prepare_work, verify_execution_count};
-
 mod support;
 use support::{lock_metrics_delta, percentile, process_usage, report_summary, ProcessUsage};
-
 const SAMPLE_COUNT: usize = 10;
 const WARMUP_TASKS: usize = 16;
 const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
