@@ -73,12 +73,9 @@ fn run_batch(
         let machine_id = machine_ids[index % machine_ids.len()];
         routine.publish()?;
         let permit = routine.try_start()?;
-        handles.push(manager.dispatch_claimed_to(
-            machine_id,
-            routine,
-            permit,
-            move || workload.execute(),
-        )?);
+        handles.push(
+            manager.dispatch_claimed_to(machine_id, routine, permit, move || workload.execute())?,
+        );
     }
     let submit = started.elapsed();
     let drain_started = Instant::now();
