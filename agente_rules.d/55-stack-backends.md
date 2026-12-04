@@ -24,10 +24,11 @@ documentación, tests, benchmarks, refactors y futuras optimizaciones.
 - **R-558 — Contrato mínimo:** la interfaz compartida solo permite solicitar
   stack, consultar límites necesarios y conservar/devolver el lease nativo.
   No compartir implementaciones, políticas, caches o algoritmos.
-- **R-559 — Cache y migración:** cache local pertenece al backend. Nunca
-  devolver un lease a una cache incorrecta. No imponer afinidad ni restringir
-  work stealing por la cache; si el origen no puede recuperarse con seguridad,
-  usar la ruta nativa de pool global/release.
+- **R-559 — Cache y migración:** las caches locales pertenecen al backend y se
+  seleccionan por hilo nativo. El adaptador usa allocate_cached() y
+  release_to_cache(); un lease migrado vuelve a la cache del hilo que lo libera.
+  No imponer afinidad ni restringir work stealing. Si la ruta local falla, usar
+  el Drop/pool global nativo.
 - **R-560 — Hot paths:** no añadir locks, allocations, cache lookups,
   sincronización ni backend dispatch a context-switch/dispatch hot paths sin
   evidencia de necesidad y beneficio obtenida con benchmarks reproducibles.
