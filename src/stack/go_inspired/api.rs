@@ -55,6 +55,12 @@ impl GoInspiredStackManager {
         })
     }
 
+    /// Stable identity used by the runtime adapter to select this manager's
+    /// current-thread cache without exposing cache ownership to other subsystems.
+    pub(crate) fn cache_key(&self) -> usize {
+        Arc::as_ptr(&self.inner) as usize
+    }
+
     /// Creates an empty cache to be owned exclusively by a Processor or worker.
     ///
     /// # Errors
