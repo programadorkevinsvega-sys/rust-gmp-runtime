@@ -2,11 +2,11 @@ use std::error::Error;
 
 use super::published;
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let local_owner = *processors.first().ok_or("local Processor missing")?;
