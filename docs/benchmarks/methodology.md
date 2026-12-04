@@ -213,3 +213,27 @@ benchmark de escala con preflight agrega tiempos separados de asignación y
 liberación, snapshots de VMA/RSS antes/durante/después, y contadores de rechazos
 y fallos. Diez repeticiones reportan mediana, máximo observado y dispersión;
 el máximo no se presenta como p99 robusto.
+
+
+## F5 Scheduler benchmark
+
+`RUSTUP_TOOLCHAIN=1.85.0 cargo bench --bench scheduler` ejecuta el benchmark
+específico del Scheduler. Prepara las rutinas, stacks, closures y handles antes
+de iniciar los cronómetros; mide por separado admisión, pump/dispatch y
+end-to-end. Usa 1, 2 y 4 workers y cargas de 32, 128 y 512 rutinas (baja, media
+y alta), con 16 tareas de calentamiento y diez muestras por combinación.
+Cada entrada ejecutada se cuenta y cada completion se valida para detectar
+pérdidas o duplicados. Cada muestra informa throughput, nanosegundos por tarea,
+selecciones por fuente y distribución por Machine. El resumen informa mediana,
+máximo observado y dispersión; con diez muestras no se etiqueta el máximo como
+p99 estadístico.
+
+Registrar el commit exacto, `rustc -V`, CPU, kernel, governor, arquitectura,
+comando y salida bruta en
+`docs/benchmarks/results/<fecha>-<commit>-scheduler.txt`; el análisis debe
+quedar en `docs/benchmarks/results/<fecha>-<commit>-scheduler.md`. Ejecutar en
+Linux x86_64 con Rust 1.85.0 y un host sin carga competidora relevante. El CI
+compila el target para verificar que se mantiene ejecutable, pero no se usan
+sus tiempos compartidos como resultados de rendimiento. El benchmark mide el
+pump caller-driven y el dispatch one-shot actual; no mide yield, suspensión,
+reanudación ni un scheduler autónomo.
