@@ -1,23 +1,15 @@
 //! Selectable stack allocation backends with one runtime lease contract.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::fmt;
 
 use super::{
-    GoInspiredOptions, GoInspiredStack, GoInspiredStackManager, ProcessorStackCache, Stack,
-    StackBounds, StackConfig, StackError, StackManager,
+    GoInspiredOptions, GoInspiredStack, GoInspiredStackManager, Stack, StackBounds, StackConfig,
+    StackError, StackManager,
 };
 
-thread_local! {
-    /// Backend-owned local caches. They are created lazily on the thread that
-    /// allocates or releases a lease and are flushed when that thread exits.
-    ///
-    /// A lease may migrate freely: it is returned to the cache of the thread
-    /// that drops it, never to an assumed originating worker.
-    static GO_INSPIRED_CACHES: RefCell<HashMap<usize, ProcessorStackCache>> =
-        RefCell::new(HashMap::new());
-}
+#[path = "backend/cache.rs"]
+mod cache;
+use cache::{flush_current_thread_cache, with_go_inspired_cache};
 
 /// Selects the allocator used when a routine acquires its stack.
 ///
@@ -61,6 +53,21 @@ impl StackBackend {
         )?))
     }
 
+    /// Flushes and removes this backend's cache on the current native thread.
+    ///
+    /// Worker-thread caches are also flushed automatically when their threads exit.
+    /// Call this when a long-lived application thread is finished using this backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the local cache cannot be accessed or flushed.
+    pub fn flush_current_thread_cache(&self) -> Result<usize, StackError> {
+        match self {
+            Self::Fixed(_) => Ok(0),
+            Self::GoInspired(manager) => flush_current_thread_cache(manager),
+        }
+    }
+
     pub(crate) fn allocate(&self) -> Result<StackLease, StackError> {
         match self {
             Self::Fixed(manager) => manager.allocate().map(StackLease::Fixed),
@@ -77,33 +84,6 @@ impl StackBackend {
     }
 }
 
-/// Runs an allocator operation against this manager's cache on the current
-/// native thread. The cache itself remains an implementation detail of the
-/// Go-inspired backend; Scheduler, Machine, Processor, and Routine do not own it.
-fn with_go_inspired_cache<T>(
-    manager: &GoInspiredStackManager,
-    operation: impl FnOnce(&mut ProcessorStackCache) -> Result<T, StackError>,
-) -> Result<T, StackError> {
-    let key = manager.cache_key();
-    GO_INSPIRED_CACHES
-        .try_with(|caches| {
-            let mut caches = caches.try_borrow_mut().map_err(|_| StackError::MetricsInvariant {
-                operation: "borrow the current thread's Go-inspired cache",
-                observed: "cache registry is already borrowed".to_owned(),
-            })?;
-            let cache = match caches.entry(key) {
-                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(manager.processor_cache()?)
-                }
-            };
-            operation(cache)
-        })
-        .map_err(|_| StackError::MetricsInvariant {
-            operation: "access the current thread's Go-inspired cache",
-            observed: "thread-local cache registry is unavailable".to_owned(),
-        })?
-}
 
 impl fmt::Debug for StackBackend {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
