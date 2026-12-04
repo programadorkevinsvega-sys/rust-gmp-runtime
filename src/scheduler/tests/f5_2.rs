@@ -121,16 +121,14 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     });
 
     barrier.wait();
-    assert!(
-        first_thread
-            .join()
-            .map_err(|payload| format!("first dispatcher panicked: {}", panic_message(payload)))??
-    );
-    assert!(
-        second_thread
-            .join()
-            .map_err(|payload| format!("second dispatcher panicked: {}", panic_message(payload)))??
-    );
+    assert!(first_thread.join().map_err(|payload| format!(
+        "first dispatcher panicked: {}",
+        panic_message(payload)
+    ))??);
+    assert!(second_thread.join().map_err(|payload| format!(
+        "second dispatcher panicked: {}",
+        panic_message(payload)
+    ))??);
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
     assert_eq!(executions.load(Ordering::SeqCst), 1);
