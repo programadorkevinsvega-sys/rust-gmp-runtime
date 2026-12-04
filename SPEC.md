@@ -2091,3 +2091,86 @@ La API inicial de `spawn` conservará las restricciones de ownership necesarias,
 Evaluar `Runtime::scope`/scope de tareas prestadas como mejora futura inspirada en `std::thread::scope`, no como parte de la implementación inicial. No implementarla hasta demostrar cómo la salida del scope espera o une todas las rutinas hijas y cómo garantiza que ninguna referencia prestada, operación pendiente ni stack sobreviva al lifetime del scope. Diseñar comportamiento ante panic, cancelación, spawn anidado, deadlock y bloqueos antes de exponer API.
 
 La seguridad de lifetime prima sobre comodidad. Si no puede expresarse y probarse el contrato seguro en Rust estable, mantener `scope` fuera de la API; no compensar con `unsafe` no probado.
+
+PARTE XXIII — CONTRATO ARQUITECTÓNICO OBLIGATORIO PARA STACK BACKENDS
+
+Este contrato prevalece sobre cualquier descripción anterior que pudiera
+interpretarse como autorización para que Scheduler, Machine o Processor
+administren memoria de stacks. La integración de varios motores no significa
+unificar sus implementaciones ni sus políticas.
+
+1. Propiedad y límites de responsabilidad
+
+- Stack backend: única autoridad sobre la asignación, layout, protección,
+  accounting, reutilización, sincronización interna y reclamación de sus stacks.
+- Stack lease: conserva el ownership nativo de la asignación hasta que el
+  backend ejecute su ruta de liberación correspondiente.
+- Routine: posee el lease durante el ciclo de vida de la rutina y expone al
+  contexto únicamente los límites de dirección necesarios.
+- Processor: administra recursos lógicos de ejecución y colas; no asigna,
+  reserva, cachea, recicla, contabiliza ni libera stacks.
+- Machine: administra workers y ejecución; no administra stacks ni allocators.
+- Scheduler: admite, planifica, selecciona y distribuye trabajo; no conoce
+  estructuras internas de allocators ni decide políticas de memoria.
+
+2. Independencia obligatoria de los motores
+
+Fixed Stack conserva su asignación individual, mappings, guard pages, VMA
+admission/preflight, accounting y release. Go-inspired conserva spans, slots,
+pools, caches locales propias, accounting, admission y release. Cada motor
+mantiene sus propios algoritmos, invariantes, sincronización y ciclo de vida.
+Queda prohibido cambiar uno para imitar al otro o introducir un allocator
+genérico que absorba sus políticas.
+
+3. Contrato común mínimo
+
+El contrato de integración se limita a:
+- solicitar una asignación al backend seleccionado;
+- consultar los límites de stack validados necesarios para inicializar el
+  contexto;
+- conservar el lease con ownership inequívoco;
+- devolver el lease mediante su destructor/ruta nativa del mismo backend.
+
+No exponer spans, slots, pools, caches, guard pages ni políticas de memoria al
+Scheduler, Machine o Processor. No convertir leases entre backends ni liberar
+un lease mediante el backend equivocado. La selección del backend ocurre en la
+frontera de creación/asignación, nunca en cada cambio de contexto.
+
+4. Caches y migración
+
+Las caches locales son propiedad exclusiva del backend que las implementa.
+Una integración opcional debe preservar ownership exclusivo, afinidad solo si
+ya es una garantía semántica del backend y retorno seguro al origen. La
+migración de una Routine no puede provocar devolución a una cache incorrecta.
+Si no puede probarse el retorno seguro a la cache de origen, se utiliza la ruta
+nativa de liberación/pool global del backend. No imponer afinidad ni limitar
+work stealing solo para acomodar una cache.
+
+5. Rendimiento y compatibilidad
+
+No añadir locks, heap allocations, cache lookups, sincronización ni dispatch de
+backend a context-switch, dispatch u otros hot paths sin necesidad demostrada
+y benchmark reproducible. Preservar API pública, ownership, lifecycle y
+garantías de F3/F4. Mantener los dos motores seleccionables y comparables con
+sus benchmarks originales. Un tercer backend debe poder integrarse mediante
+el contrato mínimo sin modificar Scheduler, Machine, Processor ni los motores
+existentes.
+
+6. Puertas de aceptación obligatorias
+
+- Builds por defecto y con todas las features; tests, Clippy, fmt y docs en
+  verde.
+- Conformance tests de ambos backends: creación, límites válidos, ejecución,
+  finalización, panic, concurrencia y liberación del lease.
+- Tests nativos de cada motor mantienen sus invariantes de mapping/guard pages
+  o spans/slots/caches, accounting y shutdown.
+- Comparación con workloads, stack sizes, worker counts, operaciones,
+  warmups, repeticiones y máquina equivalentes; conservar muestras crudas,
+  throughput, latencias y dispersión.
+- Ninguna regresión de rendimiento en workloads establecidos queda aceptada
+  sin explicación, evidencia y resolución.
+- F3/F4 y sus criterios de aceptación permanecen intactos y aprobados.
+
+La decisión detallada y el mapa de aceptación viven en
+`docs/architecture/stack-backend-integration.md`. Estas reglas son
+transversales a todas las fases y no pueden posponerse a una fase futura.
