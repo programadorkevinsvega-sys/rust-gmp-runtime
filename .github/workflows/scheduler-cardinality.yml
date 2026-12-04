@@ -27,6 +27,7 @@ jobs:
       - name: Checkout exact candidate commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Install pinned Rust toolchain
@@ -51,7 +52,8 @@ jobs:
           ' "$allowed")"
           echo "list=$selected" >> "$GITHUB_OUTPUT"
           {
-            echo "commit=$GITHUB_SHA"
+            echo "candidate_head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "workflow_merge_commit=$GITHUB_SHA"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             echo "allowed_cpu_set=$allowed"
@@ -74,7 +76,7 @@ jobs:
       - name: Run opt-in cardinality matrix (1k, 10k, 100k, 500k, 1m)
         shell: bash
         env:
-          GIT_COMMIT: ${{ github.sha }}
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_RUN_SCHEDULER_SCALE: "1"
         run: |
           set -euo pipefail
