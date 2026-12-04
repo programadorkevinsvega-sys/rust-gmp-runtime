@@ -94,6 +94,6 @@ fn explicit_current_thread_flush_returns_cached_slots_to_global_pool()
     let metrics = metrics(&backend)?;
     assert_eq!(metrics.active_stacks, 0);
     assert_eq!(metrics.local_free_slots, 0);
-    assert!(metrics.cache_releases >= flushed as u64);
+    assert!(metrics.cache_releases >= u64::try_from(flushed)?);
     Ok(())
 }
