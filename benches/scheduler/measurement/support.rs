@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use rust_gmp_runtime::queue::QueueLockMetrics;
 
-
 #[derive(Clone, Copy)]
 pub(super) struct ProcessUsage {
     pub(super) cpu_ticks: u64,
@@ -56,12 +55,23 @@ pub(super) fn percentile(sorted: &[u128], percentile: usize) -> u128 {
     sorted[index.min(sorted.len().saturating_sub(1))]
 }
 
-
 pub(super) fn report_summary(workers: usize, load: &str, tasks: usize, samples: &[Sample]) {
-    let mut submit = samples.iter().map(|sample| sample.submit).collect::<Vec<_>>();
-    let mut dispatch = samples.iter().map(|sample| sample.dispatch).collect::<Vec<_>>();
-    let mut total = samples.iter().map(|sample| sample.end_to_end).collect::<Vec<_>>();
-    let mut cpu = samples.iter().map(|sample| sample.cpu_ticks).collect::<Vec<_>>();
+    let mut submit = samples
+        .iter()
+        .map(|sample| sample.submit)
+        .collect::<Vec<_>>();
+    let mut dispatch = samples
+        .iter()
+        .map(|sample| sample.dispatch)
+        .collect::<Vec<_>>();
+    let mut total = samples
+        .iter()
+        .map(|sample| sample.end_to_end)
+        .collect::<Vec<_>>();
+    let mut cpu = samples
+        .iter()
+        .map(|sample| sample.cpu_ticks)
+        .collect::<Vec<_>>();
     submit.sort_unstable();
     dispatch.sort_unstable();
     total.sort_unstable();
@@ -76,12 +86,15 @@ pub(super) fn report_summary(workers: usize, load: &str, tasks: usize, samples: 
         median.as_nanos() / tasks as u128,
         tasks as f64 / median.as_secs_f64(),
         cpu[cpu.len() / 2],
-        samples.iter().map(|sample| sample.peak_rss_kib).max().unwrap_or_default(),
+        samples
+            .iter()
+            .map(|sample| sample.peak_rss_kib)
+            .max()
+            .unwrap_or_default(),
         total[total.len() - 1].as_nanos(),
         total[total.len() - 1].as_nanos() - total[0].as_nanos()
     );
 }
-
 
 pub(super) fn lock_metrics_delta(
     after: QueueLockMetrics,
