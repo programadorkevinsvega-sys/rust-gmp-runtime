@@ -194,4 +194,3 @@ impl Routine {
         lifecycle.transition_from(expected, next, completion, blocking_reason)
     }
 }
-
