@@ -92,7 +92,7 @@ impl StackManager {
     ///
     /// Returns an error if the production allocator configuration is invalid or
     /// its shared initialization lock is poisoned.
-    pub(crate) fn production_backend(&self) -> Result<StackBackend, StackError> {
+    pub fn production_backend(&self) -> Result<StackBackend, StackError> {
         let mut shared =
             self.production_backend
                 .lock()
