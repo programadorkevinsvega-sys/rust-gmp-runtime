@@ -72,3 +72,40 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
     }
     Ok(())
 }
+
+#[test]
+fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(), Box<dyn Error>> {
+    let config = StackConfig::new(32 * 1024)?;
+    let backend = StackBackend::go_inspired_with_options(
+        config,
+        GoInspiredOptions::default().with_slots_per_span(8),
+    )?;
+    let manager = match &backend {
+        StackBackend::GoInspired(manager) => manager.clone(),
+        StackBackend::Fixed(_) => return Err("expected Go-inspired backend".into()),
+    };
+
+    // The routine is allocated on this thread, then its final owner is moved
+    // to another worker. Drop must recycle the lease into the receiving
+    // worker's local cache, where the next routine allocation can hit it.
+    let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
+    let worker_backend = backend.clone();
+    thread::spawn(move || -> Result<(), String> {
+        drop(routine);
+        let next = Routine::new_with_backend(&worker_backend, RoutineMetadata::new())
+            .map_err(|error| error.to_string())?;
+        drop(next);
+        Ok(())
+    })
+    .join()
+    .map_err(|_| std::io::Error::other("worker thread panicked"))?
+    .map_err(std::io::Error::other)?;
+
+    let metrics = manager.metrics()?;
+    assert_eq!(metrics.allocations, 2);
+    assert_eq!(metrics.releases, 2);
+    assert_eq!(metrics.active_stacks, 0);
+    assert_eq!(metrics.cache_misses, 1);
+    assert_eq!(metrics.cache_hits, 1);
+    Ok(())
+}
