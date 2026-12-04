@@ -1,12 +1,12 @@
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::admission::VmaAdmission;
+use super::backend::StackBackend;
 #[cfg(feature = "allocator-benchmark")]
 use super::benchmark_metrics::StackBenchmarkMetrics;
 use super::config::{StackConfig, VmaPreflightConfig};
 use super::error::StackError;
 use super::metrics::StackMetrics;
-use super::backend::StackBackend;
 use super::protection;
 use super::size::round_up_to_page;
 
@@ -93,11 +93,12 @@ impl StackManager {
     /// Returns an error if the production allocator configuration is invalid or
     /// its shared initialization lock is poisoned.
     pub(crate) fn production_backend(&self) -> Result<StackBackend, StackError> {
-        let mut shared = self.production_backend.lock().map_err(|error| {
-            StackError::AdmissionPoisoned {
-                message: error.to_string(),
-            }
-        })?;
+        let mut shared =
+            self.production_backend
+                .lock()
+                .map_err(|error| StackError::AdmissionPoisoned {
+                    message: error.to_string(),
+                })?;
         if let Some(backend) = shared.as_ref() {
             return Ok(backend.clone());
         }
