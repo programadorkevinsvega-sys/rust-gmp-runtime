@@ -32,9 +32,12 @@ struct Counters {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let commit = std::env::var("GIT_COMMIT").unwrap_or_else(|_| "unknown".to_owned());
     println!(
-        "stack-backend-integration stack_bytes={STACK_SIZE} samples={SAMPLE_COUNT} \
-         warmup_ops_per_worker={WARMUP_OPERATIONS} ops_per_worker={OPERATIONS_PER_WORKER}"
+        "stack-backend-integration commit={commit} arch={} stack_bytes={STACK_SIZE} \
+         samples={SAMPLE_COUNT} warmup_ops_per_worker={WARMUP_OPERATIONS} \
+         ops_per_worker={OPERATIONS_PER_WORKER}",
+        std::env::consts::ARCH
     );
     for workers in [1, 2, 4] {
         let fixed = StackBackend::fixed(StackManager::new(StackConfig::new(STACK_SIZE)?)?);
