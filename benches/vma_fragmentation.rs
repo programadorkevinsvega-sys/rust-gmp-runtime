@@ -16,7 +16,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let cardinalities = std::env::var("RUST_GMP_VMA_SCALE_POINTS")
         .unwrap_or_else(|_| DEFAULT_CARDINALITIES.to_owned());
     let cardinalities = parse_cardinalities(&cardinalities)?;
-    println!("vma_benchmark,version=1,repeats={REPEATS},cardinalities={cardinalities:?},slot_counts={SLOT_COUNTS:?}");
+    println!(
+        "vma_benchmark,version=1,repeats={REPEATS},cardinalities={cardinalities:?},slot_counts={SLOT_COUNTS:?}"
+    );
     for slots_per_span in SLOT_COUNTS {
         for &cardinality in &cardinalities {
             for repeat in 0..REPEATS {
