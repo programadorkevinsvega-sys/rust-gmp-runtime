@@ -8,7 +8,7 @@
 - **F5.1 — WorkItem, admisión y colas:** cerrada e integrada.
 - **F5.2 — selección, dispatch y stealing:** cerrada e integrada.
 - **F5.3 — parking, wake-up, shutdown y métricas iniciales:** cerrada e integrada mediante [PR #30](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/30), merge commit `6ae042e2fd2a8033e6ef36259e86e4ab4357db74`.
-- **F5.4 — aceptación final y benchmarks reproducibles:** en implementación en `phase/f5-4-acceptance-benchmarks` (PR #31). CI inicial aprobado 7/7; 142 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes de VMA/allocator siguen ignoradas. El benchmark compila y pasa Clippy; su ejecución y resultados reproducibles siguen pendientes. Todavía no se declara cerrada.
+- **F5.4 — aceptación final y benchmarks reproducibles:** en implementación en `phase/f5-4-acceptance-benchmarks` (PR #31). CI inicial aprobado 7/7; 142 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes de VMA/allocator siguen ignoradas. El benchmark compila y pasa Clippy; se añadió una ejecución smoke al CI. La ejecución dedicada y los resultados reproducibles de aceptación siguen pendientes. Todavía no se declara cerrada.
 
 PR #30 cerró F5.3 con CI completo: 6/6 jobs aprobados; 141 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes quedaron ignoradas (diagnóstico de VMA/allocator, fuera del alcance F5.3).
 
@@ -22,8 +22,8 @@ F5 no implementa yield, transición Running -> Runnable por cesión, Waiting, su
 
 - Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; prueba aprobada en CI.
 - Matriz integral de aceptación: ejecución única, ausencia de pérdidas/duplicados, stealing, reclamación concurrente, publicación, parking/wake-up, shutdown y consistencia de métricas.
-- Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; target compilado y lint aprobado, ejecución pendiente.
-- Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). Ejecución de rendimiento y conservación de resultados brutos en entorno Linux x86_64 documentado siguen pendientes.
+- Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; target compilado y lint aprobado; smoke execution en CI, ejecución dedicada pendiente.
+- Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). El workflow incluye ahora un smoke benchmark en runner hospedado; sus tiempos no se usan como baseline. La ejecución dedicada y conservación de resultados brutos en entorno Linux x86_64 documentado siguen pendientes.
 - Informe final con evidencia, limitaciones y decisión de aceptación.
 
 No se declarará F5.4 cerrada hasta que la suite, el CI, la ejecución real de benchmarks y la documentación estén completos y revisados.
