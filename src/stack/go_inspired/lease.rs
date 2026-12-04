@@ -57,7 +57,7 @@ impl GoInspiredStack {
         self.token.as_ref().map_or(0, |token| token.span.stride())
     }
 
-    /// Returns the lease to the supplied current-Processor cache.
+    /// Returns the lease to the supplied local cache.
     ///
     /// If the cache belongs to another manager or has no capacity, the slot is
     /// returned to the global pool instead.

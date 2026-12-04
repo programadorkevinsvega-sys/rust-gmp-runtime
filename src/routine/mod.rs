@@ -18,3 +18,11 @@ pub use metadata::RoutineMetadata;
 pub use permit::ExecutionPermit;
 pub use scheduling::{BlockingReason, RoutineBlockingInfo, RoutineSchedulingInfo, WaitReason};
 pub use state::{RoutineCompletion, RoutineState};
+
+#[cfg(test)]
+#[path = "backend_conformance_tests.rs"]
+mod backend_conformance_tests;
+
+#[cfg(test)]
+#[path = "handle_tests.rs"]
+mod handle_tests;

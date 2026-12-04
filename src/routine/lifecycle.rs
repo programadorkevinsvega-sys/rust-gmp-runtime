@@ -1,6 +1,6 @@
 use std::sync::{MutexGuard, TryLockError};
 
-use crate::stack::Stack;
+use crate::stack::StackLease;
 
 use super::context_storage::RoutineContext;
 use super::error::RoutineError;
@@ -90,7 +90,7 @@ impl RoutineInner {
         }
     }
 
-    pub(super) fn lock_stack(&self) -> Result<MutexGuard<'_, Stack>, RoutineError> {
+    pub(super) fn lock_stack(&self) -> Result<MutexGuard<'_, StackLease>, RoutineError> {
         match self.stack.lock() {
             Ok(stack) => Ok(stack),
             Err(error) => Err(RoutineError::StackLockPoisoned {

@@ -9,7 +9,7 @@ use super::metrics::{AtomicMetrics, GoInspiredStackMetrics};
 use super::span::local_free_state;
 use super::timing::GoInspiredTimingSnapshot;
 
-/// Isolated experimental allocator using spans, global pools, and local caches.
+/// Span-backed allocator using native spans, global pools, and local caches.
 #[derive(Clone)]
 pub struct GoInspiredStackManager {
     inner: Arc<Inner>,
@@ -55,7 +55,13 @@ impl GoInspiredStackManager {
         })
     }
 
-    /// Creates an empty cache to be owned exclusively by a Processor or worker.
+    /// Stable identity used by the runtime adapter to select this manager's
+    /// current-thread cache without exposing cache ownership to other subsystems.
+    pub(crate) fn cache_key(&self) -> usize {
+        Arc::as_ptr(&self.inner) as usize
+    }
+
+    /// Creates an empty cache for exclusive use by one worker thread or backend adapter.
     ///
     /// # Errors
     ///

@@ -43,3 +43,22 @@ explica qué lo bloquea, qué alternativas hay, su coste y qué recomiendas.
 Este directorio es la raíz de su propio repositorio. Activar el hook local con
 `git config core.hooksPath .githooks`. GitHub carga los workflows y la plantilla
 de PR desde `.github/` en esta raíz.
+
+
+- R-012 La integración de backends de stack comparte exclusivamente un contrato
+  mínimo; nunca fusiona implementaciones ni políticas de memoria
+  (`agente_rules.d/55-stack-backends.md`).
+- R-013 Scheduler, Machine y Processor no asignan, cachean, reciclan ni liberan
+  stacks. La asignación y reclamación pertenecen al backend seleccionado y a
+  su lease nativo.
+- R-014 Fixed Stack y Go-inspired deben conservar sus algoritmos, invariantes,
+  métricas, estrategias de sincronización, cachés y rutas de liberación. Ningún
+  backend puede emular las políticas del otro para satisfacer la interfaz.
+- R-015 Toda optimización que añada trabajo a context-switch, dispatch o hot
+  paths requiere benchmark equivalente, evidencia de beneficio y revisión
+  explícita de regresiones. No añadir locks, allocs, consultas de cache o
+  dispatch de backend en esos caminos por conveniencia.
+- R-016 La integración no puede alterar contratos, garantías ni rendimiento
+  establecido de F3/F4. Un tercer backend debe poder integrarse mediante el
+  contrato sin cambios en Scheduler, Machine, Processor ni los backends
+  existentes.
