@@ -56,8 +56,7 @@ pub(super) fn run_go_cache_microbenchmark(stack_bytes: usize) -> Result<(), Box<
         let release_rate = cycles as f64 / (release_ns as f64 / 1_000_000_000.0);
         let round_trip_ns = allocate_ns.saturating_add(release_ns);
         let round_trip_rate = cycles as f64 / (round_trip_ns as f64 / 1_000_000_000.0);
-        let round_trip_api_rate = (cycles as f64 * 2.0)
-            / (round_trip_ns as f64 / 1_000_000_000.0);
+        let round_trip_api_rate = (cycles as f64 * 2.0) / (round_trip_ns as f64 / 1_000_000_000.0);
 
         let allocation_delta = after.allocations.saturating_sub(before.allocations);
         let release_delta = after.releases.saturating_sub(before.releases);
