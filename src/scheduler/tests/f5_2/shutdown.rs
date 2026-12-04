@@ -112,6 +112,5 @@ fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 #[path = "shutdown_races.rs"]
 mod races;
