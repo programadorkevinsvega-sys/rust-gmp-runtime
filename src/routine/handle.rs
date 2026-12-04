@@ -8,7 +8,7 @@ use super::metadata::RoutineMetadata;
 use super::permit::ExecutionPermit;
 use super::scheduling::RoutineSchedulingInfo;
 use super::state::{RoutineCompletion, RoutineState};
-use crate::stack::{StackBackend, StackBounds, StackLease, StackManager};
+use crate::stack::{StackBounds, StackLease};
 
 #[path = "handle/context.rs"]
 mod context;

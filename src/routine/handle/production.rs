@@ -1,10 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use super::id::RoutineId;
+use super::super::context_storage::RoutineContext;
+use super::id::RoutineId;
 use super::{Routine, RoutineInner, RoutineLifecycle};
 use crate::routine::{RoutineError, RoutineMetadata};
 use crate::stack::{StackBackend, StackManager};
-use super::super::context_storage::RoutineContext;
 
 impl Routine {
     /// Allocates a routine through the legacy Fixed Stack compatibility path.
