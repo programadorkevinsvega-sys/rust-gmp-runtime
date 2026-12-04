@@ -26,9 +26,9 @@ not a temporary implementation preference.
 
 ## Production backend selection
 
-Go-inspired is the production default. Runtime composition creates one `StackBackend::production(StackConfig)` instance and shares that backend with all routine creation through `Routine::new_production()`. The backend must be long-lived for the runtime lifetime so its manager, global pool, accounting, and thread-local caches are reused across routines. Creating a fresh backend for each routine is not the production configuration.
+Go-inspired is the production default. `Routine::new(&StackManager, ...)` now obtains a lazily initialized Go-inspired backend shared by clones of that manager. The backend instance, global pool, accounting, and per-thread caches are reused across routines; creating a fresh `StackManager` for every routine would defeat that sharing.
 
-Fixed Stack remains fully implemented and selectable through `StackBackend::fixed(StackManager)` and `Routine::new_with_backend()`. The legacy `Routine::new(&StackManager, ...)` constructor remains as a compatibility path for existing callers and explicitly selects Fixed; it is not the new production default. No allocator implementation is removed or rewritten.
+Fixed Stack remains fully implemented and is selectable explicitly through `StackBackend::fixed(StackManager)` and `Routine::new_with_backend()`. `Routine::new_production(&StackBackend, ...)` remains available when runtime composition already owns a long-lived backend. No allocator implementation is removed or rewritten.
 
 ## Minimal shared contract
 
