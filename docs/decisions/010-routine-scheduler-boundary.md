@@ -1,6 +1,6 @@
 # ADR 010: Frontera de ownership entre Routine y Scheduler
 
-- Estado: Aceptado; implementación F5.2 realizada, pendiente de validación final.
+- Estado: Aceptado; F5.2 implementada en PR #28, pendiente de merge.
 - Fecha: 2026-12-03.
 - Relacionados: ADR 004, ADR 008 y ADR 009.
 
@@ -51,8 +51,13 @@ mutable directo para simplificar Scheduler.
   caller-driven que envía trabajo a los workers Machine sin join intermedio,
   limita los joins pendientes al número de Machines, drena/cancela trabajo
   pendiente y coordina el cierre. No es un servicio autónomo en segundo plano.
-- F5.4 conserva los benchmarks. F6 conserva yield, Waiting, suspensión,
-  reanudación, wake-up, bloqueo cooperativo y preemption.
+- **F5.3 pendiente:** parking/unparking coordinado de workers M, notificación
+  eficiente, prevención de despertares perdidos y métricas iniciales.
+- **F5.4 pendiente:** suite de aceptación completa de F5 y benchmark
+  reproducible de throughput/latencia. La prueba de F5.2 cubre rotación básica
+  local/injection/global/steal, no fairness global estricta.
+- F6 conserva yield, Waiting, suspensión, reanudación, wake-up, bloqueo
+  cooperativo y preemption.
 
 ## Validación para cerrar F5.2
 
