@@ -121,9 +121,14 @@ jobs:
           taskset -c "$CPU_SET" cargo bench --bench work_stealing 2>&1 | tee work-stealing-raw.txt
           test "$(grep -c '^work_stealing scenario=.* sample=' work-stealing-raw.txt)" -eq 20
           taskset -c "$CPU_SET" cargo bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee allocator-high-cardinality-raw.txt
-          test "$(grep -c '^high_cardinality strategy=.* sample=' allocator-high-cardinality-raw.txt)" -eq 160
+          if grep -q '^high_cardinality skipped ' allocator-high-cardinality-raw.txt; then
+            echo "high-cardinality allocator benchmark skipped by the runner VMA preflight"
+          else
+            test "$(grep -c '^high_cardinality strategy=.* sample=' allocator-high-cardinality-raw.txt)" -eq 160
+          fi
           taskset -c "$CPU_SET" cargo bench --bench heap_allocations 2>&1 | tee heap-allocations-raw.txt
-          test "$(grep -c '^heap_alloc sample=.* scenario=' heap-allocations-raw.txt)" -eq 20
+          test "$(grep -c '^heap_alloc sample=.* scenario=routine_create_discard_drop ' heap-allocations-raw.txt)" -eq 10
+          test "$(grep -c '^heap_alloc sample=.* scenario=work_item_create_drop ' heap-allocations-raw.txt)" -eq 10
 
       - name: Preserve raw measurements and environment
         if: always()
