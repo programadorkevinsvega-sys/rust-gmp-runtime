@@ -23,7 +23,7 @@ fn both_backends_finalize_panicking_routines_and_release_their_leases()
     for backend in [&fixed, &go] {
         let routine = Routine::new_with_backend(backend, RoutineMetadata::new())?;
         routine.publish()?;
-        let result = routine.run_once(|| panic!("backend conformance panic"));
+        let result = routine.run_once(|| std::panic::resume_unwind(Box::new("backend conformance panic")));
         assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
         assert_eq!(routine.state()?, RoutineState::Dead);
         drop(routine);
@@ -39,6 +39,10 @@ fn both_backends_finalize_panicking_routines_and_release_their_leases()
 fn both_backends_support_concurrent_independent_routine_ownership()
 -> Result<(), Box<dyn Error>> {
     let (fixed_manager, fixed, go) = backends()?;
+    let go_manager = match &go {
+        StackBackend::GoInspired(manager) => Some(manager.clone()),
+        StackBackend::Fixed(_) => None,
+    };
     for backend in [fixed, go] {
         let backend = Arc::new(backend);
         let mut workers = Vec::new();
@@ -65,17 +69,8 @@ fn both_backends_support_concurrent_independent_routine_ownership()
         }
     }
     assert_eq!(fixed_manager.metrics()?.active_stacks, 0);
-    if let StackBackend::GoInspired(manager) = Arc::try_unwrap(backend_placeholder()) {
-        let _ = manager;
+    if let Some(manager) = go_manager {
+        assert_eq!(manager.metrics()?.active_stacks, 0);
     }
     Ok(())
-}
-
-fn backend_placeholder() -> StackBackend {
-    // This helper is never used; the backend metrics are asserted by the
-    // allocator-specific suite, while this test checks shared ownership.
-    StackBackend::fixed(
-        StackManager::new(StackConfig::new(32 * 1024).expect("valid test config"))
-            .expect("valid test manager"),
-    )
 }
