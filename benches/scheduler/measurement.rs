@@ -8,19 +8,18 @@ use super::workload::{admit, prepare_work, verify_execution_count};
 #[path = "measurement/support.rs"]
 mod support;
 use support::{Sample, lock_metrics_delta, percentile, process_usage, report_summary};
+#[path = "measurement/scaling.rs"]
+mod scaling;
+use scaling::{load_points, sample_count, worker_counts};
+
 const SAMPLE_COUNT: usize = 10;
 const SCALE_SAMPLE_COUNT: usize = 3;
 const WARMUP_TASKS: usize = 16;
-const SCALE_FLAG: &str = "RUST_GMP_RUN_SCHEDULER_SCALE";
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let loads = load_points();
-    let sample_count = if std::env::var_os(SCALE_FLAG).is_some() {
-        SCALE_SAMPLE_COUNT
-    } else {
-        SAMPLE_COUNT
-    };
+    let sample_count = sample_count(SAMPLE_COUNT, SCALE_SAMPLE_COUNT);
 
     for &(task_count, load_name) in &loads {
         for worker_count in worker_counts(task_count)? {
@@ -114,7 +113,7 @@ fn measure_batch(
     let mut task_latencies = prepared
         .task_latencies_ns
         .lock()
-        .map_err(|_error| "task latency recorder poisoned")?
+        .map_err(|error| format!("task latency recorder poisoned: {error}"))?
         .clone();
     if task_latencies.len() != task_count {
         return Err(format!(
@@ -191,30 +190,3 @@ fn measure_batch(
 }
 
 
-fn worker_counts(task_count: usize) -> Result<Vec<usize>, Box<dyn Error>> {
-    let available = std::thread::available_parallelism()?.get().min(task_count);
-    let mut counts = Vec::new();
-    let mut count = 1usize;
-    while count < available {
-        counts.push(count);
-        count = count.checked_mul(2).ok_or("worker count overflow")?;
-    }
-    if counts.last().copied() != Some(available) {
-        counts.push(available);
-    }
-    Ok(counts)
-}
-
-fn load_points() -> Vec<(usize, &'static str)> {
-    if std::env::var_os(SCALE_FLAG).is_some() {
-        vec![
-            (1_000, "1k"),
-            (10_000, "10k"),
-            (100_000, "100k"),
-            (500_000, "500k"),
-            (1_000_000, "1m"),
-        ]
-    } else {
-        vec![(32, "low"), (128, "medium"), (512, "high")]
-    }
-}
