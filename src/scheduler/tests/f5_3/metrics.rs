@@ -27,10 +27,7 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
 
     // Three selections rotate the next source to stealing and the next
     // Processor to index 1, making Processor 0 the deterministic victim.
-    scheduler.enqueue_local(
-        local_owner,
-        WorkItem::without_payload(published(&stacks)?),
-    )?;
+    scheduler.enqueue_local(local_owner, WorkItem::without_payload(published(&stacks)?))?;
     assert!(scheduler.dispatch_one()?);
 
     let snapshot = scheduler.metrics_snapshot()?;
