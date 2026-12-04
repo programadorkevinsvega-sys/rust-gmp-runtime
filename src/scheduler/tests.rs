@@ -89,3 +89,6 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 
 #[path = "tests/f5_2.rs"]
 mod f5_2;
+
+#[path = "tests/f5_3.rs"]
+mod f5_3;
