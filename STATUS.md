@@ -19,8 +19,11 @@ commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-ru
   colas locales y binding exclusivo; F4.2 añade worker por P, registro M en TLS,
   rollback de startup y shutdown/join; F4.3 integra dispatch one-shot de G,
   context switching y resultado observable mediante join.
-- **F5 — Scheduler G-M-P:** no iniciada. La documentación contractual no es
-  implementación; su inicio sigue sujeto a dependencias y aprobación.
+- **F5 — Scheduler G-M-P:** F5.1 y F5.2 implementadas en la rama del PR #28,
+  aún no integradas en main. F5.2 incluye admisión acotada, selección rotativa,
+  stealing, claim exclusivo, dispatch one-shot, pump finito y shutdown coordinado.
+  F5.3 (parking/unparking coordinado y métricas iniciales) y F5.4 (aceptación y
+  benchmark reproducible) siguen pendientes.
 
 ## Etapas de desacoplamiento
 
@@ -33,15 +36,18 @@ commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-ru
   administra threads/transporte sin importar Processor; Runtime conserva
   composición M-P. CI post-merge: run #311, 6/6.
 - **Contrato Routine ↔ Scheduler / límites F5-F6:** documentado en ADR 010,
-  PHASES.md y docs/scheduler.md en esta rama. No implementa Scheduler ni cambia
-  código Rust.
+  PHASES.md y docs/scheduler.md. La implementación F5.2 está en revisión en
+  [PR #28](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/28);
+  no se declara integrada hasta confirmar el merge.
 
 ## Estado de implementación
 
 - En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo,
   retorna al stack del worker y entrega resultado/panic por join handle.
-- MachineManager transporta a MachineId explícito y no selecciona destino. No
-  existe yield/reanudación, scheduler general, balanceo ni runtime M:N funcional.
+- MachineManager transporta a MachineId explícito y no selecciona destino.
+  Scheduler F5.2 aporta selección acotada, dispatch y balanceo mediante stealing
+  en PR #28; todavía no hay scheduler autónomo, yield/reanudación ni runtime M:N
+  funcional completo.
 - Context switching específico de Linux x86_64/System V AMD64; no se declara
   soporte para otras plataformas.
 - Los archivos Rust de scaffold con comentarios no implementan funcionalidades.

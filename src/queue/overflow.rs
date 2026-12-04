@@ -7,6 +7,10 @@ use crate::routine::{RoutineId, RoutineState};
 /// Why a queue rejected an item. Rejection never destroys the item or its payload.
 #[derive(Debug)]
 pub enum QueueError {
+    /// Scheduler admission has been closed.
+    AdmissionClosed,
+    /// Requested Processor identity does not exist in the owning pool.
+    UnknownProcessor(usize),
     /// Queue capacity was configured as zero.
     InvalidCapacity,
     /// The queue has reached its configured capacity.
@@ -33,6 +37,8 @@ pub enum QueueError {
 impl fmt::Display for QueueError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::AdmissionClosed => f.write_str("queue admission is closed"),
+            Self::UnknownProcessor(index) => write!(f, "unknown Processor index {index}"),
             Self::InvalidCapacity => f.write_str("queue capacity must be non-zero"),
             Self::Full { capacity } => write!(f, "queue is full (capacity {capacity})"),
             Self::DuplicateRoutine(id) => write!(f, "routine {} is already queued", id.get()),

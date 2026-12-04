@@ -59,3 +59,33 @@ fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), B
     );
     Ok(())
 }
+
+#[test]
+fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Box<dyn Error>> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    let routine = published(&stacks)?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&executions);
+    let mut item = WorkItem::new(routine.clone(), move || {
+        observed.fetch_add(1, Ordering::SeqCst);
+    });
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle should be available")?;
+
+    scheduler.submit(item)?;
+    assert_eq!(scheduler.queued_len()?, 1);
+    assert!(scheduler.dispatch_one()?);
+    assert!(!scheduler.dispatch_one()?);
+    assert!(completion.join().is_ok());
+    assert_eq!(executions.load(Ordering::SeqCst), 1);
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    Ok(())
+}
+
+#[path = "tests/f5_2.rs"]
+mod f5_2;

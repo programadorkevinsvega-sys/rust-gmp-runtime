@@ -7,6 +7,9 @@ use std::marker::PhantomData;
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
 
+#[path = "processor/queue_ops.rs"]
+mod queue_ops;
+
 /// Current association state of a Processor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProcessorState {
@@ -105,7 +108,9 @@ impl Processor {
                     QueueError::RoutineNotRunnable { routine_id, state } => {
                         ProcessorError::RoutineNotRunnable { routine_id, state }
                     }
-                    QueueError::InvalidCapacity
+                    QueueError::AdmissionClosed
+                    | QueueError::UnknownProcessor(_)
+                    | QueueError::InvalidCapacity
                     | QueueError::Full { .. }
                     | QueueError::Routine(_)
                     | QueueError::LockPoisoned(_)

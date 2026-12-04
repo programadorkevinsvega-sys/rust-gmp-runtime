@@ -1,17 +1,16 @@
 # ADR 010: Frontera de ownership entre Routine y Scheduler
 
-- Estado: Contrato arquitectónico aceptado para preparar F5; solo documentación,
-  sin implementación de Scheduler.
+- Estado: Aceptado; F5.2 implementada en PR #28, pendiente de merge.
 - Fecha: 2026-12-03.
 - Relacionados: ADR 004, ADR 008 y ADR 009.
 
 ## Contexto
 
-El Scheduler futuro seleccionará y distribuirá G entre P y solicitará ejecución
-en M. No debe convertirse en autoridad sobre estado, stack, contexto o ciclo
-de vida de G. ADR 008 separa política de Processor/transporte Machine; ADR 009
-separa ownership Machine/Processor y mantiene su composición en Runtime. Falta
-fijar explícitamente la autoridad sobre G para impedir transiciones paralelas.
+El Scheduler selecciona y distribuye G entre P y solicita ejecución en M.
+No debe convertirse en autoridad sobre estado, stack, contexto o ciclo de vida
+de G. ADR 008 separa política de Processor/transporte Machine; ADR 009 separa
+ownership Machine/Processor y mantiene su composición en Runtime. Este ADR fija
+la autoridad sobre G para impedir transiciones paralelas.
 
 ## Decisión
 
@@ -39,32 +38,36 @@ fijar explícitamente la autoridad sobre G para impedir transiciones paralelas.
    F6. Parking de M no equivale a suspender G.
 
 Este ADR fija semántica y dirección de dependencias, no nombres ni firmas API.
-Antes de F5 se inspeccionará la API real de Routine y se propondrán operaciones
-mínimas faltantes. No se permite inventar acceso mutable directo para simplificar
-Scheduler.
+La implementación usa las operaciones reales de Routine y no introduce acceso
+mutable directo para simplificar Scheduler.
 
 ## Consecuencias y límites
 
 - No se duplica autoridad sobre estado, ownership o permiso de ejecución.
 - Entradas de cola pueden quedar obsoletas; Routine decide si se reclaman.
 - F5 conserva topología M-P; asignación dinámica requiere ADR posterior.
-- Este cambio no implementa scheduler loop, colas globales/injection, stealing
-  ni parking. El parking de workers M, cuando se implemente, pertenece a F5
-  según el baseline de ADR 004.
+- F5.2 implementa admisión acotada local/global/injection, selección rotativa,
+  reclamación exclusiva, dispatch one-shot, stealing acotado, un pump finito
+  caller-driven que envía trabajo a los workers Machine sin join intermedio,
+  limita los joins pendientes al número de Machines, drena/cancela trabajo
+  pendiente y coordina el cierre. No es un servicio autónomo en segundo plano.
+- **F5.3 pendiente:** parking/unparking coordinado de workers M, notificación
+  eficiente, prevención de despertares perdidos y métricas iniciales.
+- **F5.4 pendiente:** suite de aceptación completa de F5 y benchmark
+  reproducible de throughput/latencia. La prueba de F5.2 cubre rotación básica
+  local/injection/global/steal, no fairness global estricta.
+- F6 conserva yield, Waiting, suspensión, reanudación, wake-up, bloqueo
+  cooperativo y preemption.
 
-## Alternativas descartadas
-
-- Scheduler escribiendo directamente estados/campos G: duplica autoridad.
-- Processor como dueño de G por almacenarla: confunde publicación y lifecycle.
-- Machine seleccionando G/P: reintroduce política retirada por ADR 008.
-- Yield/Waiting/reanudación en F5: mezcla el alcance de F5/F6.
-
-## Validación requerida al implementar F5
+## Validación para cerrar F5.2
 
 - Tests concurrentes de reclamación de una misma G desde varios P/M:
   exactamente una reclamación válida.
 - Tests de publicación/retirada y entradas obsoletas/duplicadas sin doble
   ejecución ni pérdida de trabajo.
+- Tests de carrera entre shutdown y cada vía de admisión: submit, publish y
+  enqueue_local. Una publicación aceptada antes del cierre debe drenarse y
+  cancelarse; una publicación posterior debe rechazarse conservando el item.
 - Guard arquitectónico contra dependencias Routine/Processor/Machine -> Scheduler.
 - Auditoría de locks durante dispatch/context switch/I/O.
 - CI automatizada con formato, docs, clippy, tests y guards.

@@ -103,6 +103,29 @@ impl WorkQueue {
         inner.ids.remove(&id);
         Ok(Some(item))
     }
+    /// Removes the newest item for bounded work stealing and releases its duplicate index.
+    ///
+    /// # Errors
+    /// Returns LockPoisoned or InvariantViolation.
+    pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
+        let Some(back) = inner.items.back() else {
+            return Ok(None);
+        };
+        let id = back.routine_id();
+        if !inner.ids.contains(&id) {
+            return Err(QueueError::InvariantViolation(id));
+        }
+        let item = inner
+            .items
+            .pop_back()
+            .ok_or(QueueError::InvariantViolation(id))?;
+        inner.ids.remove(&id);
+        Ok(Some(item))
+    }
     /// Returns the current queue length.
     ///
     /// # Errors

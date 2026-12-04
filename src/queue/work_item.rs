@@ -18,6 +18,8 @@ pub enum WorkItemError {
     Execution(RoutineRunError),
     /// The worker or transport failed before routine completion.
     WorkerFailed(String),
+    /// The scheduler cancelled work before dispatch or completion.
+    Cancelled(String),
     /// The sender disappeared before publishing an outcome.
     CompletionLost,
 }
@@ -26,6 +28,7 @@ impl fmt::Display for WorkItemError {
         match self {
             Self::Execution(error) => write!(f, "{error}"),
             Self::WorkerFailed(message) => write!(f, "work item worker failed: {message}"),
+            Self::Cancelled(message) => write!(f, "work item cancelled: {message}"),
             Self::CompletionLost => f.write_str("work item completion was lost"),
         }
     }
@@ -34,7 +37,7 @@ impl Error for WorkItemError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Execution(error) => Some(error),
-            Self::WorkerFailed(_) | Self::CompletionLost => None,
+            Self::WorkerFailed(_) | Self::Cancelled(_) | Self::CompletionLost => None,
         }
     }
 }
@@ -73,7 +76,7 @@ impl WorkItemCompletionHandle {
     /// Waits for the one-shot completion result.
     ///
     /// # Errors
-    /// Returns the execution/worker failure or CompletionLost if the sender disappears.
+    /// Returns execution, worker, cancellation, or CompletionLost errors.
     pub fn join(self) -> WorkItemResult {
         self.receiver
             .recv()

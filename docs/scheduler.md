@@ -1,93 +1,116 @@
 # Scheduler
 
-## Alcance
+## Alcance y estado de implementación
 
-Contrato arquitectónico y baseline para F5; no acredita que exista Scheduler
-funcional. F5 planifica G runnable y aparca workers M ociosos, pero no suspende
-ni reanuda G. Leer ADR 004, 008, 009 y 010 y los contratos de Routine, Processor,
-Machine y Runtime antes de implementar. Cambios de ownership/API/dirección de
-dependencias requieren revisión y ADR antes de tocar código.
+Este documento define la arquitectura y el alcance de F5. El núcleo de
+planificación F5.2 implementa admisión acotada, selección entre colas locales,
+global e injection, reclamación exclusiva mediante Routine, dispatch one-shot,
+work stealing acotado y cierre coordinado. El pump público
+`run_until_idle(max_dispatches)` ejecuta un presupuesto finito de selecciones,
+enviando trabajo a los workers Machine sin esperar cada finalización antes del
+siguiente dispatch. Mantiene como máximo un conjunto de joins pendientes acotado
+por el número de Machines y los completa antes de retornar. No es todavía un
+servicio autónomo de scheduling en segundo plano.
+
+Los workers Machine esperan comandos en su canal nativo cuando están ociosos;
+ese comportamiento de transporte no completa por sí solo el parking/unparking
+coordinado por Scheduler. **Pendiente en F5.3:** notificación eficiente de
+workers M ociosos, prevención de despertares perdidos/contención por colas vacías
+y métricas iniciales de actividad y distribución. El drenaje integral de
+Runtime no se declara implementado por F5.2. **Pendiente en F5.4:** suite de
+aceptación de F5 y benchmark reproducible de throughput/latencia. F5.2 incluye
+pruebas funcionales y de regresión, pero no sustituye esos entregables. F5 no
+implementa yield, Waiting, suspensión/reanudación, wake-up de G, bloqueo
+cooperativo ni preemption; esos mecanismos corresponden a F6.
+
+Cambios de ownership, firmas de interfaces existentes o dirección de
+dependencias requieren revisión arquitectónica y ADR antes de tocar código.
 
 ## Responsabilidades y ownership
 
 - **Routine (G):** autoridad única sobre identidad, estado, contexto, stack,
-  ciclo de vida, finalización y exclusión de ejecución. Sus operaciones
-  controladas validan reclamaciones/transiciones. Scheduler no modifica campos
-  internos ni manipula stack/contexto.
-- **Scheduler:** autoridad de política: acepta/publica trabajo, elige G runnable
-  y P, coordina reclamación mediante Routine y solicita dispatch. No crea ni
-  destruye G ni administra su ciclo de vida.
-- **Processor (P):** posee cola local, binding e invariantes. Publicar/retirar
-  son operaciones mecánicas; no decide política global, destino, afinidad o
-  fairness. La cola no concede permiso de ejecución.
-- **Machine (M):** posee thread nativo y ciclo de vida; ejecuta el trabajo
-  recibido por transporte. No elige G/P ni implementa balanceo/fairness.
+  ciclo de vida, finalización y exclusión de ejecución. Solo Routine valida
+  reclamaciones/transiciones; Scheduler no modifica su estado interno.
+- **Scheduler:** posee la política: admite/publica trabajo, selecciona G runnable
+  y P, solicita reclamación validada por Routine y dirige el dispatch. No crea,
+  destruye ni finaliza G directamente.
+- **Processor (P):** posee su cola local y sus invariantes. Enqueue/dequeue/steal
+  son operaciones mecánicas; no decide política global ni fairness.
+- **Machine (M):** posee thread nativo y ejecuta trabajo recibido por transporte.
+  No elige G/P ni implementa balanceo.
 - **Runtime:** compone Machine y Processor y conserva la topología M-P de F4.
-  Scheduler coordina interfaces, no reemplaza ni absorbe esa composición.
 
 ## Dependencias permitidas
 
-Scheduler -> interfaces de Routine, Processor y Machine/Runtime. Routine,
-Processor y Machine no dependen de Scheduler. Runtime puede componer dominios,
-pero no trasladar políticas al interior de Machine/Processor. Se prohíben
-ciclos. F5 no introduce asignación dinámica M-P.
+Scheduler -> Routine, Processor y Machine/Runtime. Routine, Processor y Machine
+no dependen de Scheduler. Runtime compone dominios sin absorber política. F5
+conserva la topología M-P estable; no introduce asignación dinámica M-P.
 
 ## Reclamación y ejecución única
 
-1. La cola contiene referencias/handles/IDs a G, no ownership de su ciclo de
-   vida, stack o contexto.
-2. Seleccionar un elemento no autoriza ejecutarlo: antes del dispatch, Scheduler
-   solicita a Routine una reclamación/transición atómica y validada.
-3. Routine decide si estado y permiso permiten reclamar. G reclamada, terminada
-   o representada por entrada obsoleta/duplicada se rechaza sin ejecución.
-4. Solo puede existir una reclamación vigente por G; la cola no reconstruye ni
-   duplica el permiso.
-5. Scheduler solicita dispatch por interfaz existente; Machine ejecuta y reporta
-   resultado. Finalización pertenece al contrato Routine, no a cola/MachineManager.
-6. Ningún lock de cola/metadatos se mantiene durante reclamación externa,
-   dispatch, cambio de contexto o I/O. Definir orden/rollback antes de implementar.
+1. Las colas transportan WorkItem, que mantiene ownership de Routine, closure
+   one-shot y canal de completion; la cola no concede permiso de ejecución.
+2. La selección retira el WorkItem y libera el índice de duplicados de esa cola.
+   La misma Routine puede aparecer por error en colas distintas; por eso la
+   deduplicación local no sustituye la reclamación exclusiva.
+3. Antes del dispatch, Scheduler solicita `Routine::try_start()`. Solo el
+   permiso consumible resultante autoriza a Runtime/Machine a ejecutar.
+4. Entradas obsoletas, Routine terminada o reclamaciones perdedoras no ejecutan
+   su closure. El resultado se publica por el canal one-shot del WorkItem.
+5. Si el transporte falla después de reclamar, el permiso consumido no se
+   reutiliza: la ruta de fallo de Machine abandona la ejecución y reporta error.
+   No se reencola un closure FnOnce que pudo haber sido transferido.
+6. Ningún lock de colas ni del lifecycle del Scheduler se mantiene durante
+   reclamación Routine, dispatch Machine o espera de completion.
 
-Este contrato fija semántica, no nombres ni firmas. F5 inspecciona API real de
-Routine y propone operaciones mínimas faltantes; no inventa acceso mutable
-directo para simplificar Scheduler.
+## Colas y selección
 
-## Baseline de colas
+- **Local run queue:** Scheduler inspecciona primero la cola local del P elegido.
+- **Global run queue:** publicación interna compartida y acotada.
+- **Injection queue:** publicación externa compartida y acotada.
+- **Work stealing:** si no hay trabajo local, injection ni global, Scheduler
+  inspecciona cada P víctima como máximo una vez por selección y roba como
+  máximo un elemento del extremo opuesto de la cola. El robo mueve ownership
+  del WorkItem; nunca duplica la entrada ni el permiso.
+- **Overflow:** las colas rechazan y devuelven el WorkItem original. No descartan
+  silenciosamente closures ni Routine.
+- **Fairness:** el orden local/injection/global/steal es una política inicial;
+  no promete fairness global estricta. La regresión F5.2 verifica rotación básica
+  entre las cuatro fuentes; las garantías y mediciones adicionales quedan para
+  la validación y benchmark de F5.4.
 
-Usar inicialmente Mutex/std convencional, no lock-free ni spinlocks. std::thread
-y parking de std administran workers; Mutex no sustituye una primitiva
-cooperativa de G y puede bloquear M.
+Se usa Mutex/std convencional. No introducir lock-free ni spinlocks sin ADR
+nuevo y revisión de ABA, memoria, reclamación y carreras.
 
-- **Local run queue:** preferencia del P; owner consume por camino rápido.
-- **Global run queue:** overflow/redistribución con acceso protegido.
-- **Injection queue:** publicación desde contextos externos y workers sin P.
-- **Work stealing:** M ociosa consulta global/injection antes de robar lote
-  acotado de otro P; ninguna G queda ejecutable en dos P.
-- **Parking de M:** worker sin trabajo duerme; publicación/notificación evita
-  lost wake-ups y busy waiting. Solo afecta M, nunca estado de G.
+## Cierre y sincronización
 
-Tamaños, overflow, fairness y notificación se deciden en F5 con pruebas y
-benchmarks; no prometer FIFO/fairness sin medición.
+La admisión y el cierre comparten el gate del lifecycle: una vez cerrado, submit,
+publish y enqueue_local rechazan el WorkItem intacto. Cada dispatch incrementa
+un contador de operaciones activas; shutdown cierra admisión, espera a que esas
+operaciones terminen, drena las colas y cancela cada WorkItem pendiente mediante
+Routine::discard con resultado de completion explícito, y después solicita
+stop/join a todos los workers Machine.
+No se mantiene el lock de lifecycle durante el dispatch ni el join de rutina.
+
+## Estado y validación por subfase
+
+- **F5.1 — colas/admisión:** implementada en la base F5.1.
+- **F5.2 — selección/dispatch/balanceo:** implementada en este PR; incluye
+  selección rotativa de las cuatro fuentes, stealing acotado, reclamación
+  exclusiva, dispatch one-shot, pump finito caller-driven y shutdown coordinado.
+- **F5.3 — parking/unparking y métricas iniciales:** pendiente. Debe coordinar
+  la notificación de workers M ociosos sin polling activo ni despertares perdidos.
+- **F5.4 — aceptación y benchmark:** pendiente. Debe cerrar la matriz de pruebas
+  de F5 y producir mediciones reproducibles de throughput y latencia.
+
+La validación de F5 cubre publicación concurrente, colas vacías/llenas,
+overflow, selección local, stealing, rotación básica de fuentes, shutdown
+concurrente con dispatch/admisión, entradas duplicadas y carreras de reclamación
+de una misma G desde varios P/M. Los stress tests complementan, pero no prueban
+por sí solos, ausencia de carreras.
 
 ## Límite F5 / F6
 
 F5 planifica G runnable y ejecuta la ruta one-shot hasta finalización. No
 implementa yield_now, cesión Running -> Runnable, Waiting, suspensión,
 reanudación, wake-up de G, bloqueo cooperativo ni preemption. Corresponden a F6.
-Parking de workers M sí pertenece a F5, pero no equivale a suspender G. Un
-bloqueo síncrono externo puede bloquear M; F5 no lo intercepta ni libera P por
-ese motivo.
-
-## Sincronización y validación
-
-- Coordinar transición autorizada por Routine con publicación/retirada para
-  impedir doble ejecución, pérdida o reclamación obsoleta.
-- No mantener locks durante reclamación, dispatch, cambio de contexto o I/O.
-- No confundir bloqueo de G con parking de M; handoff por bloqueo de G queda
-  para fases posteriores.
-- Medir contención antes de reemplazar Mutex. Cola lock-free requiere ADR nuevo
-  y revisión de ABA, memoria, reclamación y carreras.
-- Runtime coordina cierre de admisión, drenaje y shutdown.
-- F5 prueba publicación concurrente, colas vacías/llenas, overflow, stealing,
-  fairness, parking concurrente con publicación, shutdown y exactly-once.
-  Incluir carreras de reclamación de la misma G desde varios P. Stress tests no
-  demuestran por sí solos ausencia de carreras.

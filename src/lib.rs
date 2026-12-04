@@ -13,7 +13,7 @@ pub mod queue;
 pub mod routine;
 /// Runtime composition of Machines and Processors.
 pub mod runtime;
-/// Scheduler-owned work admission policy (F5.1; no dispatch loop yet).
+/// Bounded work admission and one-shot Machine dispatch coordination.
 pub mod scheduler;
 /// Stable virtual-memory stacks with protected guard regions.
 pub mod stack;
