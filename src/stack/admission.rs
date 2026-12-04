@@ -171,7 +171,6 @@ impl VmaAdmission {
         Ok(())
     }
 
-    #[cfg(feature = "allocator-benchmark")]
     pub(super) fn cancel_release(&mut self) -> Result<(), StackError> {
         self.pending_release_vma = self
             .pending_release_vma
