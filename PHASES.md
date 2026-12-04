@@ -728,3 +728,39 @@ PHASE REPORT
 13. Pending work:
 14. Next phase:
 ```
+
+## Restricción transversal del roadmap: independencia de stack backends
+
+Esta restricción aplica a todas las fases actuales y futuras; no es una tarea
+opcional ni una optimización diferible.
+
+1. Scheduler solo planifica y distribuye trabajo. No administra stacks,
+   allocators, caches ni políticas de reclamación.
+2. Machine administra workers y ejecución, nunca memoria de stacks.
+3. Processor coordina ejecución y colas, nunca asignación, cache, reciclaje o
+   liberación de stacks.
+4. Routine conserva el ownership del lease durante su ciclo de vida.
+5. Fixed Stack mantiene intactas sus asignaciones individuales, mappings,
+   guard pages, VMA admission/preflight, accounting y release.
+6. Go-inspired mantiene intactos spans, slots, pools, caches locales,
+   accounting, sincronización y release.
+7. La interfaz común solo solicita un stack, consulta límites validados y
+   transporta el lease nativo. No comparte implementaciones ni políticas.
+8. Las caches locales pertenecen al backend que las implementa. No se impone
+   afinidad ni se restringe migración/work stealing para hacerlas funcionar.
+   Si no puede garantizarse retorno seguro a la cache de origen, se usa el
+   release path nativo del backend.
+9. Prohibido introducir locks, allocations, cache lookups o backend dispatch en
+   context-switch/dispatch hot paths sin mediciones comparables que demuestren
+   necesidad y beneficio.
+10. Ninguna fase puede alterar garantías de F3/F4 ni degradar los benchmarks
+    originales de cualquiera de los motores.
+
+**Puerta de salida:** ambos motores siguen siendo seleccionables, mantienen sus
+tests y benchmarks nativos, superan conformance tests comunes y se comparan con
+cargas y condiciones equivalentes. Todo tercer backend debe poder integrarse
+sin cambios en Scheduler, Machine, Processor ni en los motores existentes.
+
+La especificación normativa está en la Parte XXIII de `SPEC.md`, las reglas
+operativas en `agente_rules.d/55-stack-backends.md` y la guía técnica en
+`docs/architecture/stack-backend-integration.md`.
