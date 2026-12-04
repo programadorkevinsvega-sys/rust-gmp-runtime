@@ -38,4 +38,10 @@ pub struct MachineSnapshot {
     pub tls_machine_id: Option<MachineId>,
     /// Current worker lifecycle state.
     pub state: MachineState,
+    /// Number of transitions into the idle/parked state.
+    pub park_transitions: u64,
+    /// Number of commands that woke this worker into execution.
+    pub wake_transitions: u64,
+    /// Number of completed Routine dispatches.
+    pub completed_dispatches: u64,
 }

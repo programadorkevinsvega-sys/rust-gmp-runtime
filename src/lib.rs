@@ -5,6 +5,8 @@ mod platform;
 mod context;
 /// Native worker Machines and their Processor lifecycle.
 pub mod machine;
+/// Low-overhead runtime and scheduler diagnostic snapshots.
+pub mod metrics;
 /// Logical Processor capacities and their local runnable queues.
 pub mod processor;
 /// Bounded local, global, and injection queues carrying complete work items.

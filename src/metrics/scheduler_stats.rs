@@ -1,1 +1,148 @@
-//! Scheduler statistics.
+//! Low-overhead, cumulative scheduler diagnostics.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Cumulative work-selection counts by queue source.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct QueueSourceCounts {
+    /// Items selected from Processor-local queues.
+    pub local: u64,
+    /// Items selected from the external injection queue.
+    pub injection: u64,
+    /// Items selected from the global queue.
+    pub global: u64,
+    /// Items transferred from another Processor by work stealing.
+    pub stealing: u64,
+}
+
+/// Cumulative dispatch outcomes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DispatchCounts {
+    /// Items for which the Scheduler attempted to claim and dispatch a Routine.
+    pub attempted: u64,
+    /// Items whose execution completed successfully.
+    pub completed: u64,
+    /// Items that failed during claim, transport, or execution.
+    pub failed: u64,
+}
+
+/// Current queue occupancy, sampled independently from cumulative counters.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct QueueDepths {
+    /// Local queue lengths in stable Processor ID order.
+    pub local: Vec<usize>,
+    /// Number of items waiting in the global queue.
+    pub global: usize,
+    /// Number of items waiting in the injection queue.
+    pub injection: usize,
+    /// Sum of all sampled queue lengths.
+    pub total: usize,
+}
+
+/// Current worker activity sampled from Machine lifecycle snapshots.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WorkerActivity {
+    /// Workers idle and available for a command (including blocked receivers).
+    pub parked: usize,
+    /// Workers currently executing a Routine.
+    pub running: usize,
+    /// Workers stopping or already terminated.
+    pub stopping_or_terminated: usize,
+    /// Workers whose lifecycle is failed.
+    pub failed: usize,
+    /// Workers still starting.
+    pub starting: usize,
+    /// Cumulative transitions into the parked/idle state across workers.
+    pub park_transitions: u64,
+    /// Cumulative command wake-ups across workers.
+    pub wake_transitions: u64,
+    /// Cumulative completed Routine dispatches across workers.
+    pub completed_dispatches: u64,
+}
+
+/// Immutable point-in-time diagnostics for the Scheduler.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SchedulerMetricsSnapshot {
+    /// Current queue occupancy.
+    pub queues: QueueDepths,
+    /// Cumulative selection counts.
+    pub selected: QueueSourceCounts,
+    /// Cumulative dispatch outcomes.
+    pub dispatches: DispatchCounts,
+    /// Current worker activity.
+    pub workers: WorkerActivity,
+    /// Cumulative dispatch count for each Machine in stable Machine ID order.
+    pub dispatches_by_machine: Vec<u64>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct SchedulerStats {
+    local: AtomicU64,
+    injection: AtomicU64,
+    global: AtomicU64,
+    stealing: AtomicU64,
+    attempted: AtomicU64,
+    completed: AtomicU64,
+    failed: AtomicU64,
+    machines: Vec<AtomicU64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum QueueSource {
+    Local,
+    Injection,
+    Global,
+    Stealing,
+}
+
+impl SchedulerStats {
+    pub(crate) fn new(machine_count: usize) -> Self {
+        Self {
+            machines: (0..machine_count).map(|_| AtomicU64::new(0)).collect(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn selected(&self, source: QueueSource) {
+        let counter = match source {
+            QueueSource::Local => &self.local,
+            QueueSource::Injection => &self.injection,
+            QueueSource::Global => &self.global,
+            QueueSource::Stealing => &self.stealing,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn attempted(&self, machine_index: usize) {
+        self.attempted.fetch_add(1, Ordering::Relaxed);
+        if let Some(counter) = self.machines.get(machine_index) {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn completed(&self) {
+        self.completed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn failed(&self) {
+        self.failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn snapshot(&self) -> (QueueSourceCounts, DispatchCounts, Vec<u64>) {
+        let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        (
+            QueueSourceCounts {
+                local: load(&self.local),
+                injection: load(&self.injection),
+                global: load(&self.global),
+                stealing: load(&self.stealing),
+            },
+            DispatchCounts {
+                attempted: load(&self.attempted),
+                completed: load(&self.completed),
+                failed: load(&self.failed),
+            },
+            self.machines.iter().map(load).collect(),
+        )
+    }
+}

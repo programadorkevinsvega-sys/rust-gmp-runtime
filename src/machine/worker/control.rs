@@ -12,6 +12,9 @@ struct WorkerStatus {
     thread_id: Option<ThreadId>,
     tls_machine_id: Option<MachineId>,
     stop_requested: bool,
+    park_transitions: u64,
+    wake_transitions: u64,
+    completed_dispatches: u64,
 }
 
 #[derive(Debug)]
@@ -30,6 +33,9 @@ impl WorkerControl {
                 thread_id: None,
                 tls_machine_id: None,
                 stop_requested: false,
+                park_transitions: 0,
+                wake_transitions: 0,
+                completed_dispatches: 0,
             }),
             changed: Condvar::new(),
         }
@@ -41,11 +47,15 @@ impl WorkerControl {
         tls_machine_id: Option<MachineId>,
     ) -> Result<(), MachineError> {
         let mut status = self.lock()?;
+        if matches!(&status.state, MachineState::Running { .. }) {
+            status.completed_dispatches = status.completed_dispatches.saturating_add(1);
+        }
         status.thread_id = Some(thread_id);
         status.tls_machine_id = tls_machine_id;
         status.state = if status.stop_requested {
             MachineState::Stopping
         } else {
+            status.park_transitions = status.park_transitions.saturating_add(1);
             MachineState::Idle
         };
         self.changed.notify_all();
@@ -68,6 +78,7 @@ impl WorkerControl {
 
     pub(super) fn mark_running(&self, routine_id: RoutineId) -> Result<(), MachineError> {
         let mut status = self.lock()?;
+        status.wake_transitions = status.wake_transitions.saturating_add(1);
         status.state = MachineState::Running { routine_id };
         self.changed.notify_all();
         Ok(())
@@ -128,6 +139,9 @@ impl WorkerControl {
             thread_id: status.thread_id,
             tls_machine_id: status.tls_machine_id,
             state: status.state.clone(),
+            park_transitions: status.park_transitions,
+            wake_transitions: status.wake_transitions,
+            completed_dispatches: status.completed_dispatches,
         })
     }
 

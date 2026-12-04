@@ -1,4 +1,6 @@
 //! Scheduler queue inspection and coordinated shutdown.
+use crate::machine::MachineState;
+use crate::metrics::{QueueDepths, SchedulerMetricsSnapshot, WorkerActivity};
 use crate::queue::{WorkItem, WorkItemError};
 
 use super::{Scheduler, SchedulerError};
@@ -24,6 +26,72 @@ impl Scheduler {
             })
     }
 
+    /// Returns cumulative scheduler counters and a point-in-time queue/worker snapshot.
+    ///
+    /// Queue lengths and worker states are sampled independently and therefore
+    /// are diagnostic observations, not a globally atomic transaction.
+    ///
+    /// # Errors
+    /// Returns an error if any queue, Processor, runtime, or Machine snapshot
+    /// cannot be read because its synchronization state is poisoned.
+    pub fn metrics_snapshot(&self) -> Result<SchedulerMetricsSnapshot, SchedulerError> {
+        let injection = self
+            .admission
+            .injection_len()
+            .map_err(SchedulerError::Queue)?;
+        let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
+        let mut local = Vec::with_capacity(self.processors.len());
+        let mut total = injection.saturating_add(global);
+        for processor in self.processors.iter() {
+            let depth = processor
+                .local_queue_len()
+                .map_err(SchedulerError::Processor)?;
+            total = total.saturating_add(depth);
+            local.push(depth);
+        }
+
+        let machines = self
+            .runtime
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .machines()
+            .map_err(SchedulerError::Machine)?;
+        let mut workers = WorkerActivity::default();
+        for machine in &machines {
+            workers.park_transitions = workers
+                .park_transitions
+                .saturating_add(machine.park_transitions);
+            workers.wake_transitions = workers
+                .wake_transitions
+                .saturating_add(machine.wake_transitions);
+            workers.completed_dispatches = workers
+                .completed_dispatches
+                .saturating_add(machine.completed_dispatches);
+            match &machine.state {
+                MachineState::Starting => workers.starting += 1,
+                MachineState::Idle => workers.parked += 1,
+                MachineState::Running { .. } => workers.running += 1,
+                MachineState::Stopping | MachineState::Terminated => {
+                    workers.stopping_or_terminated += 1;
+                }
+                MachineState::Failed { .. } => workers.failed += 1,
+            }
+        }
+        let (selected, dispatches, dispatches_by_machine) = self.stats.snapshot();
+        Ok(SchedulerMetricsSnapshot {
+            queues: QueueDepths {
+                local,
+                global,
+                injection,
+                total,
+            },
+            selected,
+            dispatches,
+            workers,
+            dispatches_by_machine,
+        })
+    }
+
     /// Closes admission, waits for active dispatch operations, cancels pending
     /// work with explicit completion errors, then stops and joins every Machine.
     /// Repeated shutdown is safe.
@@ -37,6 +105,7 @@ impl Scheduler {
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             lifecycle.closed = true;
+            self.work_available.notify_all();
             while lifecycle.active_dispatches != 0 {
                 lifecycle = self
                     .idle
