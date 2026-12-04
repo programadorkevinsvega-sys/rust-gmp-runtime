@@ -8,7 +8,7 @@
 - **F5.1 — WorkItem, admisión y colas:** cerrada e integrada.
 - **F5.2 — selección, dispatch y stealing:** cerrada e integrada.
 - **F5.3 — parking, wake-up, shutdown y métricas iniciales:** cerrada e integrada mediante [PR #30](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/30), merge commit `6ae042e2fd2a8033e6ef36259e86e4ab4357db74`.
-- **F5.4 — aceptación final y benchmarks reproducibles:** en implementación en `phase/f5-4-acceptance-benchmarks` (PR #31). CI inicial aprobado 7/7; 142 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes de VMA/allocator siguen ignoradas. El benchmark compila y pasa Clippy; se añadió una ejecución smoke al CI. La ejecución dedicada y los resultados reproducibles de aceptación siguen pendientes. Todavía no se declara cerrada.
+- **F5.4 — aceptación final y benchmarks reproducibles:** en implementación en `phase/f5-4-acceptance-benchmarks` (PR #31). CI inicial aprobado 7/7; 142 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes de VMA/allocator siguen ignoradas. El benchmark se ejecutó en CI: 9 configuraciones, 10 muestras cada una; salida bruta y análisis versionados. La medición en runner hospedado es diagnóstica; falta repetición en host dedicado/controlado antes de fijar baseline de rendimiento. Todavía no se declara cerrada.
 
 PR #30 cerró F5.3 con CI completo: 6/6 jobs aprobados; 141 pruebas pasaron, 0 fallaron y 2 pruebas manuales preexistentes quedaron ignoradas (diagnóstico de VMA/allocator, fuera del alcance F5.3).
 
@@ -20,13 +20,13 @@ F5 no implementa yield, transición Running -> Runnable por cesión, Waiting, su
 
 ## F5.4 en curso
 
-- Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; versión reforzada añadida y pendiente de revalidación CI (la versión inicial pasó).
+- Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; versión reforzada aprobada en run #927.
 - Matriz integral de aceptación: ejecución única, ausencia de pérdidas/duplicados, stealing, reclamación concurrente, publicación, parking/wake-up, shutdown y consistencia de métricas.
-- Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; target compilado y lint aprobado; smoke execution en CI, ejecución dedicada pendiente.
-- Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). El workflow incluye ahora un smoke benchmark en runner hospedado; sus tiempos no se usan como baseline. La ejecución dedicada y conservación de resultados brutos en entorno Linux x86_64 documentado siguen pendientes.
+- Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; 9 configuraciones × 10 muestras ejecutadas; raw y análisis versionados; repetición en host dedicado/controlado pendiente.
+- Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). Run #927 ejecutó el benchmark completo en runner Linux x86_64 con Rust 1.85.0; 90 muestras, metadatos y salida bruta versionados. Por ser runner hospedado y tener governor no disponible, sus tiempos son diagnósticos, no baseline. Repetición dedicada/controlada pendiente.
 - Informe final con evidencia, limitaciones y decisión de aceptación.
 
-El último workflow del head actual, [run #919](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47257284528), está pendiente de iniciar jobs; el baseline anterior no sustituye esa revalidación. No se declarará F5.4 cerrada hasta que la suite, el CI, la ejecución real de benchmarks y la documentación estén completos y revisados.
+El último workflow del head actual, [run #919](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47257284528), está pendiente de iniciar jobs; el baseline anterior no sustituye esa revalidación. Run #927 aprobó 8/8 jobs; suite 142 passed, 0 failed, 2 ignored (pruebas manuales VMA/allocator preexistentes). La ejecución del benchmark y sus resultados están versionados. El cierre aún requiere repetición en host dedicado/controlado y revisión final de la matriz de aceptación.
 
 ## Etapas de desacoplamiento
 
