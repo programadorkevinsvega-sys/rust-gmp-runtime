@@ -23,10 +23,11 @@ cuando shutdown cierra la admisión. Las métricas iniciales exponen snapshots
 de colas, selección por fuente, resultados de dispatch, actividad M y
 transiciones acumuladas de parking/wake. Los snapshots de colas y workers son
 observaciones independientes, no una transacción global atómica. El drenaje
-integral de Runtime no se declara implementado por F5.2. **Pendiente en F5.4:**
-suite de aceptación de F5 y benchmark reproducible de throughput/latencia.
-F5.2 y F5.3 incluyen pruebas funcionales y de regresión, pero no sustituyen
-esos entregables. F5 no implementa yield, Waiting, suspensión/reanudación,
+integral de Runtime no se declara implementado por F5.2. **En F5.4:** se está incorporando una suite de aceptación integral con modelo
+secuencial determinista y un benchmark reproducible de throughput/latencia.
+Las pruebas de F5.2/F5.3 son regresiones de subfase y no sustituyen la puerta
+final. El benchmark mide el Scheduler G-M-P; las mediciones históricas de
+Machine dispatch y allocator no se presentan como rendimiento del Scheduler. F5 no implementa yield, Waiting, suspensión/reanudación,
 wake-up de G, bloqueo cooperativo ni preemption; esos mecanismos corresponden
 a F6.
 
@@ -109,8 +110,11 @@ No se mantiene el lock de lifecycle durante el dispatch ni el join de rutina.
   incluye pump bloqueante caller-driven, notificación de publicación coordinada,
   recepción bloqueante en M, contadores de transición y snapshots de diagnóstico.
   Su puerta final depende de pruebas y CI completos.
-- **F5.4 — aceptación y benchmark:** pendiente. Debe cerrar la matriz de pruebas
-  de F5 y producir mediciones reproducibles de throughput y latencia.
+- **F5.4 — aceptación y benchmark:** en implementación en la rama
+  `phase/f5-4-acceptance-benchmarks`. Incluye modelo secuencial con semilla fija,
+  aceptación de las cuatro fuentes y benchmark dedicado de throughput/latencia.
+  No se cierra hasta ejecutar y documentar las mediciones, completar CI y auditar
+  la matriz de aceptación.
 
 La validación de F5 cubre publicación concurrente, colas vacías/llenas,
 overflow, selección local, stealing, rotación básica de fuentes, shutdown
