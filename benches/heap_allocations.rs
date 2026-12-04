@@ -121,7 +121,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         for _ in 0..OPERATIONS {
             let routine = Routine::new(stacks, RoutineMetadata::new())?;
             routine.publish()?;
-            let mut item = WorkItem::new(routine, || black_box(7_u64));
+            let mut item = WorkItem::new(routine, || {
+                black_box(7_u64);
+            });
             let completion = item
                 .take_completion_handle()
                 .ok_or("completion handle missing")?;
