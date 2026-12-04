@@ -140,7 +140,9 @@ impl Drop for StackLease {
             if let Err(error) =
                 with_go_inspired_cache(manager, |cache| stack.release_to_cache(cache))
             {
-                drop(error);
+                eprintln!(
+                    "warning: Go-inspired local cache release failed; falling back to global pool: {error}"
+                );
             }
         }
     }
