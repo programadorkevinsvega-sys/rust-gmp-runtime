@@ -75,6 +75,6 @@ ignorado o no ejecutado debe quedar explícito. No se crea F5.5.
 - Benchmark: ejecución real de las 9 combinaciones (1/2/4 workers × 32/128/512 tareas), 10 muestras por combinación, 90 muestras totales.
 - Entorno: Linux x86_64, Rust 1.85.0, AMD EPYC 7763, kernel 7.0.0-1020-azure, governor no disponible, stack 32 KiB.
 - Salida bruta: [2026-12-04-e5e60f2755ad15f-scheduler.txt](../benchmarks/results/2026-12-04-e5e60f2755ad15f-scheduler.txt).
-- Análisis: [2026-12-04-438c70bdf2c1b47-scheduler.md](../benchmarks/results/2026-12-04-438c70bdf2c1b47-scheduler.md).
+- Análisis: [2026-12-04-e5e60f2755ad15f-scheduler.md](../benchmarks/results/2026-12-04-438c70bdf2c1b47-scheduler.md).
 - Artifact workflow: conservado durante 90 días en run #927.
 - Limitación: runner hospedado y governor desconocido; resultados diagnósticos, no baseline de rendimiento. Se requiere repetición en host dedicado y controlado para aceptar una línea base comparativa.
