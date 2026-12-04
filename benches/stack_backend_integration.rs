@@ -15,10 +15,10 @@ use rust_gmp_runtime::stack::{
     StackMetrics,
 };
 
-const SAMPLE_COUNT: usize = 7;
+const SAMPLE_COUNT: usize = 10;
 const WARMUP_OPERATIONS: usize = 256;
-const OPERATIONS_PER_WORKER: usize = 2_048;
-const STACK_SIZE: usize = 32 * 1024;
+const OPERATIONS_PER_WORKER: usize = 2_000;
+const STACK_SIZE: usize = 8 * 1024;
 
 #[derive(Clone, Copy)]
 struct Counters {
@@ -35,11 +35,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!(
         "stack-backend-integration stack_bytes={STACK_SIZE} samples={SAMPLE_COUNT}          warmup_ops_per_worker={WARMUP_OPERATIONS} ops_per_worker={OPERATIONS_PER_WORKER}"
     );
-    for workers in [1, 4] {
+    for workers in [1, 2, 4] {
         let fixed = StackBackend::fixed(StackManager::new(StackConfig::new(STACK_SIZE)?)?);
         let go = StackBackend::go_inspired_with_options(
             StackConfig::new(STACK_SIZE)?,
-            GoInspiredOptions::default().with_slots_per_span(64),
+            GoInspiredOptions::default().with_slots_per_span(1_024),
         )?;
         benchmark_pair("fixed", &fixed, workers)?;
         benchmark_pair("go-inspired", &go, workers)?;
