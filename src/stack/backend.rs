@@ -91,14 +91,12 @@ fn with_go_inspired_cache<T>(
                 operation: "borrow the current thread's Go-inspired cache",
                 observed: "cache registry is already borrowed".to_owned(),
             })?;
-            if !caches.contains_key(&key) {
-                let cache = manager.processor_cache()?;
-                caches.insert(key, cache);
-            }
-            let cache = caches.get_mut(&key).ok_or(StackError::MetricsInvariant {
-                operation: "find the current thread's Go-inspired cache",
-                observed: "cache insertion was not retained".to_owned(),
-            })?;
+            let cache = match caches.entry(key) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(manager.processor_cache()?)
+                }
+            };
             operation(cache)
         })
         .map_err(|_| StackError::MetricsInvariant {
