@@ -59,3 +59,18 @@ El último workflow del head actual, [run #919](https://github.com/programadorke
 - [Diseño F5.3](./docs/phases/f5-3-parking-metrics-design.md).
 - [Metodología de benchmarks](./docs/benchmarks/methodology.md).
 - [ADR 004](./docs/decisions/004-scheduler-design.md), [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md), [ADR 009](./docs/decisions/009-machine-processor-boundary.md) y [ADR 010](./docs/decisions/010-routine-scheduler-boundary.md).
+
+
+## Restricción arquitectónica vigente: stack backends
+
+El desacoplamiento de Fixed Stack y Go-inspired está en desarrollo en el
+[PR #35](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/35).
+La integración debe compartir solo un contrato mínimo y conservar las
+implementaciones y políticas nativas de cada motor. Scheduler, Machine y
+Processor no asumen responsabilidades de allocators o memoria de stacks;
+Routine conserva el lease. El PR permanece sujeto a CI y aceptación: no se
+declara integrado ni aprobado hasta completar esas verificaciones.
+
+Referencia normativa: [SPEC Parte XXIII](./SPEC.md),
+[reglas de backends](./agente_rules.d/55-stack-backends.md) y
+[documentación de integración](./docs/architecture/stack-backend-integration.md).
