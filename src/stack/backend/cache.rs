@@ -22,9 +22,9 @@ pub(super) fn with_go_inspired_cache<T>(
     let key = manager.cache_key();
     GO_INSPIRED_CACHES
         .try_with(|caches| {
-            let mut caches = caches.try_borrow_mut().map_err(|_| StackError::MetricsInvariant {
+            let mut caches = caches.try_borrow_mut().map_err(|error| StackError::MetricsInvariant {
                 operation: "borrow the current thread's Go-inspired cache",
-                observed: "cache registry is already borrowed".to_owned(),
+                observed: error.to_string(),
             })?;
             let cache = match caches.entry(key) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -36,7 +36,7 @@ pub(super) fn with_go_inspired_cache<T>(
         })
         .map_err(|_| StackError::MetricsInvariant {
             operation: "access the current thread's Go-inspired cache",
-            observed: "thread-local cache registry is unavailable".to_owned(),
+            observed: error.to_string(),
         })?
 }
 
