@@ -46,6 +46,10 @@ name = "work_stealing"
 harness = false
 
 [[bench]]
+name = "heap_allocations"
+harness = false
+
+[[bench]]
 name = "scale"
 harness = false
 
