@@ -88,9 +88,10 @@ Referencia normativa: [SPEC Parte XXIII](./SPEC.md),
 - Se añadieron pruebas de concurrencia, migración entre hilos y work stealing
   real mediante Scheduler, verificando reutilización de la caché receptora.
 - El benchmark `stack_backend_integration` compara Fixed y Go-inspired mediante
-  ejecución stackful de Routine, 1/4 workers, warmup, 7 muestras, throughput,
+  ejecución stackful de Routine, stacks de 8 KiB, 1/2/4 workers, warmup, 10 muestras de 2.000 operaciones por worker, throughput,
   latencia p50/p95, asignaciones/liberaciones y contadores de caché. CI conserva
-  el output crudo como artifact.
+  el output crudo como artifact. El workflow también ejecuta el torneo nativo
+  original Fixed/Go-inspired con 10 repeticiones y conserva su artifact.
 - **Pendiente:** CI del HEAD actual, auditoría del artifact y comparación medida
   contra la referencia histórica superior a 1 millón de operaciones/s. No se
   declara preservado ese rendimiento hasta medirlo en condiciones equivalentes.
