@@ -213,8 +213,7 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn concurrent_producers_scale_without_losing_work_or_wakeups(
-) -> Result<(), Box<dyn Error>> {
+fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::mpsc;
     use std::time::Duration;
@@ -256,10 +255,18 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups(
     }
 
     for producer in producers {
-        if !producer.join().map_err(|_| "producer panicked")? {
-            drop(scheduler.shutdown());
-            drop(runner.join());
-            return Err("scheduler rejected work during concurrent publication".into());
+        match producer.join() {
+            Ok(true) => {}
+            Ok(false) => {
+                drop(scheduler.shutdown());
+                drop(runner.join());
+                return Err("scheduler rejected work during concurrent publication".into());
+            }
+            Err(_) => {
+                drop(scheduler.shutdown());
+                drop(runner.join());
+                return Err("producer panicked during concurrent publication".into());
+            }
         }
     }
 
