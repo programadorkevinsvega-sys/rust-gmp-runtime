@@ -93,7 +93,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups(
     let runner_scheduler = Arc::clone(&scheduler);
     let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
 
-    let first = WorkItem::without_payload(published(&stacks)?);
+    let mut first = WorkItem::without_payload(published(&stacks)?);
     let first_completion = first
         .take_completion_handle()
         .ok_or("first completion handle missing")?;
@@ -102,7 +102,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups(
 
     // The runner may be returning from its first finite pump or already
     // waiting. The lifecycle gate makes either interleaving safe.
-    let second = WorkItem::without_payload(published(&stacks)?);
+    let mut second = WorkItem::without_payload(published(&stacks)?);
     let second_completion = second
         .take_completion_handle()
         .ok_or("second completion handle missing")?;
