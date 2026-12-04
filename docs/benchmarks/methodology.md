@@ -232,8 +232,11 @@ Registrar el commit exacto, `rustc -V`, CPU, kernel, governor, arquitectura,
 comando y salida bruta en
 `docs/benchmarks/results/<fecha>-<commit>-scheduler.txt`; el análisis debe
 quedar en `docs/benchmarks/results/<fecha>-<commit>-scheduler.md`. Ejecutar en
-Linux x86_64 con Rust 1.85.0 y un host sin carga competidora relevante. El CI
-compila el target para verificar que se mantiene ejecutable, pero no se usan
-sus tiempos compartidos como resultados de rendimiento. El benchmark mide el
+Linux x86_64 con Rust 1.85.0 y un host sin carga competidora relevante. El CI compila y ejecuta el target como smoke benchmark en un runner hospedado.
+Su salida permite verificar que la medición funciona y conservar un primer
+registro diagnóstico; sus tiempos compartidos no se usan como baseline ni como
+afirmación comparativa de rendimiento. Para resultados de aceptación y
+comparaciones se requiere una ejecución dedicada con el host y su carga
+documentados. El benchmark mide el
 pump caller-driven y el dispatch one-shot actual; no mide yield, suspensión,
 reanudación ni un scheduler autónomo.
