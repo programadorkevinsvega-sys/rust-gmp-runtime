@@ -188,5 +188,3 @@ fn measure_batch(
         global_lock_metrics,
     })
 }
-
-
