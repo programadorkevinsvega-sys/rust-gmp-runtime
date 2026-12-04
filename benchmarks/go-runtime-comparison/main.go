@@ -36,13 +36,13 @@ func taskKernel() uint64 {
 
 func runBatch(tasks int) observation {
 	runtime.GC()
-	latencies := make([]time.Duration, tasks)
-	results := make([]uint64, tasks)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
+	started := time.Now()
+	latencies := make([]time.Duration, tasks)
+	results := make([]uint64, tasks)
 	var wg sync.WaitGroup
 	wg.Add(tasks)
-	started := time.Now()
 	for i := 0; i < tasks; i++ {
 		index := i
 		go func() {
@@ -84,7 +84,7 @@ func main() {
 		runtime.GOMAXPROCS(workers)
 		for _, tasks := range []int{32, 128, 512} {
 			for i := 0; i < warmupTasks; i++ {
-				runBatch(1)
+				runBatch(warmupTasks)
 			}
 			samples := make([]observation, 0, sampleCount)
 			for i := 0; i < sampleCount; i++ {
