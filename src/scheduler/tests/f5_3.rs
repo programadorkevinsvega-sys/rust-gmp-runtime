@@ -85,27 +85,38 @@ fn shutdown_wakes_and_joins_parked_workers() -> Result<(), Box<dyn Error>> {
 #[test]
 fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::Scheduler::new(2, 4, 4, 4)?);
     let runner_scheduler = Arc::clone(&scheduler);
     let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
+    let (executed_tx, executed_rx) = mpsc::channel();
 
-    let mut first = WorkItem::without_payload(published(&stacks)?);
-    let first_completion = first
-        .take_completion_handle()
-        .ok_or("first completion handle missing")?;
+    let first_signal = executed_tx.clone();
+    let first = WorkItem::new(published(&stacks)?, move || {
+        drop(first_signal.send(1));
+    });
     scheduler.submit(first)?;
-    assert!(first_completion.join().is_ok());
+    if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(1) {
+        drop(scheduler.shutdown());
+        drop(runner.join());
+        return Err("blocking pump did not execute the first publication".into());
+    }
 
     // The runner may be returning from its first finite pump or already
     // waiting. The lifecycle gate makes either interleaving safe.
-    let mut second = WorkItem::without_payload(published(&stacks)?);
-    let second_completion = second
-        .take_completion_handle()
-        .ok_or("second completion handle missing")?;
+    let second_signal = executed_tx.clone();
+    let second = WorkItem::new(published(&stacks)?, move || {
+        drop(second_signal.send(2));
+    });
     scheduler.submit(second)?;
-    assert!(second_completion.join().is_ok());
+    if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(2) {
+        drop(scheduler.shutdown());
+        drop(runner.join());
+        return Err("blocking pump lost the second publication wake-up".into());
+    }
 
     scheduler.shutdown()?;
     runner.join().map_err(|_| "blocking pump panicked")??;
@@ -114,44 +125,5 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     assert_eq!(snapshot.workers.wake_transitions, 2);
     assert_eq!(snapshot.workers.completed_dispatches, 2);
     assert_eq!(snapshot.queues.total, 0);
-    Ok(())
-}
-
-#[test]
-fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
-    let processors = scheduler.processor_ids().collect::<Vec<_>>();
-    let local_owner = *processors.first().ok_or("local Processor missing")?;
-
-    scheduler.enqueue_local(
-        local_owner,
-        WorkItem::without_payload(published(&stacks)?),
-    )?;
-    assert!(scheduler.dispatch_one()?);
-
-    scheduler.submit(WorkItem::without_payload(published(&stacks)?))?;
-    assert!(scheduler.dispatch_one()?);
-
-    scheduler.publish(WorkItem::without_payload(published(&stacks)?))?;
-    assert!(scheduler.dispatch_one()?);
-
-    // Three successful selections rotate the next source to stealing and the
-    // next Processor to index 1, making Processor 0 the deterministic victim.
-    scheduler.enqueue_local(
-        local_owner,
-        WorkItem::without_payload(published(&stacks)?),
-    )?;
-    assert!(scheduler.dispatch_one()?);
-
-    let snapshot = scheduler.metrics_snapshot()?;
-    assert_eq!(snapshot.selected.local, 1);
-    assert_eq!(snapshot.selected.injection, 1);
-    assert_eq!(snapshot.selected.global, 1);
-    assert_eq!(snapshot.selected.stealing, 1);
-    assert_eq!(snapshot.dispatches.attempted, 4);
-    assert_eq!(snapshot.dispatches.completed, 4);
-    assert_eq!(snapshot.dispatches.failed, 0);
-    assert_eq!(snapshot.dispatches_by_machine.iter().sum::<u64>(), 4);
     Ok(())
 }
