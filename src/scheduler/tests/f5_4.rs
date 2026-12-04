@@ -41,7 +41,10 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
         let mut item = WorkItem::new(published(&stacks)?, move || {
             observed.fetch_add(1, Ordering::SeqCst);
         });
-        completions.push(item.take_completion_handle().ok_or("completion handle missing")?);
+        completions.push(
+            item.take_completion_handle()
+                .ok_or("completion handle missing")?,
+        );
         executions.push(execution_count);
 
         let local_index = operation % processors.len();
@@ -57,13 +60,16 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
             _ => return Err("invalid deterministic source".into()),
         }
 
-        assert!(scheduler.dispatch_one()?, "seeded operation {operation} was not dispatched");
+        assert!(
+            scheduler.dispatch_one()?,
+            "seeded operation {operation} was not dispatched"
+        );
     }
 
     for (index, completion) in completions.into_iter().enumerate() {
-        completion.join().map_err(|error| {
-            format!("completion {index} failed for seed {SEED:#x}: {error}")
-        })?;
+        completion
+            .join()
+            .map_err(|error| format!("completion {index} failed for seed {SEED:#x}: {error}"))?;
     }
     for (index, execution) in executions.iter().enumerate() {
         assert_eq!(
