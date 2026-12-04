@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
+use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
 use super::{Scheduler, SchedulerError};
@@ -23,7 +24,9 @@ impl Scheduler {
                             .take_scheduled_work_item()
                             .map_err(SchedulerError::Processor)?
                         {
-                            return Ok(Some((item, self.machine_ids[local_index])));
+                            let machine_id = self.machine_ids[local_index];
+                            self.stats.selected(QueueSource::Local, machine_id.index());
+                            return Ok(Some((item, machine_id)));
                         }
                     }
                 }
@@ -33,7 +36,9 @@ impl Scheduler {
                         .take_injection()
                         .map_err(SchedulerError::Queue)?
                     {
-                        return Ok(Some((item, self.select_machine())));
+                        let machine_id = self.select_machine();
+                        self.stats.selected(QueueSource::Injection, machine_id.index());
+                        return Ok(Some((item, machine_id)));
                     }
                 }
                 2 => {
@@ -42,7 +47,9 @@ impl Scheduler {
                         .take_global()
                         .map_err(SchedulerError::Queue)?
                     {
-                        return Ok(Some((item, self.select_machine())));
+                        let machine_id = self.select_machine();
+                        self.stats.selected(QueueSource::Global, machine_id.index());
+                        return Ok(Some((item, machine_id)));
                     }
                 }
                 3 => {
@@ -59,7 +66,9 @@ impl Scheduler {
                             .steal_work_item()
                             .map_err(SchedulerError::Processor)?
                         {
-                            return Ok(Some((item, self.machine_ids[local_index])));
+                            let machine_id = self.machine_ids[local_index];
+                            self.stats.selected(QueueSource::Stealing, machine_id.index());
+                            return Ok(Some((item, machine_id)));
                         }
                     }
                 }
@@ -80,11 +89,13 @@ impl Scheduler {
         item: WorkItem,
         machine_id: MachineId,
     ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
+        self.stats.attempted();
         let (routine, entry, completion) = item.into_parts();
         let routine_id = routine.id();
         let permit = match routine.try_start() {
             Ok(permit) => permit,
             Err(error) => {
+                self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not be claimed: {error}",
                     routine_id.get()
@@ -95,6 +106,7 @@ impl Scheduler {
         let dispatched = match self.runtime.lock() {
             Ok(runtime) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
             Err(error) => {
+                self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "runtime manager lock poisoned: {error}"
                 )))));
@@ -104,6 +116,7 @@ impl Scheduler {
         match dispatched {
             Ok(join) => Some((completion, join)),
             Err(error) => {
+                self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
                 None
             }
@@ -123,6 +136,11 @@ impl Scheduler {
                 Err(WorkItemError::WorkerFailed(error.to_string()))
             }
         };
+        if outcome.is_ok() {
+            self.stats.completed();
+        } else {
+            self.stats.failed();
+        }
         drop(completion.send(outcome));
     }
 
