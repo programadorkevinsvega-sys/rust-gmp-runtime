@@ -1,0 +1,86 @@
+//! Measures scheduler stealing with deliberately skewed local-queue loads.
+
+use std::error::Error;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use rust_gmp_runtime::queue::WorkItem;
+use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
+use rust_gmp_runtime::scheduler::Scheduler;
+use rust_gmp_runtime::stack::{StackConfig, StackManager};
+
+const SAMPLE_COUNT: usize = 10;
+const TASK_COUNT: usize = 256;
+const WORKERS: usize = 4;
+const STACK_SIZE: usize = 32 * 1024;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let stacks = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let scheduler = Scheduler::new(WORKERS, TASK_COUNT, TASK_COUNT, TASK_COUNT)?;
+    let processors = scheduler.processor_ids().collect::<Vec<_>>();
+    if processors.len() != WORKERS {
+        return Err(format!("expected {WORKERS} Processors, got {}", processors.len()).into());
+    }
+    println!("work_stealing workers={WORKERS} tasks={TASK_COUNT} samples={SAMPLE_COUNT} scenarios=single_victim,90_10_skew");
+    run_scenario("single_victim", &[TASK_COUNT, 0, 0, 0], &scheduler, &stacks, &processors)?;
+    run_scenario("90_10_skew", &[TASK_COUNT * 9 / 10, TASK_COUNT / 10, 0, 0], &scheduler, &stacks, &processors)?;
+    scheduler.shutdown()?;
+    Ok(())
+}
+
+fn run_scenario(
+    name: &str,
+    distribution: &[usize; WORKERS],
+    scheduler: &Scheduler,
+    stacks: &StackManager,
+    processors: &[rust_gmp_runtime::processor::ProcessorId],
+) -> Result<(), Box<dyn Error>> {
+    let mut elapsed = Vec::with_capacity(SAMPLE_COUNT);
+    let mut total_steals = 0_u64;
+    for sample in 0..SAMPLE_COUNT {
+        let before = scheduler.metrics_snapshot()?;
+        let executed = Arc::new(AtomicUsize::new(0));
+        let mut completions = Vec::with_capacity(TASK_COUNT);
+        for (processor_index, count) in distribution.iter().copied().enumerate() {
+            for _ in 0..count {
+                let routine = Routine::new(stacks, RoutineMetadata::new())?;
+                routine.publish()?;
+                let counter = Arc::clone(&executed);
+                let mut item = WorkItem::new(routine, move || {
+                    counter.fetch_add(1, Ordering::Relaxed);
+                    std::hint::black_box(1_usize);
+                });
+                completions.push(item.take_completion_handle().ok_or("completion handle missing")?);
+                scheduler.enqueue_local(processors[processor_index], item)?;
+            }
+        }
+        let started = Instant::now();
+        let dispatched = scheduler.run_until_idle(TASK_COUNT)?;
+        for completion in completions {
+            completion.join()?;
+        }
+        let duration = started.elapsed();
+        let after = scheduler.metrics_snapshot()?;
+        let steals = after.selected.stealing.saturating_sub(before.selected.stealing);
+        let completed = after.dispatches.completed.saturating_sub(before.dispatches.completed);
+        let attempted = after.dispatches.attempted.saturating_sub(before.dispatches.attempted);
+        let failed = after.dispatches.failed.saturating_sub(before.dispatches.failed);
+        let observed = executed.load(Ordering::Relaxed);
+        if dispatched != TASK_COUNT || completed != TASK_COUNT as u64 || attempted != TASK_COUNT as u64 || failed != 0 || observed != TASK_COUNT {
+            return Err(format!("{name} sample {sample}: dispatched={dispatched}, attempted={attempted}, completed={completed}, failed={failed}, executed={observed}").into());
+        }
+        total_steals = total_steals.saturating_add(steals);
+        elapsed.push(duration);
+        println!("work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} tasks_per_second={:.2} completed={} executed={}", duration.as_nanos(), duration.as_nanos() / TASK_COUNT as u128, steals, TASK_COUNT as f64 / duration.as_secs_f64(), completed, observed);
+    }
+    report(name, &mut elapsed, total_steals);
+    Ok(())
+}
+
+fn report(name: &str, samples: &mut [Duration], steals: u64) {
+    samples.sort_unstable();
+    let p95_index = (samples.len() * 95).div_ceil(100).saturating_sub(1);
+    let median = samples[samples.len() / 2].as_nanos();
+    println!("work_stealing summary scenario={name} samples={} median_ns={median} p95_ns={} max_observed_ns={} total_steals={steals}", samples.len(), samples[p95_index].as_nanos(), samples[samples.len() - 1].as_nanos());
+}
