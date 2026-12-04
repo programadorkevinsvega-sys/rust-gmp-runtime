@@ -114,7 +114,7 @@ impl StackLease {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "retained for backend conformance and diagnostics")]
     pub(crate) fn usable_size(&self) -> usize {
         match self {
             Self::Fixed(stack) => stack.usable_size(),
@@ -122,7 +122,7 @@ impl StackLease {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "retained for backend conformance and diagnostics")]
     pub(crate) fn reserved_size(&self) -> usize {
         match self {
             Self::Fixed(stack) => stack.reserved_size(),
