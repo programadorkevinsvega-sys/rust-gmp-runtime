@@ -7,9 +7,7 @@ use rust_gmp_runtime::stack::StackManager;
 use super::workload::{admit, prepare_work, verify_execution_count};
 #[path = "measurement/support.rs"]
 mod support;
-use support::{
-    ProcessUsage, Sample, lock_metrics_delta, percentile, process_usage, report_summary,
-};
+use support::{Sample, lock_metrics_delta, percentile, process_usage, report_summary};
 const SAMPLE_COUNT: usize = 10;
 const WARMUP_TASKS: usize = 16;
 const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
