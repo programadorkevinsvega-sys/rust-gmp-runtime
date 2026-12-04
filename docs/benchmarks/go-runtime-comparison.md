@@ -1,70 +1,66 @@
 # Comparación experimental: Rust GMP Runtime vs Go Runtime
 
-## Propósito
+## Propósito y frontera temporal
 
-Medir el scheduler implementado en Rust frente al runtime oficial de Go usando
-goroutines reales. Esta primera iteración es una línea base acotada de despacho
-de trabajo CPU-bound; no certifica paridad funcional ni superioridad general.
+Comparar el coste observable de procesar un lote CPU-bound en Linux x86_64,
+usando el mismo kernel entero determinista de 64 iteraciones, el mismo número
+de tareas y el mismo conjunto de CPUs. Esta prueba no certifica paridad
+funcional completa entre el scheduler Rust one-shot y el runtime de Go.
 
-## Matriz
+**La frontera cronometrada es equivalente a nivel de lote:** comienza antes
+de crear/preparar las unidades de trabajo y termina después de que todas hayan
+finalizado y el coordinador haya recuperado el control.
+
+- Rust incluye creación de rutinas, preparación/reserva de stacks y WorkItems,
+  admisión a colas, despacho, ejecución y join de todos los handles.
+- Go incluye asignación de estructuras de observación, creación de una
+  goroutine por tarea, ejecución y espera de todas mediante WaitGroup.
+- Verificación de resultados y cálculo de percentiles ocurren después del
+  cronómetro en ambos motores.
+- La recolección explícita de Go ocurre antes de la medición; no se fuerza GC
+  durante el lote medido.
+- El warmup contiene 16 tareas por configuración en ambos motores.
+
+Rust registra por separado `prepare_ns`, `submit_ns` y `dispatch_ns`.
+La métrica principal comparable es `end_to_end_ns`, que incluye creación/
+preparación, admisión, ejecución y finalización.
+
+## Matriz y controles
 
 - Linux x86_64 en GitHub-hosted `ubuntu-24.04`.
-- Rust 1.85.0 y la versión de Go preinstalada en la imagen (se registra en la
-  salida); no se actualiza Go silenciosamente durante la ejecución.
-- 1, 2 y 4 unidades de ejecución: workers del scheduler Rust y
-  `GOMAXPROCS` de Go.
+- Rust 1.85.0 y versión Go instalada en la imagen, registrada exactamente.
+- 1, 2 y 4 workers Rust frente a `GOMAXPROCS=1,2,4` en Go.
 - 32, 128 y 512 tareas por muestra.
-- 16 tareas de calentamiento y 10 muestras medidas por configuración:
-  90 muestras y 9 resúmenes por motor.
-- Cada tarea ejecuta el mismo kernel entero determinista de 64 iteraciones.
-- CPU set idéntico para ambos procesos, fijado con `taskset`.
+- 16 tareas de warmup y 10 muestras medidas por configuración: 90 muestras
+  y 9 resúmenes por motor.
+- Mismo CPU set de cuatro CPUs para ambos procesos mediante `taskset`.
+- Ambos procesos usan el mismo runner; se registra CPU, kernel, cpuset y carga.
 
-## Métricas
+## Métricas y límites de equivalencia
 
-Rust: tiempo end-to-end, ns/tarea, tareas/s, latencias del cuerpo de tarea,
-contabilidad de dispatch por worker y por fuente, fallos y métricas de colas
-según el benchmark existente.
+Rust: preparación, admisión, despacho, tiempo end-to-end, ns/tarea, tareas/s,
+latencias internas de tarea, contabilidad por fuente/worker, fallos, CPU ticks
+y peak RSS del proceso.
 
-Go: tiempo end-to-end, ns/tarea, tareas/s, latencias del cuerpo, bytes
-asignados, heap/sys observados y ciclos GC.
+Go: tiempo end-to-end, ns/tarea, tareas/s, latencias de tarea, bytes asignados,
+heap/sys y ciclos GC.
 
-Las salidas brutas se conservan como artifact de Actions durante 90 días.
-Los resúmenes estadísticos deben calcularse a partir de las muestras reales;
-no se extrapolan resultados ni se fabrican percentiles agregados.
+Las métricas de memoria no son intercambiables: Rust informa peak RSS del
+proceso y Go contadores del runtime. Son diagnósticos propios, no una
+comparación equivalente de consumo. Las latencias por tarea también incluyen
+instrumentación diferente (Mutex en Rust y escrituras por índice en Go);
+deben tratarse como exploratorias. El tiempo end-to-end de lote es la métrica
+principal de comparación.
 
-## Límites de comparabilidad
+El scheduler Rust ejecuta WorkItems one-shot y aún no implementa yield,
+suspensión/reanudación, espera gestionada ni preemption de goroutines. No se
+comparan I/O, timers, canales, select, bloqueo del SO, TLS ni migración.
 
-Esta primera comparación no es completamente equivalente en el coste de
-ciclo de vida: Rust prepara rutinas, stacks y WorkItems antes del intervalo
-medido; Go crea una goroutine por tarea dentro del intervalo. El tiempo Go
-incluye creación de goroutines y espera del WaitGroup. La medición Rust usa
-el límite temporal del benchmark de scheduler existente y no debe interpretarse
-como coste de creación de una goroutine equivalente.
+Los runners compartidos introducen ruido y no garantizan frecuencia fija ni
+aislamiento físico. No se afirmará ganador universal ni escalabilidad lineal a
+partir de una sola ejecución. Se requieren repeticiones y, posteriormente,
+más de una máquina/arquitectura para conclusiones fuertes.
 
-El scheduler Rust actual ejecuta WorkItems one-shot y no implementa todavía
-yield, suspensión/reanudación, espera gestionada ni preemption de goroutines.
-Por tanto, esta prueba compara despacho de tareas CPU-bound disponible hoy,
-no la semántica completa de Go scheduler. No se comparan I/O, timers, canales,
-select, bloqueo del SO, TLS ni migración de goroutines.
-
-Los valores de latencia p95/p99 de cada muestra se calculan sobre las tareas
-individuales, pero el número de tareas por muestra es pequeño; deben tratarse
-como indicadores exploratorios, no como caracterización de colas a escala.
-Los runners compartidos introducen ruido: no afirmar escalabilidad lineal ni
-ganador universal a partir de una sola ejecución.
-
-## Próximas extensiones después de revisar esta línea base
-
-1. Añadir una frontera temporal común que incluya creación, ejecución y
-   finalización de rutinas en ambos motores.
-2. Ampliar cargas a 1k, 10k, 100k y más tareas, con límites de memoria.
-3. Añadir workloads mixtos CPU-bound y de espera solo cuando Rust implemente
-   suspensión/reanudación gestionada.
-4. Ejecutar repeticiones en varias máquinas/arquitecturas y reportar
-   dispersión entre ejecuciones.
-5. Comparar consumo RSS/heap con metodología equivalente y documentar stacks
-   reservados frente a memoria residente.
-
-No se debe cambiar el scheduler ni los defaults de producción para mejorar
-artificialmente este benchmark. Cualquier optimización requiere pruebas de
+No cambiar el scheduler ni los defaults de producción para mejorar
+artificialmente este benchmark. Toda optimización requiere pruebas de
 correctitud y mediciones independientes.
