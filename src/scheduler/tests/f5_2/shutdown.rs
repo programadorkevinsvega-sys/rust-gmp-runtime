@@ -5,13 +5,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, mpsc};
 
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::published;
 
 #[test]
 fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::super::Scheduler::new(1, 2, 2, 2)?);
     let entered = Arc::new(Barrier::new(2));
     let release = Arc::new(Barrier::new(2));
@@ -51,7 +51,7 @@ fn shutdown_waits_for_in_flight_dispatch_before_stopping_workers() -> Result<(),
 
 #[test]
 fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let processor = scheduler
@@ -94,7 +94,7 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
 
 #[test]
 fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
     let routine = published(&stacks)?;
     let mut item = WorkItem::new(routine.clone(), || {});
@@ -125,7 +125,7 @@ fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Er
             .processor_ids()
             .next()
             .ok_or("processor missing")?;
-        let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+        let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
         let routine = published(&stacks)?;
         let mut item = WorkItem::new(routine.clone(), || {});
         let completion = item
