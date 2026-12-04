@@ -7,7 +7,6 @@ use crate::queue::{WorkItem, WorkItemCompletionHandle};
 use crate::scheduler::Scheduler;
 use crate::stack::{StackConfig, StackManager};
 
-use super::published;
 
 /// Exercises a deterministic sequential reference model with a reproducible
 /// admission/dispatch trace across all four Scheduler selection sources.
