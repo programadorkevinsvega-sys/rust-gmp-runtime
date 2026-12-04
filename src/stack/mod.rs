@@ -4,6 +4,7 @@
 mod admission;
 mod admission_refresh;
 mod allocator;
+mod backend;
 #[cfg(feature = "allocator-benchmark")]
 mod benchmark_metrics;
 #[cfg(feature = "allocator-benchmark")]
@@ -11,7 +12,6 @@ mod block_experimental;
 mod config;
 mod diagnostics;
 mod error;
-#[cfg(feature = "allocator-benchmark")]
 mod go_inspired;
 mod mapping;
 mod metrics;
@@ -21,6 +21,8 @@ mod size;
 mod vma;
 
 pub use allocator::StackManager;
+pub use backend::StackBackend;
+pub(crate) use backend::StackLease;
 #[cfg(feature = "allocator-benchmark")]
 pub use benchmark_metrics::{StackBenchmarkMetrics, StackBenchmarkSnapshot};
 #[cfg(feature = "allocator-benchmark")]
@@ -30,7 +32,6 @@ pub use block_experimental::{
 };
 pub use config::{DEFAULT_VMA_SAFETY_MARGIN, StackConfig, VmaPreflightConfig};
 pub use error::StackError;
-#[cfg(feature = "allocator-benchmark")]
 pub use go_inspired::{
     GoInspiredOptions, GoInspiredStack, GoInspiredStackManager, GoInspiredStackMetrics,
     GoInspiredTimingSnapshot, ProcessorStackCache,
@@ -155,3 +156,7 @@ mod performance_tests;
 #[cfg(test)]
 #[path = "performance_scale_tests.rs"]
 mod performance_scale_tests;
+
+#[cfg(test)]
+#[path = "backend_tests.rs"]
+mod backend_tests;

@@ -94,8 +94,8 @@ pub(super) struct SpanRecovery {
     local_slots_before_flush: u64,
     released_spans: usize,
     elapsed_ns: u128,
-    before: crate::common::Stats,
-    after: crate::common::Stats,
+    before: super::super::common::Stats,
+    after: super::super::common::Stats,
 }
 impl std::fmt::Display for SpanRecovery {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

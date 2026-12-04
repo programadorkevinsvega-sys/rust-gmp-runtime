@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fs;
 
-pub(super) fn process_memory(
+pub(crate) fn process_memory(
     page_size: usize,
 ) -> Result<(Option<u64>, Option<u64>), Box<dyn Error>> {
     let contents = fs::read_to_string("/proc/self/statm")?;

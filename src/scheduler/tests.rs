@@ -95,3 +95,6 @@ mod f5_3;
 
 #[path = "tests/f5_4.rs"]
 mod f5_4;
+
+#[path = "tests/stack_backend.rs"]
+mod stack_backend;

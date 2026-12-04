@@ -54,6 +54,8 @@ jobs:
         run: cargo clippy --lib --all-features -- -D warnings
       - name: Lint the F5 scheduler benchmark
         run: cargo clippy --bench scheduler -- -D warnings
+      - name: Lint the stack backend integration benchmark
+        run: cargo clippy --bench stack_backend_integration -- -D warnings
 
   tests:
     name: Tests
@@ -111,6 +113,40 @@ jobs:
           path: scheduler-benchmark-raw.txt
           if-no-files-found: error
           retention-days: 90
+
+  stack-backend-integration-build:
+    name: Stack backend integration benchmark build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Compile the runtime stack backend integration benchmark
+        run: cargo bench --bench stack_backend_integration --no-run
+
+  stack-backend-integration-execution:
+    name: Stack backend integration benchmark execution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Run identical Fixed and Go-inspired runtime workloads
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -o pipefail
+          cargo bench --bench stack_backend_integration 2>&1 | tee stack-backend-integration-raw.txt
+      - name: Preserve raw stack backend benchmark output
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stack-backend-integration-${{ github.event.pull_request.head.sha || github.sha }}
+          path: stack-backend-integration-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
 
   allocator-tournament-build:
     name: Allocator tournament build
