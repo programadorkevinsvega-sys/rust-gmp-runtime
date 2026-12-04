@@ -57,9 +57,11 @@ suspensión/reanudación, espera gestionada ni preemption de goroutines. No se
 comparan I/O, timers, canales, select, bloqueo del SO, TLS ni migración.
 
 Los runners compartidos introducen ruido y no garantizan frecuencia fija ni
-aislamiento físico. Antes de aceptar una conclusión se requieren al menos dos
-runs independientes del workflow con artifacts íntegros; se compararán medianas
-y dispersión entre runs por configuración. No se afirmará ganador universal ni
+aislamiento físico. Antes de aceptar una conclusión se requieren tres repeticiones independientes,
+en jobs/runners GitHub-hosted separados, sobre el mismo merge SHA congelado y
+con artifacts íntegros; se comparan la mediana de las tres medianas por
+configuración y su dispersión. Las tres repeticiones pueden ejecutarse como una
+matriz dentro de un único workflow run. No se afirmará ganador universal ni
 escalabilidad lineal a partir de una sola ejecución. Para conclusiones fuertes
 se requieren además varias máquinas/arquitecturas.
 
