@@ -81,6 +81,7 @@ pub struct Scheduler {
     next_source: AtomicUsize,
     lifecycle: Mutex<Lifecycle>,
     idle: Condvar,
+    work_available: Condvar,
     stats: SchedulerStats,
 }
 
@@ -130,6 +131,7 @@ impl Scheduler {
             next_source: AtomicUsize::new(0),
             lifecycle: Mutex::new(Lifecycle::default()),
             idle: Condvar::new(),
+            work_available: Condvar::new(),
             stats: SchedulerStats::new(worker_count),
         })
     }
