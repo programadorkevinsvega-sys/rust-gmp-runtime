@@ -300,7 +300,8 @@ jobs:
               '^demand_refill_scenario ' \
               '^stack_lifetime_sample ' \
               '^stack_lifetime_scenario ' \
-              '^retention_policy ' \\\n              '^go_cache_allocator_sample '; do
+              '^retention_policy ' \
+              '^go_cache_allocator_sample '; do
               grep -q "$marker" "$raw" || { echo "repeat $repeat missing audit output: $marker"; exit 1; }
             done
             if grep -Eq 'warning:.*(unreachable_pub|unused import)' "$raw"; then
