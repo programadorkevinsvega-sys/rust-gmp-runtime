@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Condvar, Mutex};
 
 use crate::machine::{MachineError, MachineId};
+use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
@@ -80,6 +81,7 @@ pub struct Scheduler {
     next_source: AtomicUsize,
     lifecycle: Mutex<Lifecycle>,
     idle: Condvar,
+    stats: SchedulerStats,
 }
 
 struct ActiveDispatch<'scheduler> {
@@ -128,6 +130,7 @@ impl Scheduler {
             next_source: AtomicUsize::new(0),
             lifecycle: Mutex::new(Lifecycle::default()),
             idle: Condvar::new(),
+            stats: SchedulerStats::new(worker_count),
         })
     }
 
