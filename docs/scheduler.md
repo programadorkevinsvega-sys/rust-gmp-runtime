@@ -12,12 +12,16 @@ siguiente dispatch. Mantiene como máximo un conjunto de joins pendientes acotad
 por el número de Machines y los completa antes de retornar. No es todavía un
 servicio autónomo de scheduling en segundo plano.
 
-Los workers Machine esperan comandos en su canal nativo cuando están ociosos.
-Ese parking de M no suspende ni reanuda G. La política de parking/notificación
-de un scheduler autónomo y el drenaje integral de Runtime se mantienen como
-trabajo de la siguiente etapa F5 cuando corresponda. F5 no implementa yield,
-Waiting, suspensión/reanudación, wake-up de G, bloqueo cooperativo ni
-preemption; esos mecanismos corresponden a F6.
+Los workers Machine esperan comandos en su canal nativo cuando están ociosos;
+ese comportamiento de transporte no completa por sí solo el parking/unparking
+coordinado por Scheduler. **Pendiente en F5.3:** notificación eficiente de
+workers M ociosos, prevención de despertares perdidos/contención por colas vacías
+y métricas iniciales de actividad y distribución. El drenaje integral de
+Runtime no se declara implementado por F5.2. **Pendiente en F5.4:** suite de
+aceptación de F5 y benchmark reproducible de throughput/latencia. F5.2 incluye
+pruebas funcionales y de regresión, pero no sustituye esos entregables. F5 no
+implementa yield, Waiting, suspensión/reanudación, wake-up de G, bloqueo
+cooperativo ni preemption; esos mecanismos corresponden a F6.
 
 Cambios de ownership, firmas de interfaces existentes o dirección de
 dependencias requieren revisión arquitectónica y ADR antes de tocar código.
@@ -71,7 +75,9 @@ conserva la topología M-P estable; no introduce asignación dinámica M-P.
 - **Overflow:** las colas rechazan y devuelven el WorkItem original. No descartan
   silenciosamente closures ni Routine.
 - **Fairness:** el orden local/injection/global/steal es una política inicial;
-  no promete fairness global estricta. Requiere medición y benchmarks F5.4.
+  no promete fairness global estricta. La regresión F5.2 verifica rotación básica
+  entre las cuatro fuentes; las garantías y mediciones adicionales quedan para
+  la validación y benchmark de F5.4.
 
 Se usa Mutex/std convencional. No introducir lock-free ni spinlocks sin ADR
 nuevo y revisión de ABA, memoria, reclamación y carreras.
@@ -86,11 +92,20 @@ Routine::discard con resultado de completion explícito, y después solicita
 stop/join a todos los workers Machine.
 No se mantiene el lock de lifecycle durante el dispatch ni el join de rutina.
 
-## Validación F5
+## Estado y validación por subfase
 
-Las pruebas deben cubrir publicación concurrente, colas vacías/llenas,
-overflow, selección local, stealing, fairness, shutdown concurrente con
-dispatch/admisión, entradas duplicadas entre colas y carreras de reclamación
+- **F5.1 — colas/admisión:** implementada en la base F5.1.
+- **F5.2 — selección/dispatch/balanceo:** implementada en este PR; incluye
+  selección rotativa de las cuatro fuentes, stealing acotado, reclamación
+  exclusiva, dispatch one-shot, pump finito caller-driven y shutdown coordinado.
+- **F5.3 — parking/unparking y métricas iniciales:** pendiente. Debe coordinar
+  la notificación de workers M ociosos sin polling activo ni despertares perdidos.
+- **F5.4 — aceptación y benchmark:** pendiente. Debe cerrar la matriz de pruebas
+  de F5 y producir mediciones reproducibles de throughput y latencia.
+
+La validación de F5 cubre publicación concurrente, colas vacías/llenas,
+overflow, selección local, stealing, rotación básica de fuentes, shutdown
+concurrente con dispatch/admisión, entradas duplicadas y carreras de reclamación
 de una misma G desde varios P/M. Los stress tests complementan, pero no prueban
 por sí solos, ausencia de carreras.
 
