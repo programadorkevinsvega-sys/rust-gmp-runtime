@@ -2,7 +2,7 @@ use std::error::Error;
 
 use super::published;
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
@@ -10,7 +10,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     use std::sync::mpsc;
     use std::time::Duration;
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::super::Scheduler::new(2, 4, 4, 4)?);
     let runner_scheduler = Arc::clone(&scheduler);
     let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
