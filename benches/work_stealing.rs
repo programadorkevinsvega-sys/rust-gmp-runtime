@@ -1,8 +1,8 @@
 //! Measures scheduler stealing with deliberately skewed local-queue loads.
 
 use std::error::Error;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::processor::ProcessorId;
@@ -21,11 +21,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let scheduler = Scheduler::new(WORKERS, TASK_COUNT, TASK_COUNT, TASK_COUNT)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     if processors.len() != WORKERS {
-        return Err(format!(
-            "expected {WORKERS} Processors, got {}",
-            processors.len()
-        )
-        .into());
+        return Err(format!("expected {WORKERS} Processors, got {}", processors.len()).into());
     }
     println!(
         "work_stealing workers={WORKERS} tasks={TASK_COUNT} samples={SAMPLE_COUNT} scenarios=single_victim,90_10_skew"
