@@ -21,7 +21,11 @@ concurrency:
 
 jobs:
   compare:
-    name: Linux x86_64 controlled comparison
+    name: Linux x86_64 controlled comparison (repeat ${{ matrix.repeat }})
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -65,6 +69,8 @@ jobs:
           echo "list=$selected" >> "$GITHUB_OUTPUT"
           {
             echo "commit=$GITHUB_SHA"
+            echo "pr_head_commit=${{ github.event.pull_request.head.sha }}"
+            echo "independent_repeat=${{ matrix.repeat }}"
             echo "runner_os=$RUNNER_OS"
             echo "runner_arch=$RUNNER_ARCH"
             echo "go_version=$(go version)"
@@ -94,14 +100,40 @@ jobs:
           test "$(grep -c '^go comparison sample ' go-runtime-comparison-raw.txt)" -eq 90
           test "$(grep -c '^go comparison summary ' go-runtime-comparison-raw.txt)" -eq 9
 
+      - name: Run isolated runtime diagnostics
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CPU_SET="${{ steps.cpus.outputs.list }}"
+          taskset -c "$CPU_SET" cargo bench --bench routine_lifecycle 2>&1 | tee routine-lifecycle-raw.txt
+          test "$(grep -c '^routine sample=' routine-lifecycle-raw.txt)" -eq 10
+          test "$(grep -c '^native-thread sample=' routine-lifecycle-raw.txt)" -eq 10
+          taskset -c "$CPU_SET" cargo bench --bench context_switching 2>&1 | tee context-switching-raw.txt
+          test "$(grep -c '^context_switching sample=' context-switching-raw.txt)" -eq 10
+          taskset -c "$CPU_SET" cargo bench --bench machine_dispatch_stabilized 2>&1 | tee machine-dispatch-stages-raw.txt
+          test "$(grep -c '^machine_dispatch_stabilized sample=' machine-dispatch-stages-raw.txt)" -eq 270
+          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 30
+          taskset -c "$CPU_SET" cargo bench --bench memory 2>&1 | tee memory-raw.txt
+          test "$(grep -c '^stack sample=' memory-raw.txt)" -eq 10
+          test "$(grep -c '^native-thread sample=' memory-raw.txt)" -eq 10
+          taskset -c "$CPU_SET" cargo bench --bench work_stealing 2>&1 | tee work-stealing-raw.txt
+          test "$(grep -c '^work_stealing scenario=.* sample=' work-stealing-raw.txt)" -eq 20
+
       - name: Preserve raw measurements and environment
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: rust-vs-go-runtime-${{ github.sha }}
+          name: rust-vs-go-runtime-${{ github.sha }}-repeat-${{ matrix.repeat }}
           path: |
             comparison-environment.txt
             rust-gmp-comparison-raw.txt
             go-runtime-comparison-raw.txt
+            routine-lifecycle-raw.txt
+            context-switching-raw.txt
+            machine-dispatch-stages-raw.txt
+            memory-raw.txt
+            work-stealing-raw.txt
           if-no-files-found: warn
           retention-days: 90
