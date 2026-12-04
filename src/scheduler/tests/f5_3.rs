@@ -139,12 +139,17 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
         local_owner,
         WorkItem::without_payload(published(&stacks)?),
     )?;
-    assert!(scheduler.dispatch_one()?);
-
     scheduler.submit(WorkItem::without_payload(published(&stacks)?))?;
-    assert!(scheduler.dispatch_one()?);
-
     scheduler.publish(WorkItem::without_payload(published(&stacks)?))?;
+
+    let queued = scheduler.metrics_snapshot()?;
+    assert_eq!(queued.queues.local, vec![1, 0]);
+    assert_eq!(queued.queues.injection, 1);
+    assert_eq!(queued.queues.global, 1);
+    assert_eq!(queued.queues.total, 3);
+
+    assert!(scheduler.dispatch_one()?);
+    assert!(scheduler.dispatch_one()?);
     assert!(scheduler.dispatch_one()?);
 
     // Three selections rotate the next source to stealing and the next
@@ -164,5 +169,6 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
     assert_eq!(snapshot.dispatches.completed, 4);
     assert_eq!(snapshot.dispatches.failed, 0);
     assert_eq!(snapshot.dispatches_by_machine.iter().sum::<u64>(), 4);
+    assert_eq!(snapshot.queues.total, 0);
     Ok(())
 }
