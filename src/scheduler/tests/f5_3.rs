@@ -172,3 +172,24 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
     assert_eq!(snapshot.queues.total, 0);
     Ok(())
 }
+
+#[test]
+fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
+    use std::sync::Arc;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let scheduler = Arc::new(super::super::Scheduler::new(1, 2, 2, 2)?);
+    let runner_scheduler = Arc::clone(&scheduler);
+    let (returned_tx, returned_rx) = mpsc::channel();
+    let runner = std::thread::spawn(move || {
+        let result = runner_scheduler.run_until_shutdown();
+        drop(returned_tx.send(()));
+        result
+    });
+
+    scheduler.shutdown()?;
+    returned_rx.recv_timeout(Duration::from_secs(5))?;
+    runner.join().map_err(|_| "blocking pump panicked")??;
+    Ok(())
+}
