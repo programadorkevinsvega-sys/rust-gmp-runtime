@@ -124,7 +124,7 @@ fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit() ->
     }
 
     let production = manager.production_backend()?;
-    let metrics = production.metrics()?;
+    let metrics = metrics(&production)?;
     assert_eq!(metrics.allocations, 2);
     assert_eq!(metrics.releases, 2);
     assert_eq!(metrics.active_stacks, 0);
