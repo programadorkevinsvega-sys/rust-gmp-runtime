@@ -9,7 +9,7 @@ use super::metrics::{AtomicMetrics, GoInspiredStackMetrics};
 use super::span::local_free_state;
 use super::timing::GoInspiredTimingSnapshot;
 
-/// Isolated experimental allocator using spans, global pools, and local caches.
+/// Span-backed allocator using native spans, global pools, and local caches.
 #[derive(Clone)]
 pub struct GoInspiredStackManager {
     inner: Arc<Inner>,
