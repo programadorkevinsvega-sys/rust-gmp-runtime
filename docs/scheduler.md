@@ -26,8 +26,14 @@ observaciones independientes, no una transacción global atómica. El drenaje
 integral de Runtime no se declara implementado por F5.2. **En F5.4:** se está incorporando una suite de aceptación integral con modelo
 secuencial determinista y un benchmark reproducible de throughput/latencia.
 Las pruebas de F5.2/F5.3 son regresiones de subfase y no sustituyen la puerta
-final. El benchmark mide el Scheduler G-M-P; las mediciones históricas de
-Machine dispatch y allocator no se presentan como rendimiento del Scheduler. F5 no implementa yield, Waiting, suspensión/reanudación,
+final. El benchmark F5 prepara cada Routine y su stack mediante el backend de
+producción Go-inspired antes de admitirla; por eso `prepare_ns` y
+`end_to_end_ns` incluyen creación/adquisición del stack, mientras `submit_ns` y
+`dispatch_ns` separan las otras etapas instrumentadas. Es una medición
+end-to-end del flujo F5 con su backend real, no una medición aislada del coste
+interno del scheduler ni un sustituto de los benchmarks específicos del
+allocator. Las mediciones históricas de Machine dispatch y allocator no se
+presentan como rendimiento aislado del Scheduler. F5 no implementa yield, Waiting, suspensión/reanudación,
 wake-up de G, bloqueo cooperativo ni preemption; esos mecanismos corresponden
 a F6.
 
