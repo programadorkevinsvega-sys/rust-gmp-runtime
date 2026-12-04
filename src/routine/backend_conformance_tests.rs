@@ -17,15 +17,14 @@ fn backends() -> Result<(StackManager, StackBackend, StackBackend), Box<dyn Erro
 }
 
 #[test]
-fn both_backends_finalize_panicking_routines_and_release_their_leases()
--> Result<(), Box<dyn Error>> {
+fn both_backends_finalize_panicking_routines_and_release_their_leases() -> Result<(), Box<dyn Error>>
+{
     let (fixed_manager, fixed, go) = backends()?;
     for backend in [&fixed, &go] {
         let routine = Routine::new_with_backend(backend, RoutineMetadata::new())?;
         routine.publish()?;
-        let result = routine.run_once(|| {
-            std::panic::resume_unwind(Box::new("backend conformance panic"))
-        });
+        let result =
+            routine.run_once(|| std::panic::resume_unwind(Box::new("backend conformance panic")));
         assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
         assert_eq!(routine.state()?, RoutineState::Dead);
         drop(routine);
@@ -38,8 +37,7 @@ fn both_backends_finalize_panicking_routines_and_release_their_leases()
 }
 
 #[test]
-fn both_backends_support_concurrent_independent_routine_ownership()
--> Result<(), Box<dyn Error>> {
+fn both_backends_support_concurrent_independent_routine_ownership() -> Result<(), Box<dyn Error>> {
     let (fixed_manager, fixed, go) = backends()?;
     let go_manager = match &go {
         StackBackend::GoInspired(manager) => Some(manager.clone()),
