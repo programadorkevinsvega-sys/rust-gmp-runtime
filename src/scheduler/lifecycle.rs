@@ -101,6 +101,7 @@ impl Scheduler {
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             lifecycle.closed = true;
+            self.work_available.notify_all();
             while lifecycle.active_dispatches != 0 {
                 lifecycle = self
                     .idle
