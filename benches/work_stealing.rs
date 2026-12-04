@@ -97,6 +97,19 @@ fn run_scenario(
             .failed
             .saturating_sub(before.dispatches.failed);
         let observed = executed.load(Ordering::Relaxed);
+        let dispatches_by_worker = after
+            .dispatches_by_machine
+            .iter()
+            .zip(before.dispatches_by_machine.iter())
+            .map(|(after, before)| after.saturating_sub(*before))
+            .collect::<Vec<_>>();
+        let worker_total = dispatches_by_worker.iter().sum::<u64>();
+        let migrated_dispatches = dispatches_by_worker.iter().skip(1).sum::<u64>();
+        if worker_total != TASK_COUNT as u64 || migrated_dispatches == 0 {
+            return Err(format!(
+                "{name} sample {sample}: dispatches_by_worker={dispatches_by_worker:?}, migrated_dispatches={migrated_dispatches}, expected all tasks to be dispatched and at least one to migrate away from the admission workers"
+            ).into());
+        }
         if dispatched != TASK_COUNT
             || completed != TASK_COUNT as u64
             || attempted != TASK_COUNT as u64
@@ -111,7 +124,7 @@ fn run_scenario(
         total_steals = total_steals.saturating_add(steals);
         elapsed.push(duration);
         println!(
-            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} tasks_per_second={:.2} completed={} executed={}",
+            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
