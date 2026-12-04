@@ -152,7 +152,7 @@ fn counters(backend: &StackBackend) -> Result<Counters, Box<dyn Error>> {
                 active: metrics.active_stacks,
                 cache_hits: metrics.cache_hits,
                 cache_misses: metrics.cache_misses,
-                cache_refills: metrics.cache_refill_requests,
+                cache_refills: metrics.cache_refills,
                 cache_refill_slots: metrics.cache_refill_slots,
             })
         }
