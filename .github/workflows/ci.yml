@@ -101,4 +101,13 @@ jobs:
       - name: Run the reproducible F5 scheduler benchmark
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: cargo bench --bench scheduler
+        run: |
+          set -o pipefail
+          cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
+      - name: Preserve raw scheduler benchmark output
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: scheduler-benchmark-${{ github.event.pull_request.head.sha || github.sha }}
+          path: scheduler-benchmark-raw.txt
+          if-no-files-found: error
+          retention-days: 90
