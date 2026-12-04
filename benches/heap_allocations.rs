@@ -191,7 +191,6 @@ fn process_rss_bytes() -> Option<u64> {
     let kib = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
     Some(kib.saturating_mul(1024))
 }
-
 fn production_metrics(stacks: &StackManager) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
     let backend = stacks.production_backend()?;
     match backend {
