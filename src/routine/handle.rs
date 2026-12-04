@@ -29,7 +29,11 @@ pub(crate) struct RoutineInner {
 }
 
 impl Routine {
-    /// Allocates a routine identity and its stack, initially in `Created`.
+    /// Allocates a routine through the legacy Fixed Stack compatibility path.
+    ///
+    /// New production code should create one `StackBackend::production` backend
+    /// for the runtime lifetime and use `Routine::new_production` so Go-inspired
+    /// caches and pools are shared across routines.
     ///
     /// # Errors
     ///
@@ -40,6 +44,22 @@ impl Routine {
         metadata: RoutineMetadata,
     ) -> Result<Self, RoutineError> {
         Self::new_with_backend(&StackBackend::fixed(stack_manager.clone()), metadata)
+    }
+
+    /// Allocates a routine using the production backend.
+    ///
+    /// Pass the same backend instance to all routines in a runtime. This keeps
+    /// Go-inspired's manager, global pool, metrics, and per-thread caches shared.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the identifier cannot be allocated, the selected
+    /// backend cannot reserve a stack, or the context bounds are invalid.
+    pub fn new_production(
+        backend: &StackBackend,
+        metadata: RoutineMetadata,
+    ) -> Result<Self, RoutineError> {
+        Self::new_with_backend(backend, metadata)
     }
 
     /// Allocates a routine using the selected stack backend.

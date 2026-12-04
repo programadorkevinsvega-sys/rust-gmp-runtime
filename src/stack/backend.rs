@@ -14,8 +14,8 @@ use cache::{flush_current_thread_cache, with_go_inspired_cache};
 /// Selects the allocator used when a routine acquires its stack.
 ///
 /// Both backends provide the same stable-address and guard-page contract.
-/// The Fixed backend remains the default; Go-inspired can be selected for
-/// controlled testing and comparative measurements.
+/// Go-inspired is the production backend; Fixed remains available for
+/// compatibility, explicit selection, and comparative measurements.
 #[derive(Clone)]
 pub enum StackBackend {
     /// Individually mapped stacks with one guard page per stack.
@@ -25,6 +25,31 @@ pub enum StackBackend {
 }
 
 impl StackBackend {
+    /// Creates the production stack backend (Go-inspired).
+    ///
+    /// Keep one instance for the runtime lifetime and pass it to every routine
+    /// so backend-owned per-thread caches and global pools are shared.
+    /// Fixed remains available through `StackBackend::fixed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the target, stack size, or allocator layout is invalid.
+    pub fn production(config: StackConfig) -> Result<Self, StackError> {
+        Self::go_inspired(config)
+    }
+
+    /// Creates the production backend with explicit span/cache options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the target, stack size, or allocator layout is invalid.
+    pub fn production_with_options(
+        config: StackConfig,
+        options: GoInspiredOptions,
+    ) -> Result<Self, StackError> {
+        Self::go_inspired_with_options(config, options)
+    }
+
     /// Uses an existing Fixed Stack manager.
     pub fn fixed(manager: StackManager) -> Self {
         Self::Fixed(manager)

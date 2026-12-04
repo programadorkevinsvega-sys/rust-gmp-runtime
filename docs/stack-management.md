@@ -140,3 +140,10 @@ No existe reutilización que probar por la decisión inicial sin pool. La prueba
 de guardia comprueba un fault en el límite, pero no demuestra overflow al
 ejecutar código en el stack de una rutina. Recursión, variables locales grandes
 y formato/`println!` requieren el context switching de F3.
+
+
+## Motor de producción actual
+
+Go-inspired es el motor de producción predeterminado para nuevas integraciones. El runtime debe crear una sola instancia compartida mediante `StackBackend::production(StackConfig)` y crear rutinas con `Routine::new_production(&backend, metadata)`. Mantener esa instancia viva permite reutilizar el pool global y las cachés locales por hilo entre rutinas.
+
+Fixed Stack no se elimina: continúa disponible mediante `StackBackend::fixed(StackManager)` y `Routine::new_with_backend()`. El constructor histórico `Routine::new(&StackManager, metadata)` se conserva como compatibilidad y sigue seleccionando Fixed de forma explícita; las nuevas integraciones de producción deben usar `new_production`.
