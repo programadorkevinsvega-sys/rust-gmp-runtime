@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
       - name: Check forbidden patterns
         env:
-          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
         run: ./scripts/check-forbidden.sh
 
   architecture:
