@@ -36,7 +36,7 @@ pub(super) fn with_go_inspired_cache<T>(
             };
             operation(cache)
         })
-        .map_err(|_| StackError::MetricsInvariant {
+        .map_err(|error| StackError::MetricsInvariant {
             operation: "access the current thread's Go-inspired cache",
             observed: error.to_string(),
         })?
@@ -51,7 +51,7 @@ pub(super) fn flush_current_thread_cache(
         .try_with(|caches| {
             let mut caches = caches.try_borrow_mut().map_err(|_| StackError::MetricsInvariant {
                 operation: "borrow the current thread's Go-inspired cache for flush",
-                observed: "cache registry is already borrowed".to_owned(),
+                observed: error.to_string(),
             })?;
             match caches.remove(&key) {
                 Some(mut cache) => cache.flush_cache(),
@@ -60,6 +60,6 @@ pub(super) fn flush_current_thread_cache(
         })
         .map_err(|_| StackError::MetricsInvariant {
             operation: "access the current thread's Go-inspired cache for flush",
-            observed: "thread-local cache registry is unavailable".to_owned(),
+            observed: error.to_string(),
         })?
 }
