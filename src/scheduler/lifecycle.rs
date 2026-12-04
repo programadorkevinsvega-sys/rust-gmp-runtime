@@ -58,6 +58,11 @@ impl Scheduler {
             .map_err(SchedulerError::Machine)?;
         let mut workers = WorkerActivity::default();
         for machine in &machines {
+            workers.park_transitions = workers.park_transitions.saturating_add(machine.park_transitions);
+            workers.wake_transitions = workers.wake_transitions.saturating_add(machine.wake_transitions);
+            workers.completed_dispatches = workers
+                .completed_dispatches
+                .saturating_add(machine.completed_dispatches);
             match &machine.state {
                 MachineState::Starting => workers.starting += 1,
                 MachineState::Idle => workers.parked += 1,
