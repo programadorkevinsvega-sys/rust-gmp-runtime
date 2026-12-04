@@ -127,3 +127,33 @@ por sí solos, ausencia de carreras.
 F5 planifica G runnable y ejecuta la ruta one-shot hasta finalización. No
 implementa yield_now, cesión Running -> Runnable, Waiting, suspensión,
 reanudación, wake-up de G, bloqueo cooperativo ni preemption. Corresponden a F6.
+
+
+## Límite obligatorio: Scheduler y stack backends
+
+El Scheduler no es un gestor de memoria y no participa en el ciclo de vida
+interno de los stacks. Sus responsabilidades terminan en admisión, política de
+selección, distribución y coordinación del trabajo. No solicita liberaciones,
+no administra caches, no inspecciona allocators ni decide cuándo reciclar
+stacks.
+
+- Routine conserva el lease nativo durante su ciclo de vida.
+- Fixed Stack conserva mappings individuales, guard pages, VMA
+  admission/preflight, accounting y release.
+- Go-inspired conserva spans, slots, pools, caches locales propias, accounting,
+  sincronización y release.
+- Machine gestiona workers y ejecución; Processor gestiona colas y coordinación
+  de ejecución. Ninguno de ellos administra memoria de stacks.
+- La integración común solo solicita un stack al backend seleccionado, lee los
+  límites validados para el contexto y conserva el lease nativo.
+- Las caches pertenecen al backend. No imponer afinidad ni restringir
+  migración/work stealing por cache; cuando no pueda garantizarse retorno
+  seguro al origen, se usa la ruta nativa de pool global/release.
+- No añadir locks, allocations, cache lookups ni dispatch de backend a hot
+  paths de scheduler/dispatch/context switch sin benchmark que demuestre
+  necesidad y beneficio.
+
+Este límite es transversal a F5 y a todas las fases posteriores. La especificación
+normativa está en [SPEC Parte XXIII](../SPEC.md), las reglas en
+[55-stack-backends](../agente_rules.d/55-stack-backends.md), y la decisión
+arquitectónica en [ADR 011](./decisions/011-stack-backend-ownership.md).
