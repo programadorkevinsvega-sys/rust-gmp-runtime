@@ -114,8 +114,7 @@ fn run_batch(
                     .map_err(|error| error.to_string())?;
                 routine.publish().map_err(|error| error.to_string())?;
                 routine
-                    .try_start()
-                    .and_then(|permit| permit.complete())
+                    .run_once(|| {})
                     .map_err(|error| error.to_string())?;
                 drop(routine);
             }
