@@ -1,0 +1,94 @@
+name: Rust vs Go runtime comparison
+
+on:
+  pull_request:
+    paths:
+      - "benches/**"
+      - "benchmarks/go-runtime-comparison/**"
+      - "docs/benchmarks/go-runtime-comparison.md"
+      - ".github/workflows/go-runtime-comparison.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-runtime-comparison-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    name: Linux x86_64 controlled comparison
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Verify runner and Go installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          command -v go >/dev/null
+          command -v taskset >/dev/null
+          go version
+          nproc
+          lscpu
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Select four available CPUs
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+
+      - name: Run Rust GMP scheduler benchmark
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          taskset -c "${{ steps.cpus.outputs.list }}" cargo bench --bench scheduler 2>&1 | tee rust-gmp-comparison-raw.txt
+          test "$(grep -c '^scheduler sample ' rust-gmp-comparison-raw.txt)" -eq 90
+          test "$(grep -c '^scheduler summary ' rust-gmp-comparison-raw.txt)" -eq 9
+
+      - name: Run Go runtime goroutine baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          taskset -c "${{ steps.cpus.outputs.list }}" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee go-runtime-comparison-raw.txt
+          test "$(grep -c '^go comparison sample ' go-runtime-comparison-raw.txt)" -eq 90
+          test "$(grep -c '^go comparison summary ' go-runtime-comparison-raw.txt)" -eq 9
+
+      - name: Preserve raw measurements and environment
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: rust-vs-go-runtime-${{ github.sha }}
+          path: |
+            rust-gmp-comparison-raw.txt
+            go-runtime-comparison-raw.txt
+          if-no-files-found: warn
+          retention-days: 90
