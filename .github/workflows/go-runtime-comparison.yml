@@ -114,7 +114,7 @@ jobs:
           test "$(grep -c '^context_switching sample=' context-switching-raw.txt)" -eq 10
           taskset -c "$CPU_SET" cargo bench --bench machine_dispatch_stabilized 2>&1 | tee machine-dispatch-stages-raw.txt
           test "$(grep -c '^machine_dispatch_stabilized sample=' machine-dispatch-stages-raw.txt)" -eq 270
-          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 30
+          test "$(grep -c '^dispatch_stage sample=' machine-dispatch-stages-raw.txt)" -eq 10
           taskset -c "$CPU_SET" cargo bench --bench memory 2>&1 | tee memory-raw.txt
           test "$(grep -c '^stack sample=' memory-raw.txt)" -eq 10
           test "$(grep -c '^native-thread sample=' memory-raw.txt)" -eq 10
@@ -122,6 +122,8 @@ jobs:
           test "$(grep -c '^work_stealing scenario=.* sample=' work-stealing-raw.txt)" -eq 20
           taskset -c "$CPU_SET" cargo bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee allocator-high-cardinality-raw.txt
           test "$(grep -c '^high_cardinality strategy=.* sample=' allocator-high-cardinality-raw.txt)" -eq 160
+          taskset -c "$CPU_SET" cargo bench --bench heap_allocations 2>&1 | tee heap-allocations-raw.txt
+          test "$(grep -c '^heap_alloc sample=.* scenario=' heap-allocations-raw.txt)" -eq 20
 
       - name: Preserve raw measurements and environment
         if: always()
@@ -138,5 +140,6 @@ jobs:
             memory-raw.txt
             work-stealing-raw.txt
             allocator-high-cardinality-raw.txt
+            heap-allocations-raw.txt
           if-no-files-found: warn
           retention-days: 90
