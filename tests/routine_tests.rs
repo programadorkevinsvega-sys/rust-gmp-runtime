@@ -133,7 +133,7 @@ fn routine_retains_its_stack_until_all_handles_are_dropped() -> Result<(), Box<d
     assert_eq!(routine.metadata().name(), Some("worker"));
     assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     drop(routine);
-    assert_eq!(manager.metrics()?.active_stacks, 1);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     drop(other_handle);
     assert_eq!(manager.metrics()?.active_stacks, 0);
     Ok(())
