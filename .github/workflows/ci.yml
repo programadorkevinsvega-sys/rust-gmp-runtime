@@ -188,7 +188,7 @@ jobs:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          printf 'candidate_commit=%s\\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
+          printf 'candidate_commit=%s\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
           cargo bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
       - name: Preserve raw VMA measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
