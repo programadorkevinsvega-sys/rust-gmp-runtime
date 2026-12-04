@@ -72,9 +72,8 @@ impl StackBackend {
         match self {
             Self::Fixed(manager) => manager.allocate().map(StackLease::Fixed),
             Self::GoInspired(manager) => {
-                let stack = with_go_inspired_cache(manager, |cache| {
-                    manager.allocate_cached(cache)
-                })?;
+                let stack =
+                    with_go_inspired_cache(manager, |cache| manager.allocate_cached(cache))?;
                 Ok(StackLease::GoInspired {
                     stack,
                     manager: manager.clone(),
@@ -83,7 +82,6 @@ impl StackBackend {
         }
     }
 }
-
 
 impl fmt::Debug for StackBackend {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -162,4 +160,3 @@ impl fmt::Debug for StackLease {
         }
     }
 }
-
