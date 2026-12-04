@@ -56,11 +56,9 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     }
 
     scheduler.shutdown()?;
-    runner
-        .join()
-        .map_err(|payload| {
-            format!("blocking pump panicked: {}", super::panic_message(payload))
-        })??;
+    runner.join().map_err(|payload| {
+        format!("blocking pump panicked: {}", super::panic_message(payload))
+    })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.dispatches.completed, 3);
     assert_eq!(snapshot.workers.wake_transitions, 3);
