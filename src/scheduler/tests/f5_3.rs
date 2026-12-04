@@ -11,8 +11,7 @@ fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
 }
 
 #[test]
-fn parked_worker_wakes_executes_and_reports_consistent_metrics(
-) -> Result<(), Box<dyn Error>> {
+fn parked_worker_wakes_executes_and_reports_consistent_metrics() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -84,8 +83,7 @@ fn shutdown_wakes_and_joins_parked_workers() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn blocking_pump_observes_publications_without_lost_wakeups(
-) -> Result<(), Box<dyn Error>> {
+fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
 
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
