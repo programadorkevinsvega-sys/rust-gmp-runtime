@@ -2142,9 +2142,12 @@ Las caches locales son propiedad exclusiva del backend que las implementa.
 Una integración opcional debe preservar ownership exclusivo, afinidad solo si
 ya es una garantía semántica del backend y retorno seguro al origen. La
 migración de una Routine no puede provocar devolución a una cache incorrecta.
-Si no puede probarse el retorno seguro a la cache de origen, se utiliza la ruta
-nativa de liberación/pool global del backend. No imponer afinidad ni limitar
-work stealing solo para acomodar una cache.
+El adaptador del backend mantiene una cache local por hilo nativo y utiliza las
+APIs existentes allocate_cached() y release_to_cache(). Un lease migrado se
+devuelve a la cache del hilo que lo libera, nunca queda fijado al hilo de
+asignación. Si la cache local no está disponible o falla la devolución, se usa
+el Drop/pool global nativo. Las caches se vacían al terminar el hilo. No imponer
+afinidad ni limitar work stealing solo para acomodar una cache.
 
 5. Rendimiento y compatibilidad
 
