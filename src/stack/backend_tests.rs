@@ -120,10 +120,11 @@ fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit()
 -> Result<(), Box<dyn Error>>
 {
     let manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
-    for _ in 0..2 {
-        let routine = Routine::new(&manager, RoutineMetadata::new())?;
-        drop(routine);
-    }
+    let manager_clone = manager.clone();
+    let first = Routine::new(&manager, RoutineMetadata::new())?;
+    drop(first);
+    let second = Routine::new(&manager_clone, RoutineMetadata::new())?;
+    drop(second);
 
     let production = manager.production_backend()?;
     let metrics = metrics(&production)?;
