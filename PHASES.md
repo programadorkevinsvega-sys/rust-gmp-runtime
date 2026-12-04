@@ -746,10 +746,11 @@ opcional ni una optimización diferible.
    accounting, sincronización y release.
 7. La interfaz común solo solicita un stack, consulta límites validados y
    transporta el lease nativo. No comparte implementaciones ni políticas.
-8. Las caches locales pertenecen al backend que las implementa. No se impone
-   afinidad ni se restringe migración/work stealing para hacerlas funcionar.
-   Si no puede garantizarse retorno seguro a la cache de origen, se usa el
-   release path nativo del backend.
+8. Las caches locales pertenecen al backend que las implementa. El adaptador
+   mantiene caches por hilo nativo y usa allocate_cached()/release_to_cache().
+   Los leases migrados vuelven a la cache del hilo que los libera, sin afinidad
+   ni restricciones de work stealing. Si falla la ruta local, se usa el
+   Drop/pool global nativo.
 9. Prohibido introducir locks, allocations, cache lookups o backend dispatch en
    context-switch/dispatch hot paths sin mediciones comparables que demuestren
    necesidad y beneficio.
