@@ -20,13 +20,13 @@ F5 no implementa yield, transición Running -> Runnable por cesión, Waiting, su
 
 ## F5.4 en curso
 
-- Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; prueba aprobada en CI.
+- Modelo secuencial determinista con semilla fija y trazas para las cuatro fuentes; versión reforzada añadida y pendiente de revalidación CI (la versión inicial pasó).
 - Matriz integral de aceptación: ejecución única, ausencia de pérdidas/duplicados, stealing, reclamación concurrente, publicación, parking/wake-up, shutdown y consistencia de métricas.
 - Benchmark del Scheduler para cargas baja/media/alta y 1/2/4 workers, con throughput, latencia, distribución por fuente/worker y diez repeticiones; target compilado y lint aprobado; smoke execution en CI, ejecución dedicada pendiente.
 - Compilación del benchmark en CI aprobada. Workflow [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254): 7/7 jobs aprobados; suite principal 142/0/2 (passed/failed/ignored). El workflow incluye ahora un smoke benchmark en runner hospedado; sus tiempos no se usan como baseline. La ejecución dedicada y conservación de resultados brutos en entorno Linux x86_64 documentado siguen pendientes.
 - Informe final con evidencia, limitaciones y decisión de aceptación.
 
-No se declarará F5.4 cerrada hasta que la suite, el CI, la ejecución real de benchmarks y la documentación estén completos y revisados.
+El último workflow del head actual, [run #919](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47257284528), está pendiente de iniciar jobs; el baseline anterior no sustituye esa revalidación. No se declarará F5.4 cerrada hasta que la suite, el CI, la ejecución real de benchmarks y la documentación estén completos y revisados.
 
 ## Etapas de desacoplamiento
 
