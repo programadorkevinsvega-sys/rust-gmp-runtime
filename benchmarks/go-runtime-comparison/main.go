@@ -83,9 +83,7 @@ func main() {
 	for _, workers := range []int{1, 2, 4} {
 		runtime.GOMAXPROCS(workers)
 		for _, tasks := range []int{32, 128, 512} {
-			for i := 0; i < warmupTasks; i++ {
-				runBatch(warmupTasks)
-			}
+			runBatch(warmupTasks)
 			samples := make([]observation, 0, sampleCount)
 			for i := 0; i < sampleCount; i++ {
 				s := runBatch(tasks)
