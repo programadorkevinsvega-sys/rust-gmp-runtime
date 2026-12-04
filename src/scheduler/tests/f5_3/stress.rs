@@ -75,7 +75,7 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     runner
         .join()
         .map_err(|payload| {
-            format!("blocking pump panicked: {}", super::super::panic_message(payload))
+            format!("blocking pump panicked: {}", super::panic_message(payload))
         })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.queues.total, 0);
