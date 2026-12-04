@@ -104,7 +104,7 @@ fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(),
     })
     .join()
     .map_err(|panic_payload| {
-        let _ = panic_payload;
+        drop(panic_payload);
         std::io::Error::other("worker thread panicked")
     })?
     .map_err(std::io::Error::other)?;
