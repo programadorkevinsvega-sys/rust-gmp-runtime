@@ -144,6 +144,6 @@ y formato/`println!` requieren el context switching de F3.
 
 ## Motor de producción actual
 
-Go-inspired es el motor de producción predeterminado para nuevas integraciones. El runtime debe crear una sola instancia compartida mediante `StackBackend::production(StackConfig)` y crear rutinas con `Routine::new_production(&backend, metadata)`. Mantener esa instancia viva permite reutilizar el pool global y las cachés locales por hilo entre rutinas.
+Go-inspired es el motor de producción predeterminado. El constructor existente `Routine::new(&StackManager, metadata)` obtiene de forma diferida una instancia Go-inspired compartida por los clones de ese `StackManager`, reutilizando el pool global y las cachés locales por hilo entre rutinas. Las integraciones que ya gestionan un backend de larga duración también pueden usar `Routine::new_production(&backend, metadata)`.
 
-Fixed Stack no se elimina: continúa disponible mediante `StackBackend::fixed(StackManager)` y `Routine::new_with_backend()`. El constructor histórico `Routine::new(&StackManager, metadata)` se conserva como compatibilidad y sigue seleccionando Fixed de forma explícita; las nuevas integraciones de producción deben usar `new_production`.
+Fixed Stack no se elimina: continúa disponible mediante selección explícita con `StackBackend::fixed(StackManager)` y `Routine::new_with_backend()`. Ninguna llamada normal a `Routine::new` selecciona Fixed implícitamente.
