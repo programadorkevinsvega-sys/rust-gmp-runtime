@@ -36,10 +36,10 @@ func taskKernel() uint64 {
 
 func runBatch(tasks int) observation {
 	runtime.GC()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
 	latencies := make([]time.Duration, tasks)
 	results := make([]uint64, tasks)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
 	var wg sync.WaitGroup
 	wg.Add(tasks)
 	started := time.Now()
