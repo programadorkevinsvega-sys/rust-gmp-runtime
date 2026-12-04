@@ -1,4 +1,4 @@
-//! Benchmark-only stack pools with explicit Processor-owned local caches.
+//! Span-backed stack allocator with backend-owned local caches and native leases.
 
 mod admission;
 mod api;
