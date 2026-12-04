@@ -61,7 +61,7 @@ impl GoInspiredStackManager {
         Arc::as_ptr(&self.inner) as usize
     }
 
-    /// Creates an empty cache to be owned exclusively by a Processor or worker.
+    /// Creates an empty cache for exclusive use by one worker thread or backend adapter.
     ///
     /// # Errors
     ///
