@@ -38,12 +38,19 @@ allocator may absorb the existing backend policies.
 
 ## Cache ownership and migration
 
-Local caches belong exclusively to the backend that implements them. Cache
-integration must preserve exclusive ownership and safe return to the originating
-cache. Routine migration must never return a lease to the wrong Processor
-cache. Do not impose scheduler affinity or restrict work stealing solely for
-cache convenience. If safe origin-cache return cannot be guaranteed, use the
-backend's existing global-pool/native release path.
+Local caches belong exclusively to the backend that implements them. The
+runtime adapter lazily creates one existing `ProcessorStackCache` per native
+thread in backend-private thread-local storage. Allocation calls the existing
+`allocate_cached()`; lease destruction calls the existing
+`release_to_cache()`. No allocator policy or cache algorithm is duplicated.
+
+A lease may migrate freely. It is returned to the cache of the thread that
+releases it, not pinned to the thread that allocated it. This makes work
+stealing and cross-worker completion safe without a scheduler affinity rule.
+If thread-local cache access is unavailable or release fails, the still-live
+lease falls back to the Go-inspired manager's native global-pool Drop path.
+Each thread flushes its cache through the existing cache Drop implementation
+when that thread exits.
 
 ## Hot-path and compatibility invariants
 
@@ -59,13 +66,16 @@ existing backends.
 
 1. Default and all-feature builds, tests, Clippy, formatting, and docs pass.
 2. Shared conformance tests cover creation, valid bounds, execution,
-   completion, panic, concurrent use, and lease release for both backends.
+   completion, panic, concurrent use, lease migration, and lease release for
+   both backends. Go-inspired runtime tests must prove nonzero cache hits and
+   the use of both cached allocation and cached release paths.
 3. Backend-native tests continue to cover mapping/guard-page or span/slot/cache
    invariants, accounting, synchronization, and shutdown cleanup.
-4. Run original backend benchmarks with identical workloads, stack sizes,
-   worker counts, operation counts, warmups, repetitions, and machine
-   conditions. Preserve raw samples and report throughput and latency
-   distributions.
+4. Run original backend benchmarks and the runtime integration benchmark with
+   identical workloads, stack sizes, worker counts, operation counts, warmups,
+   repetitions, and machine conditions. Preserve raw samples and report
+   throughput, latency distributions, cache hits/misses/refills, and
+   allocation counts.
 5. Resolve and explain any regression against either backend's established
    workloads before acceptance.
 6. F3/F4 behavior and acceptance tests remain unchanged and green.
