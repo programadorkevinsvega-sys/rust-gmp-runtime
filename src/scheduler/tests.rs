@@ -67,6 +67,7 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    assert_eq!(scheduler.worker_count(), 1);
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
