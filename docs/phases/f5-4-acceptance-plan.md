@@ -17,7 +17,7 @@ preemption, I/O y asignación dinámica M-P.
 
 | Área | Evidencia requerida | Estado |
 |---|---|---|
-| Modelo secuencial | Traza reproducible con semilla fija sobre local, injection, global y stealing; cada operación tiene completion y ejecución contabilizada | Prueba añadida y aprobada en CI (run #891) |
+| Modelo secuencial | Traza reproducible con semilla fija sobre local, injection, global y stealing; cada operación tiene completion y ejecución contabilizada | Prueba añadida y aprobada en CI (run #900) |
 | Ejecución única | Contador por rutina igual a uno; reclamación concurrente de una G no permite doble dispatch | Regresiones F5.2 existentes; incluir en suite completa |
 | Cuatro fuentes | Contadores de selección coinciden con las rutas esperadas; rotación no omite una fuente con trabajo disponible | Regresión F5.2 existente y modelo nuevo |
 | Admisión/overflow | Capacidad acotada; rechazo devuelve WorkItem intacto; cierre rechaza admisión | Regresiones F5.1/F5.2 |
@@ -29,7 +29,7 @@ preemption, I/O y asignación dinámica M-P.
 | Fairness | Medición de rotación y declaración explícita de límites; no prometer fairness global estricta | Revisión/documentación pendiente |
 | Rendimiento | Benchmark scheduler, 1/2/4 workers, cargas 32/128/512, warm-up, diez muestras, throughput y latencias | Target compila y pasa Clippy en CI; ejecución y resultados pendientes |
 | Reproducibilidad | Commit, toolchain, CPU, kernel, governor, comandos y salida bruta persistidos | Pendiente de ejecución en host de referencia |
-| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc y compilación del benchmark | Aprobado 7/7 en run #891; 142 passed, 0 failed, 2 ignored (preexistentes) |
+| CI | Formatting, forbidden patterns, límites arquitectónicos, Clippy, tests all-features, rustdoc y compilación del benchmark | Aprobado 7/7 en run #900; 142 passed, 0 failed, 2 ignored (preexistentes) |
 
 ## Benchmark
 
@@ -55,7 +55,7 @@ ignorado o no ejecutado debe quedar explícito. No se crea F5.5.
 ## Evidencia CI inicial
 
 - PR: [#31](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/31).
-- Workflow: [run #891](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254).
+- Workflow: [run #900](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47256829254).
 - Head validado: `e704f344d7d3656d701a061288d9697b1206dc74`.
 - Jobs: 7/7 aprobados (Formatting, Documentation, Clippy, Tests all-features,
   Architectural boundaries, Forbidden patterns y Scheduler benchmark build).
