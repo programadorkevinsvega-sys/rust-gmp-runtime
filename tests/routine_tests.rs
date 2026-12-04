@@ -148,6 +148,6 @@ fn execution_permit_retains_stack_after_public_handle_is_dropped() -> Result<(),
 
     assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     permit.complete()?;
-    assert_eq!(manager.metrics()?.active_stacks, 0);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 0);
     Ok(())
 }
