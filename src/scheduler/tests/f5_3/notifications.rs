@@ -59,7 +59,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     runner
         .join()
         .map_err(|payload| {
-            format!("blocking pump panicked: {}", super::super::panic_message(payload))
+            format!("blocking pump panicked: {}", super::panic_message(payload))
         })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.dispatches.completed, 3);
@@ -94,7 +94,7 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
     runner
         .join()
         .map_err(|payload| {
-            format!("blocking pump panicked: {}", super::super::panic_message(payload))
+            format!("blocking pump panicked: {}", super::panic_message(payload))
         })??;
     Ok(())
 }
