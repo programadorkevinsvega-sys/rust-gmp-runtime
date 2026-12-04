@@ -74,6 +74,12 @@ impl AdmissionQueues {
     pub fn injection_len(&self) -> Result<usize, QueueError> {
         self.injection.len()
     }
+    pub(crate) fn global_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
+        self.global.lock_metrics_snapshot()
+    }
+    pub(crate) fn injection_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
+        self.injection.lock_metrics_snapshot()
+    }
 }
 #[cfg(test)]
 mod tests;
