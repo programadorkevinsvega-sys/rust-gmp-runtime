@@ -65,7 +65,7 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
             let result = worker
                 .join()
                 .map_err(|panic_payload| {
-                    let _ = panic_payload;
+                    drop(panic_payload);
                     std::io::Error::other("worker thread panicked")
                 })?;
             result.map_err(std::io::Error::other)?;
