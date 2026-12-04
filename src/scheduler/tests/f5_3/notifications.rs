@@ -89,10 +89,8 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
 
     scheduler.shutdown()?;
     returned_rx.recv_timeout(Duration::from_secs(5))?;
-    runner
-        .join()
-        .map_err(|payload| {
-            format!("blocking pump panicked: {}", super::panic_message(payload))
-        })??;
+    runner.join().map_err(|payload| {
+        format!("blocking pump panicked: {}", super::panic_message(payload))
+    })??;
     Ok(())
 }
