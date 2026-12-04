@@ -30,6 +30,9 @@ jobs:
           set -euo pipefail
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
+          for tool in awk date grep lscpu python3 taskset tee; do
+            command -v "$tool" >/dev/null || { echo "::error::Required host tool missing: $tool"; exit 1; }
+          done
 
           cpu_count="$(nproc)"
           if (( cpu_count < 4 )); then
