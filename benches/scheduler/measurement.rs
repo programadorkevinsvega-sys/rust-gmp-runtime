@@ -9,19 +9,27 @@ use super::workload::{admit, prepare_work, verify_execution_count};
 mod support;
 use support::{Sample, lock_metrics_delta, percentile, process_usage, report_summary};
 const SAMPLE_COUNT: usize = 10;
+const SCALE_SAMPLE_COUNT: usize = 3;
 const WARMUP_TASKS: usize = 16;
-const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
-const LOADS: [(usize, &str); 3] = [(32, "low"), (128, "medium"), (512, "high")];
+const SCALE_FLAG: &str = "RUST_GMP_RUN_SCHEDULER_SCALE";
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    for worker_count in WORKER_COUNTS {
-        for (task_count, load_name) in LOADS {
+    let workers = worker_counts()?;
+    let loads = load_points();
+    let sample_count = if std::env::var_os(SCALE_FLAG).is_some() {
+        SCALE_SAMPLE_COUNT
+    } else {
+        SAMPLE_COUNT
+    };
+
+    for worker_count in workers {
+        for &(task_count, load_name) in &loads {
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
             run_batch(&scheduler, &stacks, WARMUP_TASKS)?;
-            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            let mut samples = Vec::with_capacity(sample_count);
 
-            for sample_index in 0..SAMPLE_COUNT {
+            for sample_index in 0..sample_count {
                 let sample = measure_batch(&scheduler, &stacks, task_count)?;
                 println!(
                     "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{},steal:{} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
@@ -181,4 +189,33 @@ fn measure_batch(
         injection_lock_metrics,
         global_lock_metrics,
     })
+}
+
+
+fn worker_counts() -> Result<Vec<usize>, Box<dyn Error>> {
+    let available = std::thread::available_parallelism()?.get();
+    let mut counts = Vec::new();
+    let mut count = 1usize;
+    while count < available {
+        counts.push(count);
+        count = count.checked_mul(2).ok_or("worker count overflow")?;
+    }
+    if counts.last().copied() != Some(available) {
+        counts.push(available);
+    }
+    Ok(counts)
+}
+
+fn load_points() -> Vec<(usize, &'static str)> {
+    if std::env::var_os(SCALE_FLAG).is_some() {
+        vec![
+            (1_000, "1k"),
+            (10_000, "10k"),
+            (100_000, "100k"),
+            (500_000, "500k"),
+            (1_000_000, "1m"),
+        ]
+    } else {
+        vec![(32, "low"), (128, "medium"), (512, "high")]
+    }
 }
