@@ -157,7 +157,11 @@ impl Drop for StackLease {
             // On a different worker this naturally selects that worker's cache.
             // If the cache is unavailable or release fails, GoInspiredStack's
             // own Drop safely returns the still-live lease to the global pool.
-            let _ = with_go_inspired_cache(manager, |cache| stack.release_to_cache(cache));
+            if let Err(error) =
+                with_go_inspired_cache(manager, |cache| stack.release_to_cache(cache))
+            {
+                drop(error);
+            }
         }
     }
 }
