@@ -64,4 +64,44 @@ impl Scheduler {
 
         Ok(dispatched)
     }
+    /// Blocks the calling thread while idle and dispatches work as producers
+    /// publish it. Returns after coordinated shutdown closes admission.
+    ///
+    /// The Scheduler lifecycle mutex gates both the empty-queue check and
+    /// producer publication. Waiting atomically releases that mutex, so a
+    /// publication cannot occur between the final empty check and sleeping
+    /// without also notifying this condition variable.
+    ///
+    /// This method uses the caller as the scheduling pump; it does not create
+    /// a background coordinator thread. Machine workers independently block
+    /// on their command receivers while idle.
+    ///
+    /// # Errors
+    /// Returns an error if queue selection, dispatch, or lifecycle
+    /// synchronization fails.
+    pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
+        loop {
+            let mut lifecycle = self
+                .lifecycle
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            while !lifecycle.closed && self.queued_len()? == 0 {
+                lifecycle = self
+                    .work_available
+                    .wait(lifecycle)
+                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            }
+            if lifecycle.closed {
+                return Ok(());
+            }
+            drop(lifecycle);
+
+            match self.run_until_idle(usize::MAX) {
+                Ok(_) => {}
+                Err(SchedulerError::Shutdown) => return Ok(()),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
 }
