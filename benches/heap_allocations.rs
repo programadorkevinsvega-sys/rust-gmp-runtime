@@ -120,7 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     run_scenario("work_item_create_drop", &stacks, |stacks| {
         for _ in 0..OPERATIONS {
             let routine = Routine::new(stacks, RoutineMetadata::new())?;
-            routine.discard()?;
+            routine.publish()?;
             let mut item = WorkItem::new(routine, || black_box(7_u64));
             let completion = item
                 .take_completion_handle()
