@@ -164,7 +164,6 @@ jobs:
       - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
         run: cargo bench --bench allocator_tournament --features allocator-benchmark --no-run
 
-  allocator-tournament-execution:
     name: Allocator tournament execution
     runs-on: ubuntu-latest
     steps:
