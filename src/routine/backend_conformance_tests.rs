@@ -64,7 +64,10 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
         for worker in workers {
             let result = worker
                 .join()
-                .map_err(|_| std::io::Error::other("worker thread panicked"))?;
+                .map_err(|panic_payload| {
+                    let _ = panic_payload;
+                    std::io::Error::other("worker thread panicked")
+                })?;
             result.map_err(std::io::Error::other)?;
         }
     }
@@ -100,7 +103,10 @@ fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(),
         Ok(())
     })
     .join()
-    .map_err(|_| std::io::Error::other("worker thread panicked"))?
+    .map_err(|panic_payload| {
+        let _ = panic_payload;
+        std::io::Error::other("worker thread panicked")
+    })?
     .map_err(std::io::Error::other)?;
 
     let metrics = manager.metrics()?;
