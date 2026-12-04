@@ -1,6 +1,5 @@
-use crate::stack::{GoInspiredOptions, StackConfig, StackError};
-
 use super::StackBackend;
+use crate::stack::{GoInspiredOptions, StackConfig, StackError};
 
 impl StackBackend {
     /// Creates the production stack backend (Go-inspired).
@@ -27,5 +26,4 @@ impl StackBackend {
     ) -> Result<Self, StackError> {
         Self::go_inspired_with_options(config, options)
     }
-
 }
