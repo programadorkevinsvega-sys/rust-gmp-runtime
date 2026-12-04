@@ -56,6 +56,8 @@ pub(super) fn run_go_cache_microbenchmark(stack_bytes: usize) -> Result<(), Box<
         let release_rate = cycles as f64 / (release_ns as f64 / 1_000_000_000.0);
         let round_trip_ns = allocate_ns.saturating_add(release_ns);
         let round_trip_rate = cycles as f64 / (round_trip_ns as f64 / 1_000_000_000.0);
+        let round_trip_api_rate = (cycles as f64 * 2.0)
+            / (round_trip_ns as f64 / 1_000_000_000.0);
 
         let allocation_delta = after.allocations.saturating_sub(before.allocations);
         let release_delta = after.releases.saturating_sub(before.releases);
@@ -66,7 +68,7 @@ pub(super) fn run_go_cache_microbenchmark(stack_bytes: usize) -> Result<(), Box<
         let local_free_after = cache.len();
 
         println!(
-            "go_cache_allocator_sample sample={sample} samples={samples} cycles={cycles} batch_capacity={batch_capacity} allocate_ns={allocate_ns} allocate_cached_ops_s={allocation_rate:.2} release_ns={release_ns} release_to_cache_ops_s={release_rate:.2} round_trip_ns={round_trip_ns} round_trip_ops_s={round_trip_rate:.2} allocation_delta={allocation_delta} release_delta={release_delta} cache_hit_delta={cache_hit_delta} cache_miss_delta={cache_miss_delta} refill_delta={refill_delta} active_after={active_after} local_free_after={local_free_after} instrumentation=off page_touching=off refill_in_timed_region=off"
+            "go_cache_allocator_sample sample={sample} samples={samples} cycles={cycles} batch_capacity={batch_capacity} allocate_ns={allocate_ns} allocate_cached_ops_s={allocation_rate:.2} release_ns={release_ns} release_to_cache_ops_s={release_rate:.2} round_trip_ns={round_trip_ns} round_trip_cycles_s={round_trip_rate:.2} round_trip_api_ops_s={round_trip_api_rate:.2} allocation_delta={allocation_delta} release_delta={release_delta} cache_hit_delta={cache_hit_delta} cache_miss_delta={cache_miss_delta} refill_delta={refill_delta} active_after={active_after} local_free_after={local_free_after} instrumentation=off page_touching=off refill_in_timed_region=off"
         );
 
         if allocation_delta != cycles as u64
