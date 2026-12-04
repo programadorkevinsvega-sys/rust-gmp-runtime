@@ -358,12 +358,12 @@ completo.
 
 **Objetivo:** asignar, distribuir y despachar trabajo sin busy waiting.
 
-**Estado por subfase en esta rama:** F5.1 (colas/admisión) y F5.2
-(selección/dispatch/balanceo) implementadas; F5.2 está pendiente de CI final y
-merge en PR #28. F5.3 (parking/unparking coordinado y métricas iniciales) y
-F5.4 (suite de aceptación de F5 y benchmark reproducible) siguen pendientes.
-La implementación F5.2 usa un pump finito invocado por el caller; no es un
-scheduler autónomo en segundo plano.
+**Estado por subfase:** F5.1, F5.2 y F5.3 cerradas e integradas en
+`main`. F5.3 se integró mediante PR #30 (merge commit
+`6ae042e2fd2a8033e6ef36259e86e4ab4357db74`). F5.4 —aceptación final y
+benchmarks reproducibles— está en implementación en la rama
+`phase/f5-4-acceptance-benchmarks`. El Scheduler mantiene el pump caller-driven;
+no es un servicio autónomo en segundo plano.
 
 
 ### Fronteras y contratos obligatorios (puerta de entrada de F5)
@@ -428,13 +428,18 @@ de tocar código.
 - Evitar despertares perdidos, competencia constante por colas vacías y sleeps artificiales.
 - Medir tamaño de colas, tareas por P, actividad y transiciones necesarias para diagnóstico.
 
-### 5.4. Pruebas y benchmark
-- Probar concurrencia, publicación desde otros contextos, Work Stealing, balanceo, colas vacías/overflow, fairness básica y shutdown.
-- Medir throughput y latencia de planificación con workloads reproducibles; no declarar ventaja todavía.
+### 5.4. Aceptación final, modelo secuencial y benchmarks reproducibles
+- Construir un modelo secuencial de referencia con semilla fija que genere trazas reproducibles de admisión y dispatch por las fuentes local, injection, global y stealing. Comparar cada resultado observable con el modelo; verificar ejecución exactamente una vez, ausencia de pérdida/duplicación y drenaje final.
+- Completar la matriz de aceptación de F5: FIFO/capacidades/overflow y recuperación del WorkItem; rotación de las cuatro fuentes; stealing acotado; reclamación concurrente de una misma G; publicación concurrente; carreras entre dispatch, admisión y shutdown; parking, wake-up y ausencia de wake-up perdido; workers inactivos sin polling; cancelación y cierre.
+- Analizar fairness con la política de rotación actual. Documentar explícitamente que no se promete fairness global estricta ni preemption; no cambiar la política sin evidencia y revisión arquitectónica.
+- Añadir benchmark específico del Scheduler, registrado en Cargo y sin crates externos. Medir admisión, dispatch y end-to-end; throughput, latencia por tarea y distribución por fuente/worker.
+- Cubrir cargas baja/media/alta y escalas de 1, 2 y 4 workers. Preparar el trabajo fuera de la región cronometrada, calentar, ejecutar al menos diez repeticiones y conservar salida bruta, commit, rustc, CPU, kernel, governor, comandos, mediana, máximo observado y dispersión. Con diez muestras, el máximo se etiqueta como máximo observado y no como p99 robusto.
+- Ejecutar el benchmark en Linux x86_64 con Rust 1.85.0 y recursos documentados. No convertir resultados de CI compartido en afirmaciones de rendimiento; CI compila el target y ejecuta la suite funcional.
+- Completar un informe de aceptación con matriz requisito/prueba/evidencia, resultados reales, límites, fairness, análisis de rendimiento y pendientes. No inventar resultados ni afirmar pruebas no ejecutadas.
 
-**Entregables:** Scheduler funcional G-M-P, pruebas de carga y benchmark inicial.
+**Entregables:** suite integral de aceptación F5, modelo secuencial determinista, benchmark reproducible del Scheduler, datos brutos e informe final de F5. No existe una F5.5; F6 comienza con yield/Waiting/suspensión/reanudación.
 
-**Puerta:** ninguna G se pierde, duplica o queda ejecutable en dos P; workers duermen cuando no hay trabajo.
+**Puerta:** todas las pruebas obligatorias y CI completo en verde; benchmark ejecutado y resultados reproducibles documentados; cero pérdidas/duplicados/doble ejecución; parking sin polling ni wake-up perdido; límites de fairness y del pump declarados; diff y documentación auditados. Cualquier criterio pendiente impide cerrar F5.4.
 
 ## Fase 6 — Yield, espera, wake-up y preemption
 
