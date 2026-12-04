@@ -21,7 +21,7 @@ pub struct QueueLockMetrics {
     pub contended_acquisitions: u64,
     /// Total time spent waiting after a contended try-lock.
     pub wait_ns_total: u64,
-    /// Longest observed wait after a contended try-lock.
+    /// Longest observed wait after a contended try-lock since queue creation.
     pub wait_ns_max: u64,
 }
 
