@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fs;
 use std::time::{Duration, Instant};
 
+use rust_gmp_runtime::queue::QueueLockMetrics;
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::StackManager;
 
@@ -33,6 +34,9 @@ struct Sample {
     global: u64,
     stealing: u64,
     by_worker: Vec<u64>,
+    local_lock_metrics: Vec<QueueLockMetrics>,
+    injection_lock_metrics: QueueLockMetrics,
+    global_lock_metrics: QueueLockMetrics,
 }
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
@@ -62,7 +66,10 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
                     sample.injection,
                     sample.global,
                     sample.stealing,
-                    sample.by_worker
+                    sample.by_worker,
+                    sample.local_lock_metrics,
+                    sample.injection_lock_metrics,
+                    sample.global_lock_metrics
                 );
                 samples.push(sample);
             }
@@ -165,6 +172,9 @@ fn measure_batch(
     let injection = after.selected.injection - before.selected.injection;
     let global = after.selected.global - before.selected.global;
     let stealing = after.selected.stealing - before.selected.stealing;
+    let local_lock_metrics = after.local_queue_locks.iter().zip(before.local_queue_locks.iter()).map(|(after, before)| lock_metrics_delta(*after, *before)).collect::<Vec<_>>();
+    let injection_lock_metrics = lock_metrics_delta(after.injection_queue_locks, before.injection_queue_locks);
+    let global_lock_metrics = lock_metrics_delta(after.global_queue_locks, before.global_queue_locks);
     let by_worker = after
         .dispatches_by_machine
         .iter()
@@ -203,6 +213,9 @@ fn measure_batch(
         global,
         stealing,
         by_worker,
+        local_lock_metrics,
+        injection_lock_metrics,
+        global_lock_metrics,
     })
 }
 
@@ -229,4 +242,13 @@ fn report_summary(workers: usize, load: &str, tasks: usize, samples: &[Sample]) 
         total[total.len() - 1].as_nanos(),
         total[total.len() - 1].as_nanos() - total[0].as_nanos()
     );
+}
+
+fn lock_metrics_delta(after: QueueLockMetrics, before: QueueLockMetrics) -> QueueLockMetrics {
+    QueueLockMetrics {
+        acquisitions: after.acquisitions.saturating_sub(before.acquisitions),
+        contended_acquisitions: after.contended_acquisitions.saturating_sub(before.contended_acquisitions),
+        wait_ns_total: after.wait_ns_total.saturating_sub(before.wait_ns_total),
+        wait_ns_max: after.wait_ns_max,
+    }
 }
