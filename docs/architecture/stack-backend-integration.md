@@ -50,7 +50,10 @@ stealing and cross-worker completion safe without a scheduler affinity rule.
 If thread-local cache access is unavailable or release fails, the still-live
 lease falls back to the Go-inspired manager's native global-pool Drop path.
 Each thread flushes its cache through the existing cache Drop implementation
-when that thread exits.
+when that thread exits. Long-lived application threads can explicitly call
+`StackBackend::flush_current_thread_cache()` to flush and remove their cache;
+this operation is backend-owned and does not require Scheduler or Processor
+participation.
 
 ## Hot-path and compatibility invariants
 
