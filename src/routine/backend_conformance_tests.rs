@@ -23,7 +23,9 @@ fn both_backends_finalize_panicking_routines_and_release_their_leases()
     for backend in [&fixed, &go] {
         let routine = Routine::new_with_backend(backend, RoutineMetadata::new())?;
         routine.publish()?;
-        let result = routine.run_once(|| std::panic::resume_unwind(Box::new("backend conformance panic")));
+        let result = routine.run_once(|| {
+            std::panic::resume_unwind(Box::new("backend conformance panic"))
+        });
         assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
         assert_eq!(routine.state()?, RoutineState::Dead);
         drop(routine);
@@ -50,10 +52,8 @@ fn both_backends_support_concurrent_independent_routine_ownership()
             let backend = Arc::clone(&backend);
             workers.push(thread::spawn(move || -> Result<(), String> {
                 for _ in 0..32 {
-                    let routine = Routine::new_with_backend(
-                        &backend,
-                        RoutineMetadata::new(),
-                    )
+                    let routine =
+                        Routine::new_with_backend(&backend, RoutineMetadata::new())
                     .map_err(|error| error.to_string())?;
                     let bounds = routine.stack_bounds().map_err(|error| error.to_string())?;
                     if bounds.usable_start >= bounds.usable_end {
