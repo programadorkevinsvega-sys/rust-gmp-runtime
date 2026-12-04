@@ -8,9 +8,9 @@ fn parked_worker_wakes_executes_and_reports_consistent_metrics() -> Result<(), B
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use crate::queue::WorkItem;
-    use crate::stack::{StackConfig, StackManager};
+    use crate::stack::{StackBackend, StackConfig};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 4, 4, 4)?;
     let initial = scheduler.metrics_snapshot()?;
     assert_eq!(initial.workers.parked, 1);
