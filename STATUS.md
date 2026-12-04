@@ -35,6 +35,14 @@ No se declarará F5.4 cerrada hasta que la suite, el CI, la ejecución real de b
 - Etapa 3 — Machine ↔ Processor: cerrada e integrada (PR #18).
 - Etapa 4 — Stack ↔ Platform: cerrada e integrada (PR #23).
 
+## Evidencia histórica de integración
+
+- Etapa 1 — Context ↔ Routine: [PR #11](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/11).
+- Etapa 2 — Processor ↔ Scheduler / Machine routing: [PR #17](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/17), merge commit `5a7c69aa5a79a23d87eab902d8c32e50585a113c`.
+- Etapa 3 — Machine ↔ Processor: [PR #18](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/18), merge commit `5e422823a3a45cafacbb9ad39ebc0f442cb14cfd`; CI post-merge run #311, 6/6 jobs.
+- Etapa 4 — Stack ↔ Platform: [PR #23](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/23), merge commit `0849aaf7066713a91898aed4bd5d3c18410efd7e`; CI post-merge run #417, 7/7 jobs.
+- F5.3: [PR #30](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/30), merge commit `6ae042e2fd2a8033e6ef36259e86e4ab4357db74`; CI 6/6 jobs, 141 passed, 0 failed, 2 ignored.
+
 ## Estado de implementación y plataforma
 
 - En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo, retorna al stack del worker y entrega resultado/panic mediante join handle.
