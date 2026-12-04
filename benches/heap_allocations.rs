@@ -135,8 +135,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if final_metrics.active_mappings != 0 || final_metrics.active_stacks != 0 {
         return Err(format!(
             "heap allocation benchmark leaked stack mappings: active_stacks={} active_mappings={}",
-            final_metrics.active_stacks,
-            final_metrics.active_mappings
+            final_metrics.active_stacks, final_metrics.active_mappings
         )
         .into());
     }
@@ -170,9 +169,7 @@ fn run_scenario(
         let stack_releases = stack_after
             .released_stacks
             .saturating_sub(stack_before.released_stacks);
-        if stack_allocations != OPERATIONS as u64
-            || stack_releases != stack_allocations
-        {
+        if stack_allocations != OPERATIONS as u64 || stack_releases != stack_allocations {
             return Err(format!(
                 "{name} sample {sample}: stack allocations={stack_allocations}, releases={stack_releases}",
             )
