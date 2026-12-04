@@ -99,8 +99,8 @@ fn explicit_current_thread_flush_returns_cached_slots_to_global_pool() -> Result
 #[test]
 fn production_factory_selects_go_inspired_and_keeps_fixed_selectable() -> Result<(), Box<dyn Error>> {
     let production = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    assert!(matches!(production, StackBackend::GoInspired(_)));
-    let fixed_manager = super::super::StackManager::new(StackConfig::new(32 * 1024)?)?;
+    assert!(matches!(&production, StackBackend::GoInspired(_)));
+    let fixed_manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
     let fixed = StackBackend::fixed(fixed_manager);
     assert!(matches!(fixed, StackBackend::Fixed(_)));
     let lease = production.allocate()?;
