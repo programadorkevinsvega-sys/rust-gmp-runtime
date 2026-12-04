@@ -434,7 +434,7 @@ de tocar código.
 - Analizar fairness con la política de rotación actual. Documentar explícitamente que no se promete fairness global estricta ni preemption; no cambiar la política sin evidencia y revisión arquitectónica.
 - Añadir benchmark específico del Scheduler, registrado en Cargo y sin crates externos. Medir admisión, dispatch y end-to-end; throughput, latencia por tarea y distribución por fuente/worker.
 - Cubrir cargas baja/media/alta y escalas de 1, 2 y 4 workers. Preparar el trabajo fuera de la región cronometrada, calentar, ejecutar al menos diez repeticiones y conservar salida bruta, commit, rustc, CPU, kernel, governor, comandos, mediana, máximo observado y dispersión. Con diez muestras, el máximo se etiqueta como máximo observado y no como p99 robusto.
-- Ejecutar el benchmark en Linux x86_64 con Rust 1.85.0 y recursos documentados. No convertir resultados de CI compartido en afirmaciones de rendimiento; CI compila el target y ejecuta la suite funcional.
+- Ejecutar el benchmark en Linux x86_64 con Rust 1.85.0 y recursos documentados. CI compila y ejecuta un smoke benchmark para validar el flujo; no convertir sus tiempos compartidos en afirmaciones de rendimiento. Conservar resultados de aceptación de una ejecución dedicada.
 - Completar un informe de aceptación con matriz requisito/prueba/evidencia, resultados reales, límites, fairness, análisis de rendimiento y pendientes. No inventar resultados ni afirmar pruebas no ejecutadas.
 
 **Entregables:** suite integral de aceptación F5, modelo secuencial determinista, benchmark reproducible del Scheduler, datos brutos e informe final de F5. No existe una F5.5; F6 comienza con yield/Waiting/suspensión/reanudación.
