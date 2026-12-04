@@ -59,7 +59,17 @@ jobs:
             echo "load_average=$(cat /proc/loadavg)"
             lscpu
             free -h
+            echo "vm_max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
           } | tee scheduler-cardinality-environment.txt
+
+      - name: Raise and record the host VMA limit for million-routine testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=4194304
+          actual="$(cat /proc/sys/vm/max_map_count)"
+          test "$actual" -ge 3000000
+          echo "vm_max_map_count_after=$actual" | tee -a scheduler-cardinality-environment.txt
 
       - name: Run opt-in cardinality matrix (1k, 10k, 100k, 500k, 1m)
         shell: bash
