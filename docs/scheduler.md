@@ -43,10 +43,13 @@ dependencias requieren revisión arquitectónica y ADR antes de tocar código.
 ## Capacidad de workers y escalabilidad
 
 `Scheduler::new(workers, local_capacity, global_capacity, injection_capacity)` conserva el control explícito. `Scheduler::for_host(local_capacity, global_capacity, injection_capacity)` detecta
-`std::thread::available_parallelism()` y crea un Machine nativo por CPU lógico visible
-para el proceso, respetando los límites que exponga el sistema operativo o el
-contenedor. `worker_count()` permite inspeccionar la topología resultante. No existe
-un límite global fijo de cuatro workers.
+`std::thread::available_parallelism()` y crea un Machine nativo por cada CPU
+lógico que reporte la plataforma como disponible. Es la detección estándar de
+Rust y no un límite fijo; las cuotas/afinidades especiales del entorno pueden
+no reflejarse por igual en todas las plataformas, por lo que `Scheduler::new`
+sigue disponible para fijar explícitamente el número de workers. `worker_count()`
+permite inspeccionar la topología resultante. No existe un límite global fijo
+de cuatro workers.
 
 Las capacidades de colas siguen siendo explícitas y configurables; no se
 confunden con un máximo de rutinas del runtime. Cuando una cola alcanza su
