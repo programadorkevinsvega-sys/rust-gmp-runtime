@@ -151,7 +151,8 @@ impl Scheduler {
         injection_queue_capacity: usize,
     ) -> Result<Self, SchedulerError> {
         let worker_count = std::thread::available_parallelism()
-            .map_err(ProcessorError::ParallelismUnavailable)?
+            .map_err(ProcessorError::ParallelismUnavailable)
+            .map_err(SchedulerError::Processor)?
             .get();
         Self::new(
             worker_count,
