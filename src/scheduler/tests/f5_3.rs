@@ -102,7 +102,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(1) {
         drop(scheduler.shutdown());
         drop(runner.join());
-        return Err("blocking pump did not execute the first publication".into());
+        return Err("blocking pump did not execute the injection publication".into());
     }
 
     // The runner may be returning from its first finite pump or already
@@ -111,19 +111,37 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     let second = WorkItem::new(published(&stacks)?, move || {
         drop(second_signal.send(2));
     });
-    scheduler.submit(second)?;
+    scheduler.publish(second)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(2) {
         drop(scheduler.shutdown());
         drop(runner.join());
-        return Err("blocking pump lost the second publication wake-up".into());
+        return Err("blocking pump lost the global publication wake-up".into());
+    }
+
+    let processor = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("processor missing")?;
+    let third_signal = executed_tx.clone();
+    let third = WorkItem::new(published(&stacks)?, move || {
+        drop(third_signal.send(3));
+    });
+    scheduler.enqueue_local(processor, third)?;
+    if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(3) {
+        drop(scheduler.shutdown());
+        drop(runner.join());
+        return Err("blocking pump lost the local publication wake-up".into());
     }
 
     scheduler.shutdown()?;
     runner.join().map_err(|_| "blocking pump panicked")??;
     let snapshot = scheduler.metrics_snapshot()?;
-    assert_eq!(snapshot.dispatches.completed, 2);
-    assert_eq!(snapshot.workers.wake_transitions, 2);
-    assert_eq!(snapshot.workers.completed_dispatches, 2);
+    assert_eq!(snapshot.dispatches.completed, 3);
+    assert_eq!(snapshot.workers.wake_transitions, 3);
+    assert_eq!(snapshot.workers.completed_dispatches, 3);
+    assert_eq!(snapshot.selected.injection, 1);
+    assert_eq!(snapshot.selected.global, 1);
+    assert_eq!(snapshot.selected.local, 1);
     assert_eq!(snapshot.queues.total, 0);
     Ok(())
 }
