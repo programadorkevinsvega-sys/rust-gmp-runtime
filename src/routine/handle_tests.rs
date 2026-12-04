@@ -57,3 +57,38 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     );
     Ok(())
 }
+
+
+#[test]
+fn both_stack_backends_share_the_same_routine_execution_contract() -> Result<(), Box<dyn Error>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    use crate::stack::{GoInspiredOptions, StackBackend};
+
+    let config = StackConfig::new(32 * 1024)?;
+    let fixed = StackManager::new(config)?;
+    let go_inspired = StackBackend::go_inspired_with_options(
+        config,
+        GoInspiredOptions::default().with_slots_per_span(8),
+    )?;
+
+    for backend in [StackBackend::fixed(fixed), go_inspired] {
+        let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
+        let bounds = routine.stack_bounds()?;
+        assert!(bounds.guard_start < bounds.guard_end);
+        assert_eq!(bounds.guard_end, bounds.usable_start);
+        assert!(bounds.usable_start < bounds.usable_end);
+
+        let executions = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&executions);
+        routine.publish()?;
+        routine.run_once(move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+        })?;
+
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+        assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    }
+    Ok(())
+}
