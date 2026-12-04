@@ -1,6 +1,6 @@
 use super::{Routine, RoutineInner, RoutineLifecycle};
 use crate::routine::{RoutineError, RoutineMetadata};
-use crate::stack::{StackBackend, StackConfig, StackLease, StackManager};
+use crate::stack::{StackBackend, StackManager};
 use super::super::context_storage::RoutineContext;
 
 impl Routine {
