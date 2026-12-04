@@ -47,7 +47,10 @@ pub(super) fn prepare_work(
             std::hint::black_box(value);
             observed.fetch_add(1, Ordering::Relaxed);
         });
-        completions.push(item.take_completion_handle().ok_or("completion handle missing")?);
+        completions.push(
+            item.take_completion_handle()
+                .ok_or("completion handle missing")?,
+        );
         let admission = match index % 3 {
             0 => Admission::Local(local_processor),
             1 => Admission::Injection,
