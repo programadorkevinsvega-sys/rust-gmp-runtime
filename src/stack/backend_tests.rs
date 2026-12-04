@@ -116,9 +116,7 @@ fn production_factory_selects_go_inspired_and_keeps_fixed_selectable() -> Result
 }
 
 #[test]
-fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit()
--> Result<(), Box<dyn Error>>
-{
+fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit() -> Result<(), Box<dyn Error>> {
     let manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
     let manager_clone = manager.clone();
     let first = Routine::new(&manager, RoutineMetadata::new())?;
