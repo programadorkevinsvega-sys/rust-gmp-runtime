@@ -44,8 +44,10 @@ commit: [run #311, 6/6](https://github.com/programadorkevinsvega-sys/rust-gmp-ru
 
 - En Linux x86_64, cada worker ejecuta una G una sola vez en stack alternativo,
   retorna al stack del worker y entrega resultado/panic por join handle.
-- MachineManager transporta a MachineId explícito y no selecciona destino. No
-  existe yield/reanudación, scheduler general, balanceo ni runtime M:N funcional.
+- MachineManager transporta a MachineId explícito y no selecciona destino.
+  Scheduler F5.2 aporta selección acotada, dispatch y balanceo mediante stealing
+  en PR #28; todavía no hay scheduler autónomo, yield/reanudación ni runtime M:N
+  funcional completo.
 - Context switching específico de Linux x86_64/System V AMD64; no se declara
   soporte para otras plataformas.
 - Los archivos Rust de scaffold con comentarios no implementan funcionalidades.
