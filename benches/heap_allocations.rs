@@ -68,9 +68,13 @@ unsafe impl GlobalAlloc for CountingAllocator {
         if !resized.is_null() {
             REALLOCATIONS.fetch_add(1, Ordering::Relaxed);
             if new_size >= layout.size() {
-                record_alloc(new_size - layout.size());
+                let growth = (new_size - layout.size()) as u64;
+                ALLOCATED_BYTES.fetch_add(growth, Ordering::Relaxed);
+                LIVE_BYTES.fetch_add(growth, Ordering::Relaxed);
             } else {
-                record_free(layout.size() - new_size);
+                let shrink = (layout.size() - new_size) as u64;
+                FREED_BYTES.fetch_add(shrink, Ordering::Relaxed);
+                LIVE_BYTES.fetch_sub(shrink, Ordering::Relaxed);
             }
         }
         resized
@@ -166,7 +170,7 @@ fn run_scenario(
         let stack_releases = stack_after
             .released_stacks
             .saturating_sub(stack_before.released_stacks);
-        if stack_allocations != (OPERATIONS * if name == "routine_create_discard_drop" { 1 } else { 1 }) as u64
+        if stack_allocations != OPERATIONS as u64
             || stack_releases != stack_allocations
         {
             return Err(format!(
