@@ -49,7 +49,7 @@ pub(super) fn flush_current_thread_cache(
     let key = manager.cache_key();
     GO_INSPIRED_CACHES
         .try_with(|caches| {
-            let mut caches = caches.try_borrow_mut().map_err(|_| StackError::MetricsInvariant {
+            let mut caches = caches.try_borrow_mut().map_err(|error| StackError::MetricsInvariant {
                 operation: "borrow the current thread's Go-inspired cache for flush",
                 observed: error.to_string(),
             })?;
@@ -58,7 +58,7 @@ pub(super) fn flush_current_thread_cache(
                 None => Ok(0),
             }
         })
-        .map_err(|_| StackError::MetricsInvariant {
+        .map_err(|error| StackError::MetricsInvariant {
             operation: "access the current thread's Go-inspired cache for flush",
             observed: error.to_string(),
         })?
