@@ -125,7 +125,8 @@ fn assert_admission_races_shutdown(path: AdmissionPath) -> Result<(), Box<dyn Er
             .processor_ids()
             .next()
             .ok_or("processor missing")?;
-        let routine = published(&StackManager::new(StackConfig::new(32 * 1024)?)?)?;
+        let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+        let routine = published(&stacks)?;
         let mut item = WorkItem::new(routine.clone(), || {});
         let completion = item
             .take_completion_handle()
