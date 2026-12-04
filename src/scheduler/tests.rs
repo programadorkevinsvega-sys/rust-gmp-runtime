@@ -88,6 +88,16 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     Ok(())
 }
 
+#[test]
+fn scheduler_for_host_uses_reported_parallelism() -> Result<(), Box<dyn Error>> {
+    let expected_workers = std::thread::available_parallelism()?.get();
+    let scheduler = super::Scheduler::for_host(1, 1, 1)?;
+
+    assert_eq!(scheduler.worker_count(), expected_workers);
+    scheduler.shutdown()?;
+    Ok(())
+}
+
 #[path = "tests/f5_2.rs"]
 mod f5_2;
 
