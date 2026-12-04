@@ -140,13 +140,13 @@ pub(super) fn run_operation(
     Ok(())
 }
 pub(super) struct WorkerReport {
-    operations: usize,
-    latencies_ns: Vec<u64>,
+    pub(crate) operations: usize,
+    pub(crate) latencies_ns: Vec<u64>,
 }
 
 #[derive(Clone)]
 pub(super) struct WorkerBarriers {
-    ready: Arc<Barrier>,
-    start: Arc<Barrier>,
-    snapshot_start: Option<Arc<Barrier>>,
+    pub(crate) ready: Arc<Barrier>,
+    pub(crate) start: Arc<Barrier>,
+    pub(crate) snapshot_start: Option<Arc<Barrier>>,
 }
