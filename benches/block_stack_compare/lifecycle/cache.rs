@@ -7,9 +7,7 @@ use super::super::common::env_usize;
 
 /// Measures the Go-inspired worker-cache fast paths without page touching,
 /// worker creation, allocator construction, or refill work inside timed regions.
-pub(super) fn run_go_cache_microbenchmark(
-    stack_bytes: usize,
-) -> Result<(), Box<dyn Error>> {
+pub(super) fn run_go_cache_microbenchmark(stack_bytes: usize) -> Result<(), Box<dyn Error>> {
     let cycles = super::super::common::env_usize("RUST_GMP_GO_CACHE_CYCLES", 1_000_000)?;
     let samples = env_usize("RUST_GMP_GO_CACHE_SAMPLES", 3)?;
     if cycles == 0 || samples == 0 {
