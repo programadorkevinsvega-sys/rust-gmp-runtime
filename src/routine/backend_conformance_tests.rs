@@ -62,7 +62,9 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
             }));
         }
         for worker in workers {
-            let result = worker.join().map_err(|_| std::io::Error::other("worker thread panicked"))?;
+            let result = worker
+                .join()
+                .map_err(|_| std::io::Error::other("worker thread panicked"))?;
             result.map_err(std::io::Error::other)?;
         }
     }
