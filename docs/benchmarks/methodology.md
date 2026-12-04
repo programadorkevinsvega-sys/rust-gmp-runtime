@@ -240,3 +240,23 @@ comparaciones se requiere una ejecución dedicada con el host y su carga
 documentados. El benchmark mide el
 pump caller-driven y el dispatch one-shot actual; no mide yield, suspensión,
 reanudación ni un scheduler autónomo.
+
+
+## Gate de decisión y trazabilidad (PR #36 en adelante)
+
+Un benchmark es evidencia, no autorización automática para cambiar arquitectura. Antes de modificar estructuras de datos, algoritmos, ownership, sincronización, APIs o invariantes, crear o actualizar un ADR conforme a `agente_rules.d/60-adr.md`. El ADR debe identificar evidencia, alternativas, costes, riesgos, decisión y validación. El PR debe enlazarlo. Si no corresponde ADR, explicar el motivo en el PR.
+
+Para cada commit medido, crear un informe independiente en `docs/benchmarks/results/` con commit exacto, workflow/run IDs, toolchain, CPU/runner, kernel, governor si está disponible, configuración, comando exacto, workload, warm-up, número de muestras, datos por repetición, mediana y dispersión. Registrar p50/p95/p99 solo cuando el tamaño y el método de muestreo lo permitan; con diez muestras, el máximo observado no es un p99 estadístico. Conservar artifacts/logs brutos y sus SHA-256.
+
+Separar explícitamente:
+- resultados medidos;
+- inferencias y explicaciones probables;
+- limitaciones metodológicas;
+- decisiones aceptadas por ADR;
+- hipótesis/experimentos pendientes.
+
+No completar retrospectivamente comandos, governor, datos brutos o hashes que no estén disponibles. Marcar esos campos como no registrados y, cuando sean necesarios para aceptar una comparación, repetir el benchmark con instrumentación y metadata completas.
+
+Las comparaciones entre runtimes deben igualar el trabajo cronometrado y el coste de instrumentación. Si una asimetría persiste, reportar el resultado como diagnóstico y no como prueba de paridad. No ocultar resultados desfavorables ni descartar repeticiones lentas sin causa documentada.
+
+Índice de informes recientes: [resultados PR #36](./results/README.md).
