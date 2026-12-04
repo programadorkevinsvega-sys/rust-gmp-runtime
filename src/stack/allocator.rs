@@ -6,8 +6,8 @@ use super::benchmark_metrics::StackBenchmarkMetrics;
 use super::config::{StackConfig, VmaPreflightConfig};
 use super::error::StackError;
 use super::metrics::StackMetrics;
-use super::protection;
 use super::go_inspired::GoInspiredStackManager;
+use super::protection;
 use super::size::round_up_to_page;
 
 #[path = "allocator/allocation.rs"]
@@ -93,13 +93,17 @@ impl StackManager {
     /// Returns an error if the production allocator configuration is invalid or
     /// its shared initialization lock is poisoned.
     pub(crate) fn production_backend(&self) -> Result<GoInspiredStackManager, StackError> {
-        let mut backend = self.production_backend.lock().map_err(|_| StackError::LockPoisoned)?;
-        if let Some(backend) = backend.as_ref() {
+        let mut shared = self.production_backend.lock().map_err(|error| {
+            StackError::AdmissionPoisoned {
+                message: error.to_string(),
+            }
+        })?;
+        if let Some(backend) = shared.as_ref() {
             return Ok(backend.clone());
         }
         let config = StackConfig::new(self.inner.requested_usable_size)?;
         let backend = GoInspiredStackManager::new(config)?;
-        *backend = Some(backend.clone());
+        *shared = Some(backend.clone());
         Ok(backend)
     }
 
