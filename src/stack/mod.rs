@@ -156,3 +156,7 @@ mod performance_tests;
 #[cfg(test)]
 #[path = "performance_scale_tests.rs"]
 mod performance_scale_tests;
+
+#[cfg(test)]
+#[path = "backend_tests.rs"]
+mod backend_tests;
