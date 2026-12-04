@@ -52,8 +52,7 @@ fn migrated_lease_returns_to_the_receiving_workers_cache() -> Result<(), Box<dyn
 }
 
 #[test]
-fn concurrent_workers_keep_independent_caches_and_allow_migration()
--> Result<(), Box<dyn Error>> {
+fn concurrent_workers_keep_independent_caches_and_allow_migration() -> Result<(), Box<dyn Error>> {
     let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
     let mut workers = Vec::new();
     for _ in 0..4 {
