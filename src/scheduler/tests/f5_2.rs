@@ -4,6 +4,16 @@ use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackBackend, StackConfig};
 
+fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else if let Some(message) = payload.downcast_ref::<&'static str>() {
+        (*message).to_owned()
+    } else {
+        "non-string panic payload".to_owned()
+    }
+}
+
 fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
     let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
     routine.publish()?;
@@ -114,12 +124,12 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     assert!(
         first_thread
             .join()
-            .map_err(|_| "first dispatcher panicked")??
+            .map_err(|payload| format!("first dispatcher panicked: {}", panic_message(payload)))??
     );
     assert!(
         second_thread
             .join()
-            .map_err(|_| "second dispatcher panicked")??
+            .map_err(|payload| format!("second dispatcher panicked: {}", panic_message(payload)))??
     );
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
