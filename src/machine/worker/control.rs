@@ -47,7 +47,7 @@ impl WorkerControl {
         tls_machine_id: Option<MachineId>,
     ) -> Result<(), MachineError> {
         let mut status = self.lock()?;
-        if matches!(status.state, MachineState::Running { .. }) {
+        if matches!(&status.state, MachineState::Running { .. }) {
             status.completed_dispatches = status.completed_dispatches.saturating_add(1);
         }
         status.thread_id = Some(thread_id);
