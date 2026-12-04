@@ -4,6 +4,8 @@ use std::fs;
 
 use std::time::Duration;
 
+use rust_gmp_runtime::queue::QueueLockMetrics;
+
 
 
 #[derive(Clone, Copy)]
@@ -12,24 +14,24 @@ pub(super) struct ProcessUsage {
     pub(super) peak_rss_kib: u64,
 }
 
-struct Sample {
-    submit: Duration,
-    dispatch: Duration,
-    end_to_end: Duration,
-    cpu_ticks: u64,
-    peak_rss_kib: u64,
-    task_p50_ns: u128,
-    task_p95_ns: u128,
-    task_p99_ns: u128,
-    task_max_ns: u128,
-    local: u64,
-    injection: u64,
-    global: u64,
-    stealing: u64,
-    by_worker: Vec<u64>,
-    local_lock_metrics: Vec<QueueLockMetrics>,
-    injection_lock_metrics: QueueLockMetrics,
-    global_lock_metrics: QueueLockMetrics,
+pub(super) struct Sample {
+    pub(super) submit: Duration,
+    pub(super) dispatch: Duration,
+    pub(super) end_to_end: Duration,
+    pub(super) cpu_ticks: u64,
+    pub(super) peak_rss_kib: u64,
+    pub(super) task_p50_ns: u128,
+    pub(super) task_p95_ns: u128,
+    pub(super) task_p99_ns: u128,
+    pub(super) task_max_ns: u128,
+    pub(super) local: u64,
+    pub(super) injection: u64,
+    pub(super) global: u64,
+    pub(super) stealing: u64,
+    pub(super) by_worker: Vec<u64>,
+    pub(super) local_lock_metrics: Vec<QueueLockMetrics>,
+    pub(super) injection_lock_metrics: QueueLockMetrics,
+    pub(super) global_lock_metrics: QueueLockMetrics,
 }
 
 
