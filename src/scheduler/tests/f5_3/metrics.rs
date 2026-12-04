@@ -11,10 +11,7 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let local_owner = *processors.first().ok_or("local Processor missing")?;
 
-    scheduler.enqueue_local(
-        local_owner,
-        WorkItem::without_payload(published(&stacks)?),
-    )?;
+    scheduler.enqueue_local(local_owner, WorkItem::without_payload(published(&stacks)?))?;
     scheduler.submit(WorkItem::without_payload(published(&stacks)?))?;
     scheduler.publish(WorkItem::without_payload(published(&stacks)?))?;
 
