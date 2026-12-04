@@ -62,6 +62,11 @@ name = "mapping_layout"
 harness = false
 
 [[bench]]
+name = "vma_fragmentation"
+harness = false
+required-features = ["allocator-benchmark"]
+
+[[bench]]
 name = "allocator_concurrent"
 harness = false
 required-features = ["allocator-benchmark"]
