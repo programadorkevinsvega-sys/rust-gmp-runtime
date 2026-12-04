@@ -1,0 +1,145 @@
+name: F5.4 controlled scheduler benchmark
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: f5-4-controlled-scheduler-benchmark
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  controlled-benchmark:
+    name: Controlled Linux x86_64 scheduler benchmark
+    # Register one dedicated, otherwise-idle host with these exact labels.
+    # Do not attach a shared/general-purpose runner to this label.
+    runs-on: [self-hosted, linux, x64, f5-benchmark]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the dispatched commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Verify and record controlled host
+        id: host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+
+          cpu_count="$(nproc)"
+          if (( cpu_count < 4 )); then
+            echo "::error::Controlled benchmark host must expose at least four CPUs; found $cpu_count."
+            exit 1
+          fi
+
+          governor_files=(/sys/devices/system/cpu/cpufreq/policy*/scaling_governor)
+          if [[ ! -e "${governor_files[0]}" ]]; then
+            echo "::error::CPU frequency governor is unavailable; configure the host governor to performance."
+            exit 1
+          fi
+          governors=()
+          for file in "${governor_files[@]}"; do
+            [[ -r "$file" ]] || { echo "::error::Cannot read $file"; exit 1; }
+            governors+=("$(<"$file")")
+          done
+          for governor in "${governors[@]}"; do
+            [[ "$governor" = performance ]] || {
+              echo "::error::All CPU policies must use the performance governor; found: $governor"
+              exit 1
+            }
+          done
+
+          load_one="$(awk '{print $1}' /proc/loadavg)"
+          load_limit="$(awk -v cpus="$cpu_count" 'BEGIN { printf "%.2f", cpus * 0.10 }')"
+          awk -v load="$load_one" -v limit="$load_limit" 'BEGIN { exit !(load <= limit) }' || {
+            echo "::error::Host load $load_one exceeds the idle-host threshold $load_limit."
+            exit 1
+          }
+
+          # Require at least 95% aggregate CPU idle over a 15-second observation.
+          read_cpu_counters() {
+            awk '/^cpu / { idle=$5+$6; total=0; for (i=2; i<=NF; i++) total+=$i; print total, idle; exit }' /proc/stat
+          }
+          read -r total_before idle_before < <(read_cpu_counters)
+          sleep 15
+          read -r total_after idle_after < <(read_cpu_counters)
+          idle_percent="$(awk -v t1="$total_before" -v i1="$idle_before" -v t2="$total_after" -v i2="$idle_after" 'BEGIN { dt=t2-t1; if (dt <= 0) exit 1; printf "%.2f", 100*(i2-i1)/dt }')"
+          awk -v idle="$idle_percent" 'BEGIN { exit !(idle >= 95.0) }' || {
+            echo "::error::Host CPU idle was $idle_percent%; at least 95% is required."
+            exit 1
+          }
+
+          # Pin the benchmark to the first four CPUs available to this runner.
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          benchmark_cpus="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              start=int(bounds[0]); end=int(bounds[-1])
+              cpus.extend(range(start, end+1))
+          if len(cpus) < 4:
+              raise SystemExit("fewer than four CPUs are available in the runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+
+          {
+            echo "timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "commit=$GITHUB_SHA"
+            echo "kernel=$(uname -srmo)"
+            echo "architecture=$(uname -m)"
+            echo "cpu_count=$cpu_count"
+            echo "benchmark_cpu_set=$benchmark_cpus"
+            echo "cpu_governors=${governors[*]}"
+            echo "load_average_1m=$load_one"
+            echo "cpu_idle_percent_15s=$idle_percent"
+            echo
+            lscpu
+            echo
+            cat /proc/cpuinfo
+          } > controlled-benchmark-environment.txt
+
+          echo "cpus=$benchmark_cpus" >> "$GITHUB_OUTPUT"
+          echo "Host passed: x86_64, $cpu_count CPUs, performance governor, load=$load_one, idle=$idle_percent%, cpus=$benchmark_cpus"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Run all nine scheduler benchmark configurations
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          taskset -c "${{ steps.host.outputs.cpus }}" cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-controlled-raw.txt
+
+          samples="$(grep -c '^scheduler sample ' scheduler-benchmark-controlled-raw.txt)"
+          summaries="$(grep -c '^scheduler summary ' scheduler-benchmark-controlled-raw.txt)"
+          [[ "$samples" = 90 ]] || { echo "::error::Expected 90 measured samples, found $samples."; exit 1; }
+          [[ "$summaries" = 9 ]] || { echo "::error::Expected 9 configuration summaries, found $summaries."; exit 1; }
+          grep -q "commit=$GITHUB_SHA" scheduler-benchmark-controlled-raw.txt || {
+            echo "::error::Benchmark metadata does not identify the dispatched commit."
+            exit 1
+          }
+          ! grep -q 'governor="unavailable"' scheduler-benchmark-controlled-raw.txt || {
+            echo "::error::Benchmark could not read the CPU governor."
+            exit 1
+          }
+
+      - name: Preserve controlled benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: f5-4-controlled-scheduler-${{ github.sha }}
+          path: |
+            controlled-benchmark-environment.txt
+            scheduler-benchmark-controlled-raw.txt
+          if-no-files-found: warn
+          retention-days: 90
