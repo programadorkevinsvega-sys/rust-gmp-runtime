@@ -8,8 +8,8 @@ use crate::scheduler::Scheduler;
 use crate::stack::{GoInspiredOptions, StackBackend, StackConfig};
 
 #[test]
-fn work_stealing_migrates_routine_and_reuses_receiving_worker_cache()
--> Result<(), Box<dyn Error>> {
+fn work_stealing_migrates_routine_and_reuses_receiving_worker_cache() -> Result<(), Box<dyn Error>>
+{
     let config = StackConfig::new(32 * 1024)?;
     let backend = Arc::new(StackBackend::go_inspired_with_options(
         config,
@@ -45,9 +45,7 @@ fn work_stealing_migrates_routine_and_reuses_receiving_worker_cache()
     let second = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
     second.publish()?;
     let mut second_item = WorkItem::new(second, move || {
-        if let Ok(nested) =
-            Routine::new_with_backend(&worker_backend, RoutineMetadata::new())
-        {
+        if let Ok(nested) = Routine::new_with_backend(&worker_backend, RoutineMetadata::new()) {
             drop(nested);
             observed.store(true, Ordering::Release);
         }
