@@ -62,11 +62,7 @@ fn benchmark_pair(
     let mut ns_per_operation = Vec::with_capacity(SAMPLE_COUNT);
 
     for sample in 0..SAMPLE_COUNT {
-        let elapsed = run_batch(
-            Arc::clone(&shared),
-            workers,
-            OPERATIONS_PER_WORKER,
-        )?;
+        let elapsed = run_batch(Arc::clone(&shared), workers, OPERATIONS_PER_WORKER)?;
         let operations = workers * OPERATIONS_PER_WORKER;
         let ns = elapsed.as_nanos() / operations as u128;
         let throughput = (operations as f64 * 1_000_000_000.0) / elapsed.as_nanos() as f64;
@@ -95,7 +91,9 @@ fn benchmark_pair(
         after.cache_hits.saturating_sub(before.cache_hits),
         after.cache_misses.saturating_sub(before.cache_misses),
         after.cache_refills.saturating_sub(before.cache_refills),
-        after.cache_refill_slots.saturating_sub(before.cache_refill_slots),
+        after
+            .cache_refill_slots
+            .saturating_sub(before.cache_refill_slots),
     );
     if allocations != total_operations || releases != total_operations || after.active != 0 {
         return Err(format!(
@@ -122,9 +120,7 @@ fn run_batch(
                 let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())
                     .map_err(|error| error.to_string())?;
                 routine.publish().map_err(|error| error.to_string())?;
-                routine
-                    .run_once(|| {})
-                    .map_err(|error| error.to_string())?;
+                routine.run_once(|| {}).map_err(|error| error.to_string())?;
                 drop(routine);
             }
             Ok(())
