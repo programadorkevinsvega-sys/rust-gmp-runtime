@@ -163,13 +163,13 @@ impl WorkQueue {
                 self.lock_acquisitions.fetch_add(1, Ordering::Relaxed);
                 Ok(guard)
             }
-            Err(TryLockError::Poisoned(error)) => {
-                Err(QueueError::LockPoisoned(error.to_string()))
-            }
+            Err(TryLockError::Poisoned(error)) => Err(QueueError::LockPoisoned(error.to_string()))
             Err(TryLockError::WouldBlock) => {
                 self.lock_contended.fetch_add(1, Ordering::Relaxed);
                 let started = Instant::now();
-                let guard = self.inner.lock()
+                let guard = self
+                    .inner
+                    .lock()
                     .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
                 let waited = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
                 self.lock_acquisitions.fetch_add(1, Ordering::Relaxed);
