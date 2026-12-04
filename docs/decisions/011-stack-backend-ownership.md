@@ -35,11 +35,12 @@ The common contract must not expose allocator internals or force either backend
 to emulate the other's policy. Backend selection occurs at allocation time,
 not on context-switch or scheduler-dispatch hot paths.
 
-Local caches remain private to the backend that implements them. Integration
-must preserve exclusive ownership and safe return to the originating cache.
-Do not impose scheduler affinity or restrict migration/work stealing for cache
-convenience. If a valid origin-cache return cannot be guaranteed, use the
-backend's native global-pool/release path.
+Local caches remain private to the backend that implements them. The runtime
+adapter selects one cache per native thread and calls the backend's existing
+allocate_cached()/release_to_cache() APIs. A migrated lease is returned to the
+cache of the thread that releases it, without scheduler affinity or restrictions
+on work stealing. If local cache access/release fails, the lease follows the
+backend's native global-pool/Drop path. Thread exit flushes its local cache.
 
 No locks, heap allocations, cache lookups, synchronization, or backend dispatch
 may be added to hot paths without reproducible evidence of necessity and
