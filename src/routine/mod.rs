@@ -22,3 +22,7 @@ pub use state::{RoutineCompletion, RoutineState};
 #[cfg(test)]
 #[path = "backend_conformance_tests.rs"]
 mod backend_conformance_tests;
+
+#[cfg(test)]
+#[path = "handle_tests.rs"]
+mod handle_tests;
