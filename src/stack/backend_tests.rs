@@ -1,6 +1,6 @@
 use super::{StackBackend, StackConfig};
-use crate::stack::GoInspiredStackMetrics;
 use crate::routine::{Routine, RoutineMetadata};
+use crate::stack::GoInspiredStackMetrics;
 use std::error::Error;
 
 fn metrics(backend: &StackBackend) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
@@ -116,7 +116,9 @@ fn production_factory_selects_go_inspired_and_keeps_fixed_selectable() -> Result
 }
 
 #[test]
-fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit() -> Result<(), Box<dyn Error>> {
+fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit()
+-> Result<(), Box<dyn Error>>
+{
     let manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
     for _ in 0..2 {
         let routine = Routine::new(&manager, RoutineMetadata::new())?;
