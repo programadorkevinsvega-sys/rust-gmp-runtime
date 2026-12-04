@@ -105,7 +105,9 @@ fn measure_batch(
     let injection = after.selected.injection - before.selected.injection;
     let global = after.selected.global - before.selected.global;
     let stealing = after.selected.stealing - before.selected.stealing;
-    let by_worker = after.dispatches_by_machine.iter()
+    let by_worker = after
+        .dispatches_by_machine
+        .iter()
         .zip(before.dispatches_by_machine.iter())
         .map(|(after, before)| after - before)
         .collect::<Vec<_>>();
@@ -115,30 +117,55 @@ fn measure_batch(
     let completed = after.dispatches.completed - before.dispatches.completed;
     let failed = after.dispatches.failed - before.dispatches.failed;
 
-    if selected_total != task_count as u64 || worker_total != task_count as u64
-        || attempted != task_count as u64 || completed != task_count as u64 || failed != 0
+    if selected_total != task_count as u64
+        || worker_total != task_count as u64
+        || attempted != task_count as u64
+        || completed != task_count as u64
+        || failed != 0
     {
         return Err(format!(
             "scheduler accounting mismatch: selected={selected_total}, workers={worker_total}, attempted={attempted}, completed={completed}, failed={failed}, expected={task_count}"
         ).into());
     }
 
-    Ok(Sample { submit, dispatch, end_to_end, local, injection, global, stealing, by_worker })
+    Ok(Sample {
+        submit,
+        dispatch,
+        end_to_end,
+        local,
+        injection,
+        global,
+        stealing,
+        by_worker,
+    })
 }
 
 fn report_summary(workers: usize, load: &str, tasks: usize, samples: &[Sample]) {
-    let mut submit = samples.iter().map(|sample| sample.submit).collect::<Vec<_>>();
-    let mut dispatch = samples.iter().map(|sample| sample.dispatch).collect::<Vec<_>>();
-    let mut total = samples.iter().map(|sample| sample.end_to_end).collect::<Vec<_>>();
+    let mut submit = samples
+        .iter()
+        .map(|sample| sample.submit)
+        .collect::<Vec<_>>();
+    let mut dispatch = samples
+        .iter()
+        .map(|sample| sample.dispatch)
+        .collect::<Vec<_>>();
+    let mut total = samples
+        .iter()
+        .map(|sample| sample.end_to_end)
+        .collect::<Vec<_>>();
     submit.sort_unstable();
     dispatch.sort_unstable();
     total.sort_unstable();
     let median = total[total.len() / 2];
     println!(
         "scheduler summary workers={workers} load={load} tasks={tasks} samples={} median_submit_ns={} median_dispatch_ns={} median_end_to_end_ns={} median_ns_per_task={} median_tasks_per_second={:.2} max_observed_end_to_end_ns={} spread_ns={}",
-        samples.len(), submit[submit.len() / 2].as_nanos(), dispatch[dispatch.len() / 2].as_nanos(),
-        median.as_nanos(), median.as_nanos() / tasks as u128,
-        tasks as f64 / median.as_secs_f64(), total[total.len() - 1].as_nanos(),
+        samples.len(),
+        submit[submit.len() / 2].as_nanos(),
+        dispatch[dispatch.len() / 2].as_nanos(),
+        median.as_nanos(),
+        median.as_nanos() / tasks as u128,
+        tasks as f64 / median.as_secs_f64(),
+        total[total.len() - 1].as_nanos(),
         total[total.len() - 1].as_nanos() - total[0].as_nanos()
     );
 }
