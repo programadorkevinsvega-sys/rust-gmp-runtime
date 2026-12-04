@@ -33,7 +33,8 @@ struct Counters {
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!(
-        "stack-backend-integration stack_bytes={STACK_SIZE} samples={SAMPLE_COUNT}          warmup_ops_per_worker={WARMUP_OPERATIONS} ops_per_worker={OPERATIONS_PER_WORKER}"
+        "stack-backend-integration stack_bytes={STACK_SIZE} samples={SAMPLE_COUNT} \
+         warmup_ops_per_worker={WARMUP_OPERATIONS} ops_per_worker={OPERATIONS_PER_WORKER}"
     );
     for workers in [1, 2, 4] {
         let fixed = StackBackend::fixed(StackManager::new(StackConfig::new(STACK_SIZE)?)?);
@@ -68,7 +69,8 @@ fn benchmark_pair(
         let throughput = (operations as f64 * 1_000_000_000.0) / elapsed.as_nanos() as f64;
         ns_per_operation.push(ns);
         println!(
-            "sample backend={name} workers={workers} sample={sample} operations={operations}              elapsed_ns={} ns_per_operation={ns} operations_per_second={throughput:.0}",
+            "sample backend={name} workers={workers} sample={sample} operations={operations} \
+             elapsed_ns={} ns_per_operation={ns} operations_per_second={throughput:.0}",
             elapsed.as_nanos()
         );
     }
@@ -82,7 +84,10 @@ fn benchmark_pair(
     let allocations = after.allocations.saturating_sub(before.allocations);
     let releases = after.releases.saturating_sub(before.releases);
     println!(
-        "summary backend={name} workers={workers} operations={total_operations}          allocations={allocations} releases={releases} active={} cache_hits={}          cache_misses={} cache_refills={} cache_refill_slots={}          p50_ns_per_operation={p50} p95_ns_per_operation={p95}",
+        "summary backend={name} workers={workers} operations={total_operations} \
+         allocations={allocations} releases={releases} active={} cache_hits={} \
+         cache_misses={} cache_refills={} cache_refill_slots={} \
+         p50_ns_per_operation={p50} p95_ns_per_operation={p95}",
         after.active,
         after.cache_hits.saturating_sub(before.cache_hits),
         after.cache_misses.saturating_sub(before.cache_misses),
@@ -91,7 +96,8 @@ fn benchmark_pair(
     );
     if allocations != total_operations || releases != total_operations || after.active != 0 {
         return Err(format!(
-            "{name} accounting mismatch: expected {total_operations} allocations/releases,              got {allocations}/{releases}, active={}",
+            "{name} accounting mismatch: expected {total_operations} allocations/releases, \
+             got {allocations}/{releases}, active={}",
             after.active
         )
         .into());
