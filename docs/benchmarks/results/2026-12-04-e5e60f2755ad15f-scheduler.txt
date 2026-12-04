@@ -1,0 +1,465 @@
+﻿2026-12-04T03:19:19.8747213Z Current runner version: '2.338.2'
+2026-12-04T03:19:19.8781779Z ##[group]Runner Image Provisioner
+2026-12-04T03:19:19.8783398Z Hosted Compute Agent
+2026-12-04T03:19:19.8784390Z Version: 20261111.635
+2026-12-04T03:19:19.8785596Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-04T03:19:19.8786877Z Build Date: 2026-11-11T01:49:01Z
+2026-12-04T03:19:19.8788172Z Worker ID: {6752ad83-f1ac-4887-997c-6607bd0ede66}
+2026-12-04T03:19:19.8789477Z Region: eastus
+2026-12-04T03:19:19.8790656Z Cloud: Azure
+2026-12-04T03:19:19.8791680Z ##[endgroup]
+2026-12-04T03:19:19.8794270Z ##[group]Operating System
+2026-12-04T03:19:19.8795539Z Ubuntu
+2026-12-04T03:19:19.8796501Z 26.04.1
+2026-12-04T03:19:19.8797493Z LTS
+2026-12-04T03:19:19.8798388Z ##[endgroup]
+2026-12-04T03:19:19.8799407Z ##[group]Runner Image
+2026-12-04T03:19:19.8800536Z Image: ubuntu-26.04
+2026-12-04T03:19:19.8801500Z Version: 20261129.15.1
+2026-12-04T03:19:19.8805858Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-04T03:19:19.8808874Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-04T03:19:19.8810877Z ##[endgroup]
+2026-12-04T03:19:19.8813143Z ##[group]GITHUB_TOKEN Permissions
+2026-12-04T03:19:19.8815903Z Contents: read
+2026-12-04T03:19:19.8817026Z Metadata: read
+2026-12-04T03:19:19.8817982Z ##[endgroup]
+2026-12-04T03:19:19.8821260Z Secret source: Actions
+2026-12-04T03:19:19.8823098Z Cache mode: write
+2026-12-04T03:19:19.8824405Z Prepare workflow directory
+2026-12-04T03:19:19.9336349Z Prepare all required actions
+2026-12-04T03:19:19.9411686Z Getting action download info
+2026-12-04T03:19:20.1074534Z Download action repository 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-04T03:19:20.2302649Z Download action repository 'dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8' (SHA:683b588c487a69d01f6c6ddf40f036ff682cc2c8)
+2026-12-04T03:19:20.3188233Z Download action repository 'actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08' (SHA:65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08)
+2026-12-04T03:19:20.8894197Z Complete job name: Scheduler benchmark execution
+2026-12-04T03:19:20.9933546Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-12-04T03:19:20.9935333Z with:
+2026-12-04T03:19:20.9936359Z   repository: programadorkevinsvega-sys/rust-gmp-runtime
+2026-12-04T03:19:20.9946432Z   token: ***
+2026-12-04T03:19:20.9947280Z   ssh-strict: true
+2026-12-04T03:19:20.9948121Z   ssh-user: git
+2026-12-04T03:19:20.9948976Z   persist-credentials: true
+2026-12-04T03:19:20.9949921Z   clean: true
+2026-12-04T03:19:20.9950773Z   sparse-checkout-cone-mode: true
+2026-12-04T03:19:20.9951779Z   fetch-depth: 1
+2026-12-04T03:19:20.9952923Z   fetch-tags: false
+2026-12-04T03:19:20.9953780Z   show-progress: true
+2026-12-04T03:19:20.9954634Z   lfs: false
+2026-12-04T03:19:20.9955435Z   submodules: false
+2026-12-04T03:19:20.9956305Z   set-safe-directory: true
+2026-12-04T03:19:20.9957313Z   allow-unsafe-pr-checkout: false
+2026-12-04T03:19:20.9958662Z ##[endgroup]
+2026-12-04T03:19:21.4972968Z Syncing repository: programadorkevinsvega-sys/rust-gmp-runtime
+2026-12-04T03:19:21.4974812Z ##[group]Getting Git version info
+2026-12-04T03:19:21.4975586Z Working directory is '/home/runner/work/rust-gmp-runtime/rust-gmp-runtime'
+2026-12-04T03:19:21.4976908Z [command]/usr/bin/git version
+2026-12-04T03:19:21.4990331Z git version 2.56.1
+2026-12-04T03:19:21.5022720Z ##[endgroup]
+2026-12-04T03:19:21.5031100Z Temporarily overriding HOME='/home/runner/work/_temp/ba9860ee-e521-4e3e-8449-8665c8731d85' before making global git config changes
+2026-12-04T03:19:21.5033262Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T03:19:21.5036755Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/rust-gmp-runtime/rust-gmp-runtime
+2026-12-04T03:19:21.5249047Z Deleting the contents of '/home/runner/work/rust-gmp-runtime/rust-gmp-runtime'
+2026-12-04T03:19:21.5252849Z ##[group]Initializing the repository
+2026-12-04T03:19:21.5259304Z [command]/usr/bin/git init /home/runner/work/rust-gmp-runtime/rust-gmp-runtime
+2026-12-04T03:19:21.5415547Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-04T03:19:21.5416827Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-04T03:19:21.5417878Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-04T03:19:21.5418724Z hint: call:
+2026-12-04T03:19:21.5419307Z hint:
+2026-12-04T03:19:21.5420021Z hint: 	git config --global init.defaultBranch <name>
+2026-12-04T03:19:21.5421011Z hint:
+2026-12-04T03:19:21.5422127Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-04T03:19:21.5423786Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-04T03:19:21.5424825Z hint:
+2026-12-04T03:19:21.5425293Z hint: 	git branch -m <name>
+2026-12-04T03:19:21.5425850Z hint:
+2026-12-04T03:19:21.5426452Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-04T03:19:21.5436878Z Initialized empty Git repository in /home/runner/work/rust-gmp-runtime/rust-gmp-runtime/.git/
+2026-12-04T03:19:21.5453271Z [command]/usr/bin/git remote add origin https://github.com/programadorkevinsvega-sys/rust-gmp-runtime
+2026-12-04T03:19:21.5517190Z ##[endgroup]
+2026-12-04T03:19:21.5518338Z ##[group]Disabling automatic garbage collection
+2026-12-04T03:19:21.5521171Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-04T03:19:21.5686786Z ##[endgroup]
+2026-12-04T03:19:21.5688170Z ##[group]Setting up auth
+2026-12-04T03:19:21.5697628Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T03:19:21.5740271Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T03:19:21.6320913Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T03:19:21.6355184Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T03:19:21.6628215Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T03:19:21.6663240Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T03:19:21.6935862Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-04T03:19:21.6975723Z ##[endgroup]
+2026-12-04T03:19:21.6976666Z ##[group]Fetching the repository
+2026-12-04T03:19:21.6986462Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +8f3b6959befffa0b498948699c0ddce91661a06d:refs/remotes/pull/31/merge
+2026-12-04T03:19:22.0427020Z From https://github.com/programadorkevinsvega-sys/rust-gmp-runtime
+2026-12-04T03:19:22.0428095Z  * [new ref]         8f3b6959befffa0b498948699c0ddce91661a06d -> pull/31/merge
+2026-12-04T03:19:22.0434578Z ##[endgroup]
+2026-12-04T03:19:22.0435704Z ##[group]Determining the checkout info
+2026-12-04T03:19:22.0516721Z ##[endgroup]
+2026-12-04T03:19:22.0517617Z [command]/usr/bin/git sparse-checkout disable
+2026-12-04T03:19:22.0695291Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-04T03:19:22.0726679Z ##[group]Checking out the ref
+2026-12-04T03:19:22.0730180Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/31/merge
+2026-12-04T03:19:22.1304630Z Note: switching to 'refs/remotes/pull/31/merge'.
+2026-12-04T03:19:22.1305174Z 
+2026-12-04T03:19:22.1305698Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-04T03:19:22.1306755Z changes and commit them, and you can discard any commits you make in this
+2026-12-04T03:19:22.1308135Z state without impacting any branches by switching back to a branch.
+2026-12-04T03:19:22.1308657Z 
+2026-12-04T03:19:22.1309184Z If you want to create a new branch to retain commits you create, you may
+2026-12-04T03:19:22.1310166Z do so (now or later) by using -c with the switch command. Example:
+2026-12-04T03:19:22.1310649Z 
+2026-12-04T03:19:22.1310988Z   git switch -c <new-branch-name>
+2026-12-04T03:19:22.1311390Z 
+2026-12-04T03:19:22.1311652Z Or undo this operation with:
+2026-12-04T03:19:22.1312255Z 
+2026-12-04T03:19:22.1312487Z   git switch -
+2026-12-04T03:19:22.1312761Z 
+2026-12-04T03:19:22.1313222Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-04T03:19:22.1313742Z 
+2026-12-04T03:19:22.1314431Z HEAD is now at 8f3b695 Merge e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2 into 6ae042e2fd2a8033e6ef36259e86e4ab4357db74
+2026-12-04T03:19:22.1321206Z ##[endgroup]
+2026-12-04T03:19:22.1374667Z [command]/usr/bin/git log -1 --format=%H
+2026-12-04T03:19:22.1399274Z 8f3b6959befffa0b498948699c0ddce91661a06d
+2026-12-04T03:19:22.1872227Z ##[group]Run dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+2026-12-04T03:19:22.1872922Z with:
+2026-12-04T03:19:22.1873312Z   toolchain: 1.85.0
+2026-12-04T03:19:22.1873724Z ##[endgroup]
+2026-12-04T03:19:22.1947894Z ##[start-action display=Parse toolchain version;id=__dtolnay_rust-toolchain.parse]
+2026-12-04T03:19:22.2021532Z ##[group]Run if [[ -z $toolchain ]]; then
+2026-12-04T03:19:22.2022443Z if [[ -z $toolchain ]]; then
+2026-12-04T03:19:22.2023271Z   # GitHub does not enforce `required: true` inputs itself. https://github.com/actions/runner/issues/1070
+2026-12-04T03:19:22.2024108Z   echo "'toolchain' is a required input" >&2
+2026-12-04T03:19:22.2024611Z   exit 1
+2026-12-04T03:19:22.2025174Z elif [[ $toolchain =~ ^stable' '[0-9]+' '(year|month|week|day)s?' 'ago$ ]]; then
+2026-12-04T03:19:22.2025825Z   if [[ Linux == macOS ]]; then
+2026-12-04T03:19:22.2026699Z     echo "toolchain=1.$((($(date -v-$(sed 's/stable \([0-9]*\) \(.\).*/\1\2/' <<< $toolchain) +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+2026-12-04T03:19:22.2027487Z   else
+2026-12-04T03:19:22.2028129Z     echo "toolchain=1.$((($(date --date "${toolchain#stable }" +%s)/60/60/24-16569)/7/6))" >> $GITHUB_OUTPUT
+2026-12-04T03:19:22.2028829Z   fi
+2026-12-04T03:19:22.2029341Z elif [[ $toolchain =~ ^stable' 'minus' '[0-9]+' 'releases?$ ]]; then
+2026-12-04T03:19:22.2030149Z   echo "toolchain=1.$((($(date +%s)/60/60/24-16569)/7/6-${toolchain//[^0-9]/}))" >> $GITHUB_OUTPUT
+2026-12-04T03:19:22.2030875Z elif [[ $toolchain =~ ^1\.[0-9]+$ ]]; then
+2026-12-04T03:19:22.2031675Z   echo "toolchain=1.$((i=${toolchain#1.}, c=($(date +%s)/60/60/24-16569)/7/6, i+9*i*(10*i<=c)+90*i*(100*i<=c)))" >> $GITHUB_OUTPUT
+2026-12-04T03:19:22.2032553Z else
+2026-12-04T03:19:22.2032954Z   delimiter=EOF
+2026-12-04T03:19:22.2033499Z   while [[ $toolchain == *$delimiter* ]]; do delimiter+=_; done
+2026-12-04T03:19:22.2034277Z   printf 'toolchain<<%s\n%s\n%s\n' "$delimiter" "$toolchain" "$delimiter" >> $GITHUB_OUTPUT
+2026-12-04T03:19:22.2034933Z fi
+2026-12-04T03:19:22.2071582Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:22.2072322Z env:
+2026-12-04T03:19:22.2072710Z   toolchain: 1.85.0
+2026-12-04T03:19:22.2073107Z ##[endgroup]
+2026-12-04T03:19:22.2271430Z ##[end-action id=__dtolnay_rust-toolchain.parse;outcome=success;conclusion=success;duration_ms=32]
+2026-12-04T03:19:22.2277547Z ##[start-action display=Set $CARGO_HOME;id=__dtolnay_rust-toolchain.__run]
+2026-12-04T03:19:22.2327079Z ##[group]Run echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+2026-12-04T03:19:22.2327777Z echo CARGO_HOME=${CARGO_HOME:-"$HOME/.cargo"} >> $GITHUB_ENV
+2026-12-04T03:19:22.2358544Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:22.2359243Z ##[endgroup]
+2026-12-04T03:19:22.2424813Z ##[end-action id=__dtolnay_rust-toolchain.__run;outcome=success;conclusion=success;duration_ms=14]
+2026-12-04T03:19:22.2427807Z ##[start-action display=Install rustup if needed;id=__dtolnay_rust-toolchain.__run_2]
+2026-12-04T03:19:22.2470127Z ##[group]Run if ! command -v rustup &>/dev/null; then
+2026-12-04T03:19:22.2470694Z if ! command -v rustup &>/dev/null; then
+2026-12-04T03:19:22.2471708Z   curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused --location --silent --show-error --fail https://sh.rustup.rs | sh -s -- --default-toolchain none -y
+2026-12-04T03:19:22.2472980Z   echo "$CARGO_HOME/bin" >> $GITHUB_PATH
+2026-12-04T03:19:22.2473427Z fi
+2026-12-04T03:19:22.2503326Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:22.2503837Z env:
+2026-12-04T03:19:22.2504204Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:22.2504604Z ##[endgroup]
+2026-12-04T03:19:22.2564413Z ##[end-action id=__dtolnay_rust-toolchain.__run_2;outcome=success;conclusion=success;duration_ms=13]
+2026-12-04T03:19:22.2567620Z ##[start-action display=Install rustup if needed on windows;id=__dtolnay_rust-toolchain.__run_3]
+2026-12-04T03:19:22.2576165Z ##[end-action id=__dtolnay_rust-toolchain.__run_3;outcome=skipped;conclusion=skipped;duration_ms=0]
+2026-12-04T03:19:22.2591790Z ##[start-action display=rustup toolchain install 1.85.0;id=__dtolnay_rust-toolchain.__run_4]
+2026-12-04T03:19:22.2628804Z ##[group]Run set -f  # split targets and components on commas and whitespace, without glob expansion
+2026-12-04T03:19:22.2629829Z set -f  # split targets and components on commas and whitespace, without glob expansion
+2026-12-04T03:19:22.2630503Z flags=()
+2026-12-04T03:19:22.2630994Z for t in ${targets//,/ }; do flags+=(--target "$t"); done
+2026-12-04T03:19:22.2631671Z for c in ${components//,/ }; do flags+=(--component "$c"); done
+2026-12-04T03:19:22.2632621Z if [[ $toolchain == nightly && -n $components ]]; then flags+=(--allow-downgrade); fi
+2026-12-04T03:19:22.2633287Z log=$(mktemp)
+2026-12-04T03:19:22.2633725Z trap 'rm -f "$log"' EXIT
+2026-12-04T03:19:22.2634185Z for attempt in 1 2 3 4 5; do
+2026-12-04T03:19:22.2635025Z   if rustup toolchain install "$toolchain" "${flags[@]}" --profile minimal --no-self-update --force-non-host 2>&1 | tee "$log"; then
+2026-12-04T03:19:22.2635846Z     break
+2026-12-04T03:19:22.2636223Z   else
+2026-12-04T03:19:22.2636600Z     status=$?
+2026-12-04T03:19:22.2637002Z   fi
+2026-12-04T03:19:22.2637513Z   if [[ $attempt == 5 ]] || ! grep -Fq 'checksum failed for ' "$log" \
+2026-12-04T03:19:22.2638338Z       || ! grep -Fq 'this is likely due to an ongoing update of the official release server' "$log"; then
+2026-12-04T03:19:22.2639048Z     exit "$status"
+2026-12-04T03:19:22.2639461Z   fi
+2026-12-04T03:19:22.2640052Z   echo "Retrying rustup toolchain install in 30 seconds (retry $attempt of 4)" >&2
+2026-12-04T03:19:22.2640691Z   sleep 30
+2026-12-04T03:19:22.2641085Z done
+2026-12-04T03:19:22.2671593Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:22.2672297Z env:
+2026-12-04T03:19:22.2672707Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:22.2673150Z   toolchain: 1.85.0
+2026-12-04T03:19:22.2673530Z   targets: 
+2026-12-04T03:19:22.2673902Z   components: 
+2026-12-04T03:19:22.2674311Z   RUSTUP_PERMIT_COPY_RENAME: 1
+2026-12-04T03:19:22.2674743Z ##[endgroup]
+2026-12-04T03:19:22.3648957Z info: syncing channel updates for 1.85.0-x86_64-unknown-linux-gnu
+2026-12-04T03:19:22.5729931Z info: latest update on 2025-02-20 for version 1.85.0 (4d91de4e4 2025-02-17)
+2026-12-04T03:19:22.5731645Z info: downloading 3 components
+2026-12-04T03:19:29.7089099Z 
+2026-12-04T03:19:29.7167347Z   1.85.0-x86_64-unknown-linux-gnu installed - rustc 1.85.0 (4d91de4e4 2025-02-17)
+2026-12-04T03:19:29.7168507Z 
+2026-12-04T03:19:29.7422312Z ##[end-action id=__dtolnay_rust-toolchain.__run_4;outcome=success;conclusion=success;duration_ms=7482]
+2026-12-04T03:19:29.7429556Z ##[start-action display=rustup default 1.85.0;id=__dtolnay_rust-toolchain.__run_5]
+2026-12-04T03:19:29.7451022Z ##[group]Run rustup default "$toolchain" --force-non-host
+2026-12-04T03:19:29.7451441Z rustup default "$toolchain" --force-non-host
+2026-12-04T03:19:29.7484255Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.7484606Z env:
+2026-12-04T03:19:29.7484813Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.7485068Z   toolchain: 1.85.0
+2026-12-04T03:19:29.7485271Z ##[endgroup]
+2026-12-04T03:19:29.7583959Z info: using existing install for 1.85.0-x86_64-unknown-linux-gnu
+2026-12-04T03:19:29.7592914Z info: default toolchain set to 1.85.0-x86_64-unknown-linux-gnu
+2026-12-04T03:19:29.7593564Z 
+2026-12-04T03:19:29.7666579Z   1.85.0-x86_64-unknown-linux-gnu unchanged - rustc 1.85.0 (4d91de4e4 2025-02-17)
+2026-12-04T03:19:29.7667390Z 
+2026-12-04T03:19:29.7669929Z info: note that the toolchain '1.85.0-x86_64-unknown-linux-gnu' is currently in use (overridden by '/home/runner/work/rust-gmp-runtime/rust-gmp-runtime/rust-toolchain.toml')
+2026-12-04T03:19:29.7685898Z ##[end-action id=__dtolnay_rust-toolchain.__run_5;outcome=success;conclusion=success;duration_ms=25]
+2026-12-04T03:19:29.7689958Z ##[start-action display=Create cachekey;id=__dtolnay_rust-toolchain.rustc-version]
+2026-12-04T03:19:29.7733287Z ##[group]Run DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+2026-12-04T03:19:29.7734167Z DATE=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-date: \(20[0-9][0-9]\)-\([01][0-9]\)-\([0-3][0-9]\)$/\1\2\3/p')
+2026-12-04T03:19:29.7734855Z HASH=$(rustc +"$toolchain" --version --verbose | sed -ne 's/^commit-hash: //p')
+2026-12-04T03:19:29.7735387Z echo "cachekey=$(echo $DATE$HASH | head -c12)" >> $GITHUB_OUTPUT
+2026-12-04T03:19:29.7767067Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.7767426Z env:
+2026-12-04T03:19:29.7767626Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.7767889Z   toolchain: 1.85.0
+2026-12-04T03:19:29.7768096Z ##[endgroup]
+2026-12-04T03:19:29.8113926Z ##[end-action id=__dtolnay_rust-toolchain.rustc-version;outcome=success;conclusion=success;duration_ms=42]
+2026-12-04T03:19:29.8116985Z ##[start-action display=Disable incremental compilation;id=__dtolnay_rust-toolchain.__run_6]
+2026-12-04T03:19:29.8170737Z ##[group]Run if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+2026-12-04T03:19:29.8171344Z if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+2026-12-04T03:19:29.8171733Z   echo CARGO_INCREMENTAL=0 >> $GITHUB_ENV
+2026-12-04T03:19:29.8172306Z fi
+2026-12-04T03:19:29.8203829Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.8204191Z env:
+2026-12-04T03:19:29.8204413Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.8204679Z ##[endgroup]
+2026-12-04T03:19:29.8260127Z ##[end-action id=__dtolnay_rust-toolchain.__run_6;outcome=success;conclusion=success;duration_ms=14]
+2026-12-04T03:19:29.8262706Z ##[start-action display=Enable colors in Cargo output;id=__dtolnay_rust-toolchain.__run_7]
+2026-12-04T03:19:29.8283833Z ##[group]Run if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+2026-12-04T03:19:29.8284541Z if [ -z "${CARGO_TERM_COLOR+set}" ]; then
+2026-12-04T03:19:29.8285094Z   echo CARGO_TERM_COLOR=always >> $GITHUB_ENV
+2026-12-04T03:19:29.8285403Z fi
+2026-12-04T03:19:29.8313747Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.8314108Z env:
+2026-12-04T03:19:29.8314317Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.8314581Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:29.8314803Z ##[endgroup]
+2026-12-04T03:19:29.8368721Z ##[end-action id=__dtolnay_rust-toolchain.__run_7;outcome=success;conclusion=success;duration_ms=10]
+2026-12-04T03:19:29.8372735Z ##[start-action display=Enable Cargo sparse registry;id=__dtolnay_rust-toolchain.__run_8]
+2026-12-04T03:19:29.8393769Z ##[group]Run # implemented in 1.66, stabilized in 1.68, made default in 1.70
+2026-12-04T03:19:29.8394285Z # implemented in 1.66, stabilized in 1.68, made default in 1.70
+2026-12-04T03:19:29.8395006Z if [ -z "${CARGO_REGISTRIES_CRATES_IO_PROTOCOL+set}" -o -f "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol ]; then
+2026-12-04T03:19:29.8395755Z   if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[89]\.'; then
+2026-12-04T03:19:29.8396345Z     touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+2026-12-04T03:19:29.8396888Z     echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse >> $GITHUB_ENV
+2026-12-04T03:19:29.8397416Z   elif rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.6[67]\.'; then
+2026-12-04T03:19:29.8398188Z     touch "/home/runner/work/_temp"/.implicit_cargo_registries_crates_io_protocol || true
+2026-12-04T03:19:29.8398720Z     echo CARGO_REGISTRIES_CRATES_IO_PROTOCOL=git >> $GITHUB_ENV
+2026-12-04T03:19:29.8399070Z   fi
+2026-12-04T03:19:29.8399261Z fi
+2026-12-04T03:19:29.8427808Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.8428159Z env:
+2026-12-04T03:19:29.8428363Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.8428623Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:29.8428850Z   CARGO_TERM_COLOR: always
+2026-12-04T03:19:29.8429075Z   toolchain: 1.85.0
+2026-12-04T03:19:29.8429310Z ##[endgroup]
+2026-12-04T03:19:29.8730943Z ##[end-action id=__dtolnay_rust-toolchain.__run_8;outcome=success;conclusion=success;duration_ms=35]
+2026-12-04T03:19:29.8735383Z ##[start-action display=Work around spurious network errors in curl 8.0;id=__dtolnay_rust-toolchain.__run_9]
+2026-12-04T03:19:29.8756288Z ##[group]Run # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+2026-12-04T03:19:29.8757105Z # https://rust-lang.zulipchat.com/#narrow/stream/246057-t-cargo/topic/timeout.20investigation
+2026-12-04T03:19:29.8757760Z if rustc +"$toolchain" --version --verbose | grep -q '^release: 1\.7[01]\.'; then
+2026-12-04T03:19:29.8758255Z   echo CARGO_HTTP_MULTIPLEXING=false >> $GITHUB_ENV
+2026-12-04T03:19:29.8758580Z fi
+2026-12-04T03:19:29.8790376Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.8790733Z env:
+2026-12-04T03:19:29.8790950Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.8791227Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:29.8791456Z   CARGO_TERM_COLOR: always
+2026-12-04T03:19:29.8791690Z   toolchain: 1.85.0
+2026-12-04T03:19:29.8791899Z ##[endgroup]
+2026-12-04T03:19:29.8972893Z ##[end-action id=__dtolnay_rust-toolchain.__run_9;outcome=success;conclusion=success;duration_ms=23]
+2026-12-04T03:19:29.8977785Z ##[start-action display=rustc +1.85.0 --version --verbose;id=__dtolnay_rust-toolchain.__run_10]
+2026-12-04T03:19:29.8997676Z ##[group]Run rustc +"$toolchain" --version --verbose
+2026-12-04T03:19:29.8998064Z rustc +"$toolchain" --version --verbose
+2026-12-04T03:19:29.9028841Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-04T03:19:29.9029205Z env:
+2026-12-04T03:19:29.9029414Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.9029683Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:29.9029938Z   CARGO_TERM_COLOR: always
+2026-12-04T03:19:29.9030175Z   toolchain: 1.85.0
+2026-12-04T03:19:29.9030390Z ##[endgroup]
+2026-12-04T03:19:29.9190115Z rustc 1.85.0 (4d91de4e4 2025-02-17)
+2026-12-04T03:19:29.9190779Z binary: rustc
+2026-12-04T03:19:29.9191356Z commit-hash: 4d91de4e48198da2e33413efdcd9cd2cc0c46688
+2026-12-04T03:19:29.9192238Z commit-date: 2025-02-17
+2026-12-04T03:19:29.9192767Z host: x86_64-unknown-linux-gnu
+2026-12-04T03:19:29.9193316Z release: 1.85.0
+2026-12-04T03:19:29.9193776Z LLVM version: 19.1.7
+2026-12-04T03:19:29.9207215Z ##[end-action id=__dtolnay_rust-toolchain.__run_10;outcome=success;conclusion=success;duration_ms=22]
+2026-12-04T03:19:29.9269295Z ##[group]Run set -o pipefail
+2026-12-04T03:19:29.9269642Z set -o pipefail
+2026-12-04T03:19:29.9270020Z cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
+2026-12-04T03:19:29.9301556Z shell: /usr/bin/bash -e {0}
+2026-12-04T03:19:29.9301811Z env:
+2026-12-04T03:19:29.9302227Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:29.9302491Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:29.9302715Z   CARGO_TERM_COLOR: always
+2026-12-04T03:19:29.9302989Z   GIT_COMMIT: e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2
+2026-12-04T03:19:29.9303287Z ##[endgroup]
+2026-12-04T03:19:29.9754810Z    Compiling rust-gmp-runtime v0.1.0 (/home/runner/work/rust-gmp-runtime/rust-gmp-runtime)
+2026-12-04T03:19:38.4028107Z     Finished `bench` profile [optimized] target(s) in 8.45s
+2026-12-04T03:19:38.4032357Z      Running benches/scheduler.rs (target/release/deps/scheduler-91ea4b5f7356caae)
+2026-12-04T03:19:38.4178145Z scheduler environment timestamp_unix=1796354378 target=linux-x86_64 rustc="rustc 1.85.0 (4d91de4e4 2025-02-17)" cpu="AMD EPYC 7763 64-Core Processor" kernel="7.0.0-1020-azure" governor="unavailable" commit=e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2 stack_bytes=32768 repetitions=10
+2026-12-04T03:19:38.4195569Z scheduler sample workers=1 load=low tasks=32 index=0 submit_ns=12874 dispatch_ns=748459 end_to_end_ns=761493 ns_per_task=23796 tasks_per_second=42022.71 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4207927Z scheduler sample workers=1 load=low tasks=32 index=1 submit_ns=14327 dispatch_ns=1007758 end_to_end_ns=1022255 ns_per_task=31945 tasks_per_second=31303.34 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4220652Z scheduler sample workers=1 load=low tasks=32 index=2 submit_ns=14848 dispatch_ns=950099 end_to_end_ns=965107 ns_per_task=30159 tasks_per_second=33156.95 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4234022Z scheduler sample workers=1 load=low tasks=32 index=3 submit_ns=14898 dispatch_ns=928788 end_to_end_ns=943866 ns_per_task=29495 tasks_per_second=33903.12 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4246890Z scheduler sample workers=1 load=low tasks=32 index=4 submit_ns=16922 dispatch_ns=995504 end_to_end_ns=1012586 ns_per_task=31643 tasks_per_second=31602.25 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4260289Z scheduler sample workers=1 load=low tasks=32 index=5 submit_ns=16050 dispatch_ns=983551 end_to_end_ns=999832 ns_per_task=31244 tasks_per_second=32005.38 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4272937Z scheduler sample workers=1 load=low tasks=32 index=6 submit_ns=16431 dispatch_ns=945059 end_to_end_ns=961651 ns_per_task=30051 tasks_per_second=33276.11 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4286407Z scheduler sample workers=1 load=low tasks=32 index=7 submit_ns=16230 dispatch_ns=993721 end_to_end_ns=1010122 ns_per_task=31566 tasks_per_second=31679.34 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4300643Z scheduler sample workers=1 load=low tasks=32 index=8 submit_ns=16832 dispatch_ns=1110400 end_to_end_ns=1127472 ns_per_task=35233 tasks_per_second=28382.08 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4315661Z scheduler sample workers=1 load=low tasks=32 index=9 submit_ns=16211 dispatch_ns=1024068 end_to_end_ns=1040519 ns_per_task=32516 tasks_per_second=30753.88 sources=local:11,injection:11,global:10,steal:0 workers=[32]
+2026-12-04T03:19:38.4318695Z scheduler summary workers=1 load=low tasks=32 samples=10 median_submit_ns=16211 median_dispatch_ns=993721 median_end_to_end_ns=1010122 median_ns_per_task=31566 median_tasks_per_second=31679.34 max_observed_end_to_end_ns=1127472 spread_ns=365979
+2026-12-04T03:19:38.4373875Z scheduler sample workers=1 load=medium tasks=128 index=0 submit_ns=53129 dispatch_ns=3504186 end_to_end_ns=3557477 ns_per_task=27792 tasks_per_second=35980.56 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4414008Z scheduler sample workers=1 load=medium tasks=128 index=1 submit_ns=43672 dispatch_ns=3120684 end_to_end_ns=3164496 ns_per_task=24722 tasks_per_second=40448.78 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4455220Z scheduler sample workers=1 load=medium tasks=128 index=2 submit_ns=43803 dispatch_ns=3159688 end_to_end_ns=3203641 ns_per_task=25028 tasks_per_second=39954.54 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4495509Z scheduler sample workers=1 load=medium tasks=128 index=3 submit_ns=73148 dispatch_ns=3082643 end_to_end_ns=3155921 ns_per_task=24655 tasks_per_second=40558.68 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4531704Z scheduler sample workers=1 load=medium tasks=128 index=4 submit_ns=44865 dispatch_ns=2522078 end_to_end_ns=2567083 ns_per_task=20055 tasks_per_second=49862.04 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4570088Z scheduler sample workers=1 load=medium tasks=128 index=5 submit_ns=43602 dispatch_ns=2803949 end_to_end_ns=2847681 ns_per_task=22247 tasks_per_second=44948.85 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4607693Z scheduler sample workers=1 load=medium tasks=128 index=6 submit_ns=44714 dispatch_ns=2768599 end_to_end_ns=2813443 ns_per_task=21980 tasks_per_second=45495.86 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4642178Z scheduler sample workers=1 load=medium tasks=128 index=7 submit_ns=45004 dispatch_ns=2518742 end_to_end_ns=2563876 ns_per_task=20030 tasks_per_second=49924.41 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4681062Z scheduler sample workers=1 load=medium tasks=128 index=8 submit_ns=44614 dispatch_ns=2984258 end_to_end_ns=3029012 ns_per_task=23664 tasks_per_second=42258.00 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4723616Z scheduler sample workers=1 load=medium tasks=128 index=9 submit_ns=43462 dispatch_ns=3301886 end_to_end_ns=3345478 ns_per_task=26136 tasks_per_second=38260.60 sources=local:43,injection:43,global:42,steal:0 workers=[128]
+2026-12-04T03:19:38.4726396Z scheduler summary workers=1 load=medium tasks=128 samples=10 median_submit_ns=44714 median_dispatch_ns=3082643 median_end_to_end_ns=3155921 median_ns_per_task=24655 median_tasks_per_second=40558.68 max_observed_end_to_end_ns=3557477 spread_ns=993601
+2026-12-04T03:19:38.4900890Z scheduler sample workers=1 load=high tasks=512 index=0 submit_ns=212540 dispatch_ns=13590915 end_to_end_ns=13803615 ns_per_task=26960 tasks_per_second=37091.73 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5067825Z scheduler sample workers=1 load=high tasks=512 index=1 submit_ns=175671 dispatch_ns=13573001 end_to_end_ns=13748832 ns_per_task=26853 tasks_per_second=37239.53 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5244963Z scheduler sample workers=1 load=high tasks=512 index=2 submit_ns=182904 dispatch_ns=14475350 end_to_end_ns=14658394 ns_per_task=28629 tasks_per_second=34928.79 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5410665Z scheduler sample workers=1 load=high tasks=512 index=3 submit_ns=190668 dispatch_ns=13397660 end_to_end_ns=13588490 ns_per_task=26540 tasks_per_second=37678.95 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5577671Z scheduler sample workers=1 load=high tasks=512 index=4 submit_ns=172785 dispatch_ns=13542213 end_to_end_ns=13715138 ns_per_task=26787 tasks_per_second=37331.01 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5746545Z scheduler sample workers=1 load=high tasks=512 index=5 submit_ns=180539 dispatch_ns=13667910 end_to_end_ns=13848600 ns_per_task=27048 tasks_per_second=36971.25 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.5913497Z scheduler sample workers=1 load=high tasks=512 index=6 submit_ns=180720 dispatch_ns=13406007 end_to_end_ns=13586877 ns_per_task=26536 tasks_per_second=37683.42 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.6081537Z scheduler sample workers=1 load=high tasks=512 index=7 submit_ns=171413 dispatch_ns=13664129 end_to_end_ns=13835702 ns_per_task=27022 tasks_per_second=37005.71 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.6234479Z scheduler sample workers=1 load=high tasks=512 index=8 submit_ns=183676 dispatch_ns=11855297 end_to_end_ns=12039133 ns_per_task=23513 tasks_per_second=42527.98 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.6384943Z scheduler sample workers=1 load=high tasks=512 index=9 submit_ns=187524 dispatch_ns=11636581 end_to_end_ns=11824245 ns_per_task=23094 tasks_per_second=43300.86 sources=local:171,injection:171,global:170,steal:0 workers=[512]
+2026-12-04T03:19:38.6386946Z scheduler summary workers=1 load=high tasks=512 samples=10 median_submit_ns=182904 median_dispatch_ns=13573001 median_end_to_end_ns=13748832 median_ns_per_task=26853 median_tasks_per_second=37239.53 max_observed_end_to_end_ns=14658394 spread_ns=2834149
+2026-12-04T03:19:38.6402979Z scheduler sample workers=2 load=low tasks=32 index=0 submit_ns=12970 dispatch_ns=725417 end_to_end_ns=738527 ns_per_task=23078 tasks_per_second=43329.49 sources=local:6,injection:11,global:10,steal:5 workers=[17, 15]
+2026-12-04T03:19:38.6412129Z scheduler sample workers=2 load=low tasks=32 index=1 submit_ns=11477 dispatch_ns=645958 end_to_end_ns=657565 ns_per_task=20548 tasks_per_second=48664.39 sources=local:6,injection:11,global:10,steal:5 workers=[16, 16]
+2026-12-04T03:19:38.6422723Z scheduler sample workers=2 load=low tasks=32 index=2 submit_ns=11417 dispatch_ns=800850 end_to_end_ns=812427 ns_per_task=25388 tasks_per_second=39388.15 sources=local:6,injection:11,global:10,steal:5 workers=[17, 15]
+2026-12-04T03:19:38.6431445Z scheduler sample workers=2 load=low tasks=32 index=3 submit_ns=11417 dispatch_ns=630064 end_to_end_ns=641632 ns_per_task=20051 tasks_per_second=49872.82 sources=local:6,injection:11,global:10,steal:5 workers=[16, 16]
+2026-12-04T03:19:38.6441747Z scheduler sample workers=2 load=low tasks=32 index=4 submit_ns=11237 dispatch_ns=798227 end_to_end_ns=809614 ns_per_task=25300 tasks_per_second=39525.01 sources=local:6,injection:11,global:10,steal:5 workers=[17, 15]
+2026-12-04T03:19:38.6450771Z scheduler sample workers=2 load=low tasks=32 index=5 submit_ns=11598 dispatch_ns=634370 end_to_end_ns=646128 ns_per_task=20191 tasks_per_second=49525.79 sources=local:6,injection:11,global:10,steal:5 workers=[16, 16]
+2026-12-04T03:19:38.6460984Z scheduler sample workers=2 load=low tasks=32 index=6 submit_ns=11337 dispatch_ns=779158 end_to_end_ns=790635 ns_per_task=24707 tasks_per_second=40473.80 sources=local:6,injection:11,global:10,steal:5 workers=[17, 15]
+2026-12-04T03:19:38.6469466Z scheduler sample workers=2 load=low tasks=32 index=7 submit_ns=11316 dispatch_ns=625497 end_to_end_ns=636954 ns_per_task=19904 tasks_per_second=50239.11 sources=local:6,injection:11,global:10,steal:5 workers=[16, 16]
+2026-12-04T03:19:38.6479598Z scheduler sample workers=2 load=low tasks=32 index=8 submit_ns=11457 dispatch_ns=775132 end_to_end_ns=786709 ns_per_task=24584 tasks_per_second=40675.78 sources=local:6,injection:11,global:10,steal:5 workers=[17, 15]
+2026-12-04T03:19:38.6488475Z scheduler sample workers=2 load=low tasks=32 index=9 submit_ns=11517 dispatch_ns=649604 end_to_end_ns=661272 ns_per_task=20664 tasks_per_second=48391.58 sources=local:6,injection:11,global:10,steal:5 workers=[16, 16]
+2026-12-04T03:19:38.6491508Z scheduler summary workers=2 load=low tasks=32 samples=10 median_submit_ns=11457 median_dispatch_ns=725417 median_end_to_end_ns=738527 median_ns_per_task=23078 median_tasks_per_second=43329.49 max_observed_end_to_end_ns=812427 spread_ns=175473
+2026-12-04T03:19:38.6533161Z scheduler sample workers=2 load=medium tasks=128 index=0 submit_ns=48723 dispatch_ns=2946396 end_to_end_ns=2995259 ns_per_task=23400 tasks_per_second=42734.20 sources=local:22,injection:43,global:42,steal:21 workers=[65, 63]
+2026-12-04T03:19:38.6566412Z scheduler sample workers=2 load=medium tasks=128 index=1 submit_ns=43285 dispatch_ns=2487538 end_to_end_ns=2530994 ns_per_task=19773 tasks_per_second=50573.02 sources=local:22,injection:43,global:42,steal:21 workers=[64, 64]
+2026-12-04T03:19:38.6606282Z scheduler sample workers=2 load=medium tasks=128 index=2 submit_ns=44276 dispatch_ns=3086408 end_to_end_ns=3130814 ns_per_task=24459 tasks_per_second=40883.94 sources=local:22,injection:43,global:42,steal:21 workers=[65, 63]
+2026-12-04T03:19:38.6639830Z scheduler sample workers=2 load=medium tasks=128 index=3 submit_ns=45188 dispatch_ns=2411865 end_to_end_ns=2457193 ns_per_task=19196 tasks_per_second=52091.96 sources=local:22,injection:43,global:42,steal:21 workers=[64, 64]
+2026-12-04T03:19:38.6679322Z scheduler sample workers=2 load=medium tasks=128 index=4 submit_ns=45848 dispatch_ns=2986997 end_to_end_ns=3032986 ns_per_task=23695 tasks_per_second=42202.63 sources=local:22,injection:43,global:42,steal:21 workers=[65, 63]
+2026-12-04T03:19:38.6711896Z scheduler sample workers=2 load=medium tasks=128 index=5 submit_ns=43475 dispatch_ns=2330413 end_to_end_ns=2374048 ns_per_task=18547 tasks_per_second=53916.35 sources=local:22,injection:43,global:42,steal:21 workers=[64, 64]
+2026-12-04T03:19:38.6751070Z scheduler sample workers=2 load=medium tasks=128 index=6 submit_ns=44356 dispatch_ns=2978054 end_to_end_ns=3022590 ns_per_task=23613 tasks_per_second=42347.79 sources=local:22,injection:43,global:42,steal:21 workers=[65, 63]
+2026-12-04T03:19:38.6784588Z scheduler sample workers=2 load=medium tasks=128 index=7 submit_ns=44927 dispatch_ns=2407077 end_to_end_ns=2452166 ns_per_task=19157 tasks_per_second=52198.75 sources=local:22,injection:43,global:42,steal:21 workers=[64, 64]
+2026-12-04T03:19:38.6823365Z scheduler sample workers=2 load=medium tasks=128 index=8 submit_ns=43265 dispatch_ns=2990853 end_to_end_ns=3034268 ns_per_task=23705 tasks_per_second=42184.80 sources=local:22,injection:43,global:42,steal:21 workers=[65, 63]
+2026-12-04T03:19:38.6856190Z scheduler sample workers=2 load=medium tasks=128 index=9 submit_ns=43485 dispatch_ns=2413817 end_to_end_ns=2457454 ns_per_task=19198 tasks_per_second=52086.43 sources=local:22,injection:43,global:42,steal:21 workers=[64, 64]
+2026-12-04T03:19:38.6857782Z scheduler summary workers=2 load=medium tasks=128 samples=10 median_submit_ns=44356 median_dispatch_ns=2946396 median_end_to_end_ns=2995259 median_ns_per_task=23400 median_tasks_per_second=42734.20 max_observed_end_to_end_ns=3130814 spread_ns=756766
+2026-12-04T03:19:38.7022998Z scheduler sample workers=2 load=high tasks=512 index=0 submit_ns=207551 dispatch_ns=12554697 end_to_end_ns=12762488 ns_per_task=24926 tasks_per_second=40117.57 sources=local:86,injection:171,global:170,steal:85 workers=[257, 255]
+2026-12-04T03:19:38.7151756Z scheduler sample workers=2 load=high tasks=512 index=1 submit_ns=189985 dispatch_ns=9695316 end_to_end_ns=9885492 ns_per_task=19307 tasks_per_second=51793.07 sources=local:86,injection:171,global:170,steal:85 workers=[256, 256]
+2026-12-04T03:19:38.7301470Z scheduler sample workers=2 load=high tasks=512 index=2 submit_ns=169935 dispatch_ns=11782424 end_to_end_ns=11952499 ns_per_task=23344 tasks_per_second=42836.23 sources=local:86,injection:171,global:170,steal:85 workers=[257, 255]
+2026-12-04T03:19:38.7427439Z scheduler sample workers=2 load=high tasks=512 index=3 submit_ns=172999 dispatch_ns=9396152 end_to_end_ns=9569342 ns_per_task=18690 tasks_per_second=53504.20 sources=local:86,injection:171,global:170,steal:85 workers=[256, 256]
+2026-12-04T03:19:38.7596584Z scheduler sample workers=2 load=high tasks=512 index=4 submit_ns=175893 dispatch_ns=13603293 end_to_end_ns=13779327 ns_per_task=26912 tasks_per_second=37157.11 sources=local:86,injection:171,global:170,steal:85 workers=[257, 255]
+2026-12-04T03:19:38.7725600Z scheduler sample workers=2 load=high tasks=512 index=5 submit_ns=192238 dispatch_ns=9632677 end_to_end_ns=9825056 ns_per_task=19189 tasks_per_second=52111.66 sources=local:86,injection:171,global:170,steal:85 workers=[256, 256]
+2026-12-04T03:19:38.7887253Z scheduler sample workers=2 load=high tasks=512 index=6 submit_ns=172799 dispatch_ns=12911406 end_to_end_ns=13084446 ns_per_task=25555 tasks_per_second=39130.43 sources=local:86,injection:171,global:170,steal:85 workers=[257, 255]
+2026-12-04T03:19:38.8034362Z scheduler sample workers=2 load=high tasks=512 index=7 submit_ns=173210 dispatch_ns=11558703 end_to_end_ns=11732084 ns_per_task=22914 tasks_per_second=43641.01 sources=local:86,injection:171,global:170,steal:85 workers=[256, 256]
+2026-12-04T03:19:38.8181628Z scheduler sample workers=2 load=high tasks=512 index=8 submit_ns=193349 dispatch_ns=11598654 end_to_end_ns=11792143 ns_per_task=23031 tasks_per_second=43418.74 sources=local:86,injection:171,global:170,steal:85 workers=[257, 255]
+2026-12-04T03:19:38.8308768Z scheduler sample workers=2 load=high tasks=512 index=9 submit_ns=171758 dispatch_ns=9582322 end_to_end_ns=9754249 ns_per_task=19051 tasks_per_second=52489.95 sources=local:86,injection:171,global:170,steal:85 workers=[256, 256]
+2026-12-04T03:19:38.8310388Z scheduler summary workers=2 load=high tasks=512 samples=10 median_submit_ns=175893 median_dispatch_ns=11598654 median_end_to_end_ns=11792143 median_ns_per_task=23031 median_tasks_per_second=43418.74 max_observed_end_to_end_ns=13779327 spread_ns=4209985
+2026-12-04T03:19:38.8326209Z scheduler sample workers=4 load=low tasks=32 index=0 submit_ns=12669 dispatch_ns=734682 end_to_end_ns=747502 ns_per_task=23359 tasks_per_second=42809.25 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 6, 10]
+2026-12-04T03:19:38.8335522Z scheduler sample workers=4 load=low tasks=32 index=1 submit_ns=15523 dispatch_ns=664008 end_to_end_ns=679661 ns_per_task=21239 tasks_per_second=47082.30 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 5, 11]
+2026-12-04T03:19:38.8345233Z scheduler sample workers=4 load=low tasks=32 index=2 submit_ns=11297 dispatch_ns=688909 end_to_end_ns=700356 ns_per_task=21886 tasks_per_second=45691.05 sources=local:6,injection:11,global:10,steal:5 workers=[12, 5, 5, 10]
+2026-12-04T03:19:38.8354706Z scheduler sample workers=4 load=low tasks=32 index=3 submit_ns=15242 dispatch_ns=615382 end_to_end_ns=630775 ns_per_task=19711 tasks_per_second=50731.24 sources=local:6,injection:11,global:10,steal:5 workers=[11, 6, 5, 10]
+2026-12-04T03:19:38.8364245Z scheduler sample workers=4 load=low tasks=32 index=4 submit_ns=15303 dispatch_ns=704646 end_to_end_ns=720109 ns_per_task=22503 tasks_per_second=44437.72 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 6, 10]
+2026-12-04T03:19:38.8373572Z scheduler sample workers=4 load=low tasks=32 index=5 submit_ns=11156 dispatch_ns=612712 end_to_end_ns=624029 ns_per_task=19500 tasks_per_second=51279.67 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 5, 11]
+2026-12-04T03:19:38.8383101Z scheduler sample workers=4 load=low tasks=32 index=6 submit_ns=11477 dispatch_ns=683106 end_to_end_ns=694722 ns_per_task=21710 tasks_per_second=46061.59 sources=local:6,injection:11,global:10,steal:5 workers=[12, 5, 5, 10]
+2026-12-04T03:19:38.8391869Z scheduler sample workers=4 load=low tasks=32 index=7 submit_ns=11437 dispatch_ns=615012 end_to_end_ns=626609 ns_per_task=19581 tasks_per_second=51068.53 sources=local:6,injection:11,global:10,steal:5 workers=[11, 6, 5, 10]
+2026-12-04T03:19:38.8401898Z scheduler sample workers=4 load=low tasks=32 index=8 submit_ns=15252 dispatch_ns=694240 end_to_end_ns=709663 ns_per_task=22176 tasks_per_second=45091.83 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 6, 10]
+2026-12-04T03:19:38.8411782Z scheduler sample workers=4 load=low tasks=32 index=9 submit_ns=15633 dispatch_ns=655982 end_to_end_ns=671785 ns_per_task=20993 tasks_per_second=47634.29 sources=local:6,injection:11,global:10,steal:5 workers=[11, 5, 5, 11]
+2026-12-04T03:19:38.8414599Z scheduler summary workers=4 load=low tasks=32 samples=10 median_submit_ns=15242 median_dispatch_ns=683106 median_end_to_end_ns=694722 median_ns_per_task=21710 median_tasks_per_second=46061.59 max_observed_end_to_end_ns=747502 spread_ns=123473
+2026-12-04T03:19:38.8456398Z scheduler sample workers=4 load=medium tasks=128 index=0 submit_ns=48733 dispatch_ns=2759158 end_to_end_ns=2808061 ns_per_task=21937 tasks_per_second=45583.06 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 22, 42]
+2026-12-04T03:19:38.8490116Z scheduler sample workers=4 load=medium tasks=128 index=1 submit_ns=44827 dispatch_ns=2501928 end_to_end_ns=2546885 ns_per_task=19897 tasks_per_second=50257.47 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 21, 43]
+2026-12-04T03:19:38.8528110Z scheduler sample workers=4 load=medium tasks=128 index=2 submit_ns=44177 dispatch_ns=2987359 end_to_end_ns=3031676 ns_per_task=23684 tasks_per_second=42220.87 sources=local:22,injection:43,global:42,steal:21 workers=[44, 21, 21, 42]
+2026-12-04T03:19:38.8566612Z scheduler sample workers=4 load=medium tasks=128 index=3 submit_ns=44697 dispatch_ns=2878430 end_to_end_ns=2923287 ns_per_task=22838 tasks_per_second=43786.33 sources=local:22,injection:43,global:42,steal:21 workers=[43, 22, 21, 42]
+2026-12-04T03:19:38.8611080Z scheduler sample workers=4 load=medium tasks=128 index=4 submit_ns=61192 dispatch_ns=3226986 end_to_end_ns=3288359 ns_per_task=25690 tasks_per_second=38925.19 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 22, 42]
+2026-12-04T03:19:38.8648346Z scheduler sample workers=4 load=medium tasks=128 index=5 submit_ns=62605 dispatch_ns=2598035 end_to_end_ns=2660809 ns_per_task=20787 tasks_per_second=48105.67 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 21, 43]
+2026-12-04T03:19:38.8682840Z scheduler sample workers=4 load=medium tasks=128 index=6 submit_ns=44057 dispatch_ns=2588912 end_to_end_ns=2633118 ns_per_task=20571 tasks_per_second=48611.57 sources=local:22,injection:43,global:42,steal:21 workers=[44, 21, 21, 42]
+2026-12-04T03:19:38.8716814Z scheduler sample workers=4 load=medium tasks=128 index=7 submit_ns=43445 dispatch_ns=2589962 end_to_end_ns=2633547 ns_per_task=20574 tasks_per_second=48603.65 sources=local:22,injection:43,global:42,steal:21 workers=[43, 22, 21, 42]
+2026-12-04T03:19:38.8752394Z scheduler sample workers=4 load=medium tasks=128 index=8 submit_ns=43936 dispatch_ns=2720948 end_to_end_ns=2765014 ns_per_task=21601 tasks_per_second=46292.71 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 22, 42]
+2026-12-04T03:19:38.8789979Z scheduler sample workers=4 load=medium tasks=128 index=9 submit_ns=46580 dispatch_ns=2580634 end_to_end_ns=2627405 ns_per_task=20526 tasks_per_second=48717.27 sources=local:22,injection:43,global:42,steal:21 workers=[43, 21, 21, 43]
+2026-12-04T03:19:38.8791680Z scheduler summary workers=4 load=medium tasks=128 samples=10 median_submit_ns=44827 median_dispatch_ns=2720948 median_end_to_end_ns=2765014 median_ns_per_task=21601 median_tasks_per_second=46292.71 max_observed_end_to_end_ns=3288359 spread_ns=741474
+2026-12-04T03:19:38.8939082Z scheduler sample workers=4 load=high tasks=512 index=0 submit_ns=212839 dispatch_ns=10956544 end_to_end_ns=11169543 ns_per_task=21815 tasks_per_second=45838.94 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 86, 170]
+2026-12-04T03:19:38.9075798Z scheduler sample workers=4 load=high tasks=512 index=1 submit_ns=193460 dispatch_ns=10599196 end_to_end_ns=10792806 ns_per_task=21079 tasks_per_second=47439.01 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 85, 171]
+2026-12-04T03:19:38.9214178Z scheduler sample workers=4 load=high tasks=512 index=2 submit_ns=210205 dispatch_ns=10736469 end_to_end_ns=10946824 ns_per_task=21380 tasks_per_second=46771.56 sources=local:86,injection:171,global:170,steal:85 workers=[172, 85, 85, 170]
+2026-12-04T03:19:38.9347619Z scheduler sample workers=4 load=high tasks=512 index=3 submit_ns=214021 dispatch_ns=10202759 end_to_end_ns=10416940 ns_per_task=20345 tasks_per_second=49150.71 sources=local:86,injection:171,global:170,steal:85 workers=[171, 86, 85, 170]
+2026-12-04T03:19:38.9488735Z scheduler sample workers=4 load=high tasks=512 index=4 submit_ns=193900 dispatch_ns=11111452 end_to_end_ns=11305503 ns_per_task=22081 tasks_per_second=45287.68 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 86, 170]
+2026-12-04T03:19:38.9622733Z scheduler sample workers=4 load=high tasks=512 index=5 submit_ns=196404 dispatch_ns=10350285 end_to_end_ns=10546848 ns_per_task=20599 tasks_per_second=48545.31 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 85, 171]
+2026-12-04T03:19:38.9760742Z scheduler sample workers=4 load=high tasks=512 index=6 submit_ns=197636 dispatch_ns=10861063 end_to_end_ns=11058839 ns_per_task=21599 tasks_per_second=46297.81 sources=local:86,injection:171,global:170,steal:85 workers=[172, 85, 85, 170]
+2026-12-04T03:19:38.9905902Z scheduler sample workers=4 load=high tasks=512 index=7 submit_ns=194611 dispatch_ns=11416458 end_to_end_ns=11611250 ns_per_task=22678 tasks_per_second=44095.17 sources=local:86,injection:171,global:170,steal:85 workers=[171, 86, 85, 170]
+2026-12-04T03:19:39.0049673Z scheduler sample workers=4 load=high tasks=512 index=8 submit_ns=198377 dispatch_ns=11209881 end_to_end_ns=11408408 ns_per_task=22282 tasks_per_second=44879.18 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 86, 170]
+2026-12-04T03:19:39.0186000Z scheduler sample workers=4 load=high tasks=512 index=9 submit_ns=210836 dispatch_ns=10247906 end_to_end_ns=10458873 ns_per_task=20427 tasks_per_second=48953.65 sources=local:86,injection:171,global:170,steal:85 workers=[171, 85, 85, 171]
+2026-12-04T03:19:39.0189090Z scheduler summary workers=4 load=high tasks=512 samples=10 median_submit_ns=198377 median_dispatch_ns=10861063 median_end_to_end_ns=11058839 median_ns_per_task=21599 median_tasks_per_second=46297.81 max_observed_end_to_end_ns=11611250 spread_ns=1194310
+2026-12-04T03:19:39.0271692Z ##[group]Run actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+2026-12-04T03:19:39.0272406Z with:
+2026-12-04T03:19:39.0272713Z   name: scheduler-benchmark-e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2
+2026-12-04T03:19:39.0273108Z   path: scheduler-benchmark-raw.txt
+2026-12-04T03:19:39.0273382Z   if-no-files-found: error
+2026-12-04T03:19:39.0273610Z   retention-days: 90
+2026-12-04T03:19:39.0273824Z   compression-level: 6
+2026-12-04T03:19:39.0274036Z   overwrite: false
+2026-12-04T03:19:39.0274248Z   include-hidden-files: false
+2026-12-04T03:19:39.0274487Z env:
+2026-12-04T03:19:39.0274681Z   CARGO_HOME: /home/runner/.cargo
+2026-12-04T03:19:39.0274933Z   CARGO_INCREMENTAL: 0
+2026-12-04T03:19:39.0275160Z   CARGO_TERM_COLOR: always
+2026-12-04T03:19:39.0275384Z ##[endgroup]
+2026-12-04T03:19:39.2044846Z (node:2563) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-04T03:19:39.2045852Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-04T03:19:39.2092637Z With the provided path, there will be 1 file uploaded
+2026-12-04T03:19:39.2102476Z Artifact name is valid!
+2026-12-04T03:19:39.2117748Z Root directory input is valid!
+2026-12-04T03:19:39.4100913Z Beginning upload of artifact content to blob storage
+2026-12-04T03:19:39.4316503Z (node:2563) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-04T03:19:39.4819671Z Uploaded bytes 3868
+2026-12-04T03:19:39.5042534Z Finished uploading artifact content to blob storage!
+2026-12-04T03:19:39.5043712Z SHA256 hash of uploaded artifact zip is bc262f445626f2cb3b5a36a159af512cf9f5384f98b61d58be6df4d8a05f88da
+2026-12-04T03:19:39.5045269Z Finalizing artifact upload
+2026-12-04T03:19:39.8305071Z Artifact scheduler-benchmark-e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2.zip successfully finalized. Artifact ID 15804583039
+2026-12-04T03:19:39.8306907Z Artifact scheduler-benchmark-e5e60f2755ad15f156c299b5b9a4d7c81c4dfee2 has been successfully uploaded! Final size is 3868 bytes. Artifact ID is 15804583039
+2026-12-04T03:19:39.8311243Z Artifact download URL: https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/47258277813/artifacts/15804583039
+2026-12-04T03:19:39.8515556Z Post job cleanup.
+2026-12-04T03:19:39.9385793Z [command]/usr/bin/git version
+2026-12-04T03:19:39.9433769Z git version 2.56.1
+2026-12-04T03:19:39.9479081Z Temporarily overriding HOME='/home/runner/work/_temp/c9582dbb-597a-4c23-82c7-ef933799429f' before making global git config changes
+2026-12-04T03:19:39.9480451Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-04T03:19:39.9485390Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/rust-gmp-runtime/rust-gmp-runtime
+2026-12-04T03:19:39.9537740Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-04T03:19:39.9579081Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-04T03:19:39.9921488Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-04T03:19:39.9969826Z http.https://github.com/.extraheader
+2026-12-04T03:19:39.9971715Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-04T03:19:40.0009027Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-04T03:19:40.0342223Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-04T03:19:40.0369787Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-04T03:19:40.0813349Z Cleaning up orphan processes
+2026-12-04T03:19:40.1301215Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
