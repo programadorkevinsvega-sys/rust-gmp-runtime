@@ -80,3 +80,20 @@
         assert_eq!(metrics.cache_misses, 4);
         Ok(())
     }
+
+#[test]
+fn explicit_current_thread_flush_returns_cached_slots_to_global_pool()
+-> Result<(), Box<dyn Error>> {
+    let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
+    let lease = backend.allocate()?;
+    drop(lease);
+
+    let flushed = backend.flush_current_thread_cache()?;
+    assert!(flushed > 0);
+    assert_eq!(backend.flush_current_thread_cache()?, 0);
+    let metrics = metrics(&backend)?;
+    assert_eq!(metrics.active_stacks, 0);
+    assert_eq!(metrics.local_free_slots, 0);
+    assert!(metrics.cache_releases >= flushed as u64);
+    Ok(())
+}
