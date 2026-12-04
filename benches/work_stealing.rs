@@ -39,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     run_scenario(
         "90_10_skew",
-        &[TASK_COUNT * 9 / 10, TASK_COUNT / 10, 0, 0],
+        &[TASK_COUNT - TASK_COUNT / 10, TASK_COUNT / 10, 0, 0],
         &scheduler,
         &stacks,
         &processors,
