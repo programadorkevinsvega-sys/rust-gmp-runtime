@@ -8,8 +8,8 @@ use std::time::Duration;
 
 #[derive(Clone, Copy)]
 pub(super) struct ProcessUsage {
-    cpu_ticks: u64,
-    peak_rss_kib: u64,
+    pub(super) cpu_ticks: u64,
+    pub(super) peak_rss_kib: u64,
 }
 
 struct Sample {
