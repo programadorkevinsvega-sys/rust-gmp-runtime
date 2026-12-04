@@ -129,7 +129,14 @@ fn run_batch(
     for handle in handles {
         handle
             .join()
-            .map_err(|_| "benchmark worker panicked")?
+            .map_err(|payload| {
+                let message = payload
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| payload.downcast_ref::<&str>().copied())
+                    .unwrap_or("non-string panic payload");
+                std::io::Error::other(format!("benchmark worker panicked: {message}"))
+            })?
             .map_err(std::io::Error::other)?;
     }
     Ok(started.elapsed())
