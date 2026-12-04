@@ -146,9 +146,10 @@ stacks.
   de ejecución. Ninguno de ellos administra memoria de stacks.
 - La integración común solo solicita un stack al backend seleccionado, lee los
   límites validados para el contexto y conserva el lease nativo.
-- Las caches pertenecen al backend. No imponer afinidad ni restringir
-  migración/work stealing por cache; cuando no pueda garantizarse retorno
-  seguro al origen, se usa la ruta nativa de pool global/release.
+- Las caches pertenecen al backend. El adaptador selecciona una cache local por
+  hilo y usa allocate_cached()/release_to_cache(). Los leases migrados se
+  reciclan en el hilo que los libera, sin afinidad ni restricciones de work
+  stealing; si falla la ruta local, se usa el Drop/pool global nativo.
 - No añadir locks, allocations, cache lookups ni dispatch de backend a hot
   paths de scheduler/dispatch/context switch sin benchmark que demuestre
   necesidad y beneficio.
