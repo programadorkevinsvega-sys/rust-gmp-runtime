@@ -41,7 +41,7 @@ fn migrated_lease_returns_to_the_receiving_workers_cache() -> Result<(), Box<dyn
         Ok::<(), crate::stack::StackError>(())
     })
     .join()
-    .map_err(|_| "worker panicked")??;
+    .map_err(|worker_error| format!("worker panicked: {worker_error:?}"))??;
 
     let metrics = metrics(&backend)?;
     assert_eq!(metrics.allocations, 2);
