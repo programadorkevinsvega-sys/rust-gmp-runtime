@@ -1,11 +1,8 @@
 use std::error::Error;
-
 use std::fs;
-
 use std::time::Duration;
 
 use rust_gmp_runtime::queue::QueueLockMetrics;
-
 
 
 #[derive(Clone, Copy)]
@@ -33,7 +30,6 @@ pub(super) struct Sample {
     pub(super) injection_lock_metrics: QueueLockMetrics,
     pub(super) global_lock_metrics: QueueLockMetrics,
 }
-
 
 pub(super) fn process_usage() -> Result<ProcessUsage, Box<dyn Error>> {
     let stat = fs::read_to_string("/proc/self/stat")?;
@@ -87,10 +83,15 @@ pub(super) fn report_summary(workers: usize, load: &str, tasks: usize, samples: 
 }
 
 
-pub(super) fn lock_metrics_delta(after: QueueLockMetrics, before: QueueLockMetrics) -> QueueLockMetrics {
+pub(super) fn lock_metrics_delta(
+    after: QueueLockMetrics,
+    before: QueueLockMetrics,
+) -> QueueLockMetrics {
     QueueLockMetrics {
         acquisitions: after.acquisitions.saturating_sub(before.acquisitions),
-        contended_acquisitions: after.contended_acquisitions.saturating_sub(before.contended_acquisitions),
+        contended_acquisitions: after
+            .contended_acquisitions
+            .saturating_sub(before.contended_acquisitions),
         wait_ns_total: after.wait_ns_total.saturating_sub(before.wait_ns_total),
         wait_ns_max: after.wait_ns_max,
     }
