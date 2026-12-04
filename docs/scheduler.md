@@ -12,16 +12,23 @@ siguiente dispatch. Mantiene como máximo un conjunto de joins pendientes acotad
 por el número de Machines y los completa antes de retornar. No es todavía un
 servicio autónomo de scheduling en segundo plano.
 
-Los workers Machine esperan comandos en su canal nativo cuando están ociosos;
-ese comportamiento de transporte no completa por sí solo el parking/unparking
-coordinado por Scheduler. **Pendiente en F5.3:** notificación eficiente de
-workers M ociosos, prevención de despertares perdidos/contención por colas vacías
-y métricas iniciales de actividad y distribución. El drenaje integral de
-Runtime no se declara implementado por F5.2. **Pendiente en F5.4:** suite de
-aceptación de F5 y benchmark reproducible de throughput/latencia. F5.2 incluye
-pruebas funcionales y de regresión, pero no sustituye esos entregables. F5 no
-implementa yield, Waiting, suspensión/reanudación, wake-up de G, bloqueo
-cooperativo ni preemption; esos mecanismos corresponden a F6.
+Los workers Machine esperan comandos con recepción bloqueante en su canal
+nativo; el envío de Run/Stop es la notificación que los despierta, sin polling,
+spin ni sleeps artificiales. F5.3 añade además `run_until_shutdown()`: el hilo
+caller actúa como pump y duerme en una Condvar cuando las colas están vacías.
+La publicación exitosa en local/global/injection notifica ese pump; el mutex
+del lifecycle coordina la comprobación de colas y la publicación para impedir
+despertares perdidos. El pump no crea un thread coordinador adicional y retorna
+cuando shutdown cierra la admisión. Las métricas iniciales exponen snapshots
+de colas, selección por fuente, resultados de dispatch, actividad M y
+transiciones acumuladas de parking/wake. Los snapshots de colas y workers son
+observaciones independientes, no una transacción global atómica. El drenaje
+integral de Runtime no se declara implementado por F5.2. **Pendiente en F5.4:**
+suite de aceptación de F5 y benchmark reproducible de throughput/latencia.
+F5.2 y F5.3 incluyen pruebas funcionales y de regresión, pero no sustituyen
+esos entregables. F5 no implementa yield, Waiting, suspensión/reanudación,
+wake-up de G, bloqueo cooperativo ni preemption; esos mecanismos corresponden
+a F6.
 
 Cambios de ownership, firmas de interfaces existentes o dirección de
 dependencias requieren revisión arquitectónica y ADR antes de tocar código.
@@ -98,8 +105,10 @@ No se mantiene el lock de lifecycle durante el dispatch ni el join de rutina.
 - **F5.2 — selección/dispatch/balanceo:** implementada en este PR; incluye
   selección rotativa de las cuatro fuentes, stealing acotado, reclamación
   exclusiva, dispatch one-shot, pump finito caller-driven y shutdown coordinado.
-- **F5.3 — parking/unparking y métricas iniciales:** pendiente. Debe coordinar
-  la notificación de workers M ociosos sin polling activo ni despertares perdidos.
+- **F5.3 — parking/unparking y métricas iniciales:** implementada en esta rama;
+  incluye pump bloqueante caller-driven, notificación de publicación coordinada,
+  recepción bloqueante en M, contadores de transición y snapshots de diagnóstico.
+  Su puerta final depende de pruebas y CI completos.
 - **F5.4 — aceptación y benchmark:** pendiente. Debe cerrar la matriz de pruebas
   de F5 y producir mediciones reproducibles de throughput y latencia.
 
