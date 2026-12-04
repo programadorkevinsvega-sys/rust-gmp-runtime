@@ -103,7 +103,7 @@ impl SchedulerStats {
         }
     }
 
-    pub(crate) fn selected(&self, source: QueueSource, machine_index: usize) {
+    pub(crate) fn selected(&self, source: QueueSource) {
         let counter = match source {
             QueueSource::Local => &self.local,
             QueueSource::Injection => &self.injection,
@@ -111,13 +111,13 @@ impl SchedulerStats {
             QueueSource::Stealing => &self.stealing,
         };
         counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn attempted(&self, machine_index: usize) {
+        self.attempted.fetch_add(1, Ordering::Relaxed);
         if let Some(counter) = self.machines.get(machine_index) {
             counter.fetch_add(1, Ordering::Relaxed);
         }
-    }
-
-    pub(crate) fn attempted(&self) {
-        self.attempted.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn completed(&self) {
