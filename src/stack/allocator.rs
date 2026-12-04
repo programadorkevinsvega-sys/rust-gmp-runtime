@@ -7,6 +7,7 @@ use super::config::{StackConfig, VmaPreflightConfig};
 use super::error::StackError;
 use super::metrics::StackMetrics;
 use super::protection;
+use super::go_inspired::GoInspiredStackManager;
 use super::size::round_up_to_page;
 
 #[path = "allocator/allocation.rs"]
@@ -22,6 +23,8 @@ mod two_phase;
 pub struct StackManager {
     pub(super) inner: Arc<StackManagerInner>,
     pub(super) two_phase_syscalls: bool,
+    // Shared lazily-created production allocator used by legacy Routine::new callers.
+    pub(super) production_backend: Arc<Mutex<Option<GoInspiredStackManager>>>,
     #[cfg(feature = "allocator-benchmark")]
     pub(super) benchmark_metrics: Option<Arc<StackBenchmarkMetrics>>,
 }
@@ -73,9 +76,31 @@ impl StackManager {
                 admission_changed: Condvar::new(),
             }),
             two_phase_syscalls,
+            production_backend: Arc::new(Mutex::new(None)),
             #[cfg(feature = "allocator-benchmark")]
             benchmark_metrics: None,
         })
+    }
+
+    /// Returns the shared Go-inspired production allocator for routine creation.
+    ///
+    /// Clones of this manager share one lazily initialized backend, so legacy
+    /// `Routine::new(&manager, ...)` calls reuse the same pools and worker caches.
+    /// Fixed allocation remains available through `StackBackend::fixed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the production allocator configuration is invalid or
+    /// its shared initialization lock is poisoned.
+    pub(crate) fn production_backend(&self) -> Result<GoInspiredStackManager, StackError> {
+        let mut backend = self.production_backend.lock().map_err(|_| StackError::LockPoisoned)?;
+        if let Some(backend) = backend.as_ref() {
+            return Ok(backend.clone());
+        }
+        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        let backend = GoInspiredStackManager::new(config)?;
+        *backend = Some(backend.clone());
+        Ok(backend)
     }
 
     /// Returns the operating system's page size in bytes.
