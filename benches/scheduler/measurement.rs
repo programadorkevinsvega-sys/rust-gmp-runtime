@@ -2,7 +2,7 @@ use std::error::Error;
 use std::time::Instant;
 
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::StackManager;
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 use super::workload::{admit, prepare_work, verify_execution_count};
 #[path = "measurement/support.rs"]
@@ -14,7 +14,7 @@ const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
 const LOADS: [(usize, &str); 3] = [(32, "low"), (128, "medium"), (512, "high")];
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(rust_gmp_runtime::stack::StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     for worker_count in WORKER_COUNTS {
         for (task_count, load_name) in LOADS {
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
@@ -58,7 +58,7 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
 
 fn run_batch(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     task_count: usize,
 ) -> Result<(), Box<dyn Error>> {
     let prepared = prepare_work(scheduler, stacks, task_count)?;
@@ -77,7 +77,7 @@ fn run_batch(
 
 fn measure_batch(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     task_count: usize,
 ) -> Result<Sample, Box<dyn Error>> {
     let before = scheduler.metrics_snapshot()?;
