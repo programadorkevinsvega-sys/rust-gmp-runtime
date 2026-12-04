@@ -16,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: go-runtime-comparison-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer commit on the same PR/branch supersedes older benchmark runs.
+  group: go-runtime-comparison-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   compare:
