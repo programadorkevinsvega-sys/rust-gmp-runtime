@@ -79,8 +79,8 @@ fn concurrent_workers_keep_independent_caches_and_allow_migration() -> Result<()
 }
 
 #[test]
-fn explicit_current_thread_flush_returns_cached_slots_to_global_pool()
--> Result<(), Box<dyn Error>> {
+fn explicit_current_thread_flush_returns_cached_slots_to_global_pool() -> Result<(), Box<dyn Error>>
+{
     let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
     let lease = backend.allocate()?;
     drop(lease);
