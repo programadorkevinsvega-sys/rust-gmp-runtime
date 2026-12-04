@@ -57,9 +57,11 @@ suspensión/reanudación, espera gestionada ni preemption de goroutines. No se
 comparan I/O, timers, canales, select, bloqueo del SO, TLS ni migración.
 
 Los runners compartidos introducen ruido y no garantizan frecuencia fija ni
-aislamiento físico. No se afirmará ganador universal ni escalabilidad lineal a
-partir de una sola ejecución. Se requieren repeticiones y, posteriormente,
-más de una máquina/arquitectura para conclusiones fuertes.
+aislamiento físico. Antes de aceptar una conclusión se requieren al menos dos
+runs independientes del workflow con artifacts íntegros; se compararán medianas
+y dispersión entre runs por configuración. No se afirmará ganador universal ni
+escalabilidad lineal a partir de una sola ejecución. Para conclusiones fuertes
+se requieren además varias máquinas/arquitecturas.
 
 No cambiar el scheduler ni los defaults de producción para mejorar
 artificialmente este benchmark. Toda optimización requiere pruebas de
