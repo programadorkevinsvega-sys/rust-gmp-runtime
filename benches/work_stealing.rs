@@ -66,7 +66,7 @@ fn run_scenario(
                 let routine = Routine::new(stacks, RoutineMetadata::new())?;
                 routine.publish()?;
                 let counter = Arc::clone(&executed);
-                let mut item = WorkItem::new(routine, move || {
+                let item = WorkItem::new(routine, move || {
                     counter.fetch_add(1, Ordering::Relaxed);
                     std::hint::black_box(1_usize);
                 });
