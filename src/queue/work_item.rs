@@ -2,12 +2,9 @@ use std::error::Error;
 use std::fmt;
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
-
 use crate::routine::{Routine, RoutineId, RoutineRunError};
-
 /// Thread-safe, one-shot entry payload carried by a WorkItem.
 pub type WorkEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
-
 /// Result delivered to the completion handle associated with a work item.
 pub type WorkItemResult = Result<(), WorkItemError>;
 
