@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
 
-use crate::routine::RoutineRunError;
+use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
@@ -93,13 +93,21 @@ fn execute_routine(
             ),
         })?;
     control.mark_running(routine.id())?;
-    let entry = task
-        .take_entry()
-        .ok_or_else(|| MachineError::WorkerFailed {
-            machine_id,
-            message: "dispatch entry was already consumed".into(),
-        })?;
-    Ok(routine.run_once_with_permit(entry, permit))
+    let mut entry = task.take_entry();
+    loop {
+        match routine.run_once_with_permit(entry.take(), permit) {
+            Ok(RoutineDispatchOutcome::Completed) => return Ok(Ok(())),
+            Ok(RoutineDispatchOutcome::Yielded) => {
+                // The stack and consumed FnOnce live in Routine's pinned context.
+                // Each resume must acquire a new exclusive execution capability.
+                permit = routine.try_start().map_err(|error| MachineError::WorkerFailed {
+                    machine_id,
+                    message: format!("routine {} could not reacquire permit after yield: {error}", routine.id().get()),
+                })?;
+            }
+            Err(error) => return Ok(Err(error)),
+        }
+    }
 }
 
 fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
