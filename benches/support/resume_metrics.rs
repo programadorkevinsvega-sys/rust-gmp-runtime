@@ -45,12 +45,21 @@ pub fn measure_sample(
     let mut nonterminal_allocation_calls = 0usize;
     let mut terminal_allocation_calls = 0usize;
     let mut terminal_dispatches = 0usize;
+    let mut allocation_trace_started = false;
     let mut resume_elapsed_ns = 0u128;
 
     for dispatch in 0..expected_dispatches {
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
         let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
+        let trace_candidate = sample == 0
+            && !allocation_trace_started
+            && starts_before == routines
+            && resumes_before > 0;
+        if trace_candidate {
+            start_allocation_trace(2);
+            allocation_trace_started = true;
+        }
         let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
         let dispatch_started = Instant::now();
         let dispatched = scheduler.run_until_idle(1)?;
@@ -109,6 +118,9 @@ pub fn measure_sample(
         .saturating_sub(allocation_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
+    for (index, trace) in take_allocation_traces().iter().enumerate() {
+        println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
+    }
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
