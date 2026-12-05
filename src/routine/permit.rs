@@ -87,6 +87,16 @@ impl ExecutionPermit {
         Ok(())
     }
 
+    /// Suspends the currently executing stackful routine until it is awakened.
+    ///
+    /// Call from the routine's own stack, just like yield_current.
+    pub fn wait_current(reason: WaitReason) -> Result<(), RoutineError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        { crate::context::resumable::wait_current(reason).map_err(RoutineError::from) }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        { let _ = reason; Err(RoutineError::UnsupportedContextArchitecture) }
+    }
+
     /// Suspends the routine while a runtime-managed operation is pending.
     ///
     /// # Errors
