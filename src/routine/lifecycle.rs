@@ -121,12 +121,20 @@ impl Drop for ContextTransferGuard<'_> {
 
 impl RoutineInner {
     pub(crate) fn begin_context_transfer(&self) -> Result<ContextTransferGuard<'_>, RoutineError> {
-        self.context_transfer_active
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map_err(|_| RoutineError::ContextUnavailableWhileRunning)?;
-        Ok(ContextTransferGuard {
-            active: &self.context_transfer_active,
-        })
+        match self.context_transfer_active.compare_exchange(
+            false,
+            true,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => Ok(ContextTransferGuard {
+                active: &self.context_transfer_active,
+            }),
+            Err(already_active) => {
+                debug_assert!(already_active);
+                Err(RoutineError::ContextUnavailableWhileRunning)
+            }
+        }
     }
 
     pub(super) fn lock_lifecycle(&self) -> Result<MutexGuard<'_, RoutineLifecycle>, RoutineError> {
