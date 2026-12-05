@@ -2,7 +2,7 @@ use super::*;
 use std::num::NonZeroUsize;
 use std::panic::UnwindSafe;
 
-type WorkerEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
+pub(crate) type WorkerEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
 
 impl Routine {
     /// Returns context storage and stack bounds without claiming execution.
