@@ -1,0 +1,154 @@
+//! Measures actual stackful yield/resume through the production Scheduler.
+//!
+//! Unlike context_switching, each measured dispatch after the first resumes the
+//! saved instruction pointer and stack of the same Routine.
+#![allow(unsafe_code)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::error::Error;
+use std::hint::black_box;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+use rust_gmp_runtime::queue::WorkItem;
+use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
+use rust_gmp_runtime::scheduler::Scheduler;
+use rust_gmp_runtime::stack::{
+    GoInspiredStackManager, StackBackend, StackConfig,
+};
+
+struct CountingSystem;
+
+static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+unsafe impl GlobalAlloc for CountingSystem {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: Forward the allocator contract and layout unchanged to System.
+        let pointer = unsafe { System.alloc(layout) };
+        if !pointer.is_null() {
+            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+        }
+        pointer
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        // SAFETY: The pointer and layout are passed back unchanged to System.
+        unsafe { System.dealloc(pointer, layout) };
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: Forward the original allocation, layout, and requested size.
+        let replacement = unsafe { System.realloc(pointer, layout, new_size) };
+        if !replacement.is_null() {
+            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+        }
+        replacement
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingSystem = CountingSystem;
+
+const SAMPLES: usize = 7;
+const DEFAULT_ROUTINES: usize = 1024;
+const MAX_ROUTINES: usize = 100_000;
+const YIELDS_PER_ROUTINE: usize = 32;
+const STACK_BYTES: usize = 64 * 1024;
+const WORKERS: usize = 4;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
+        .map(|value| value.parse::<usize>())
+        .unwrap_or(Ok(DEFAULT_ROUTINES))?;
+    if !(1..=MAX_ROUTINES).contains(&routines) {
+        return Err(format!("routine count must be in 1..={MAX_ROUTINES}").into());
+    }
+
+    println!(
+        "stackful_yield_resume arch={} os={} workers={WORKERS} routines={routines} yields_per_routine={YIELDS_PER_ROUTINE} stack_bytes={STACK_BYTES} samples={SAMPLES} workload=production_scheduler_resume",
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    );
+
+    let mut ns_per_resume = Vec::with_capacity(SAMPLES);
+    for sample in 0..SAMPLES {
+        let manager = GoInspiredStackManager::new(StackConfig::new(STACK_BYTES)?)?;
+        let backend = StackBackend::GoInspired(manager.clone());
+        let scheduler = Scheduler::new(
+            WORKERS,
+            routines.saturating_add(8),
+            routines.saturating_add(8),
+            routines.saturating_add(8),
+        )?;
+
+        let mut completions = Vec::with_capacity(routines);
+        for _ in 0..routines {
+            let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
+            routine.publish()?;
+            let mut item = WorkItem::new(routine, || {
+                for _ in 0..YIELDS_PER_ROUTINE {
+                    if ExecutionPermit::yield_current().is_err() {
+                        std::process::abort();
+                    }
+                    black_box(());
+                }
+            });
+            completions.push(
+                item.take_completion_handle()
+                    .ok_or("missing completion handle")?,
+            );
+            scheduler.submit(item)?;
+        }
+
+        // Warm the allocator and worker dispatch paths outside the timed window.
+        let expected_dispatches = routines * (YIELDS_PER_ROUTINE + 1);
+        let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
+        let started = Instant::now();
+        let dispatched = scheduler.run_until_idle(expected_dispatches)?;
+        let elapsed = started.elapsed();
+        let allocation_calls = ALLOCATION_CALLS
+            .load(Ordering::Relaxed)
+            .saturating_sub(allocation_baseline);
+        if dispatched != expected_dispatches {
+            return Err(format!(
+                "sample {sample}: expected {expected_dispatches} dispatches, got {dispatched}"
+            )
+            .into());
+        }
+        for completion in completions {
+            completion.join()?;
+        }
+
+        let total_resumes = routines * YIELDS_PER_ROUTINE;
+        let ns_per_resume_sample = elapsed.as_nanos() / total_resumes as u128;
+        ns_per_resume.push(ns_per_resume_sample);
+        let metrics = manager.metrics()?;
+        println!(
+            "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls={} allocator_calls_per_resume={:.6} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+            elapsed.as_nanos(),
+            dispatched,
+            total_resumes,
+            elapsed.as_nanos() / dispatched as u128,
+            ns_per_resume_sample,
+            allocation_calls,
+            allocation_calls as f64 / total_resumes as f64,
+            metrics.allocations,
+            metrics.active_stacks,
+            metrics.reserved_virtual_bytes,
+            metrics.accessible_virtual_bytes,
+            metrics.global_free_slots + metrics.local_free_slots,
+        );
+
+        scheduler.shutdown()?;
+    }
+
+    ns_per_resume.sort_unstable();
+    let median = ns_per_resume[ns_per_resume.len() / 2];
+    let maximum = ns_per_resume[ns_per_resume.len() - 1];
+    let minimum = ns_per_resume[0];
+    println!(
+        "stackful_yield_resume_summary unit=ns_per_resume samples={SAMPLES} p50={median} p99_max_observed={maximum} min={minimum} spread={}",
+        maximum - minimum
+    );
+    Ok(())
+}
