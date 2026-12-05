@@ -4,10 +4,10 @@
 //! saved instruction pointer and stack of the same Routine.
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
-#[path = "support/stack_idle.rs"]
-mod stack_idle;
 #[path = "support/resume_metrics.rs"]
 mod resume_metrics;
+#[path = "support/stack_idle.rs"]
+mod stack_idle;
 
 use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, percentile};
 use std::error::Error;
