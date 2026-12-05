@@ -110,8 +110,8 @@ impl RoutineJoinHandle {
         self.completion.recv().map_err(|receive_error| {
             let _receive_error = receive_error;
             RoutineJoinError::CompletionLost {
-            machine_id: self.machine_id,
-            routine_id: self.routine_id,
+                machine_id: self.machine_id,
+                routine_id: self.routine_id,
             }
         })
     }
@@ -127,7 +127,9 @@ impl RoutineJoinHandle {
                 drop(sender);
                 let message = match routine.discard() {
                     Ok(()) => "routine yielded outside Scheduler-managed dispatch".to_owned(),
-                    Err(error) => format!("routine yielded outside Scheduler-managed dispatch and could not be discarded: {error}"),
+                    Err(error) => format!(
+                        "routine yielded outside Scheduler-managed dispatch and could not be discarded: {error}"
+                    ),
                 };
                 Err(RoutineJoinError::WorkerFailed {
                     machine_id: self.machine_id,
@@ -139,14 +141,16 @@ impl RoutineJoinHandle {
                 drop(sender);
                 let message = match routine.cancel_waiting() {
                     Ok(()) => "routine waited outside Scheduler-managed dispatch".to_owned(),
-                    Err(error) => format!("routine waited outside Scheduler-managed dispatch and could not be cancelled: {error}"),
+                    Err(error) => format!(
+                        "routine waited outside Scheduler-managed dispatch and could not be cancelled: {error}"
+                    ),
                 };
                 Err(RoutineJoinError::WorkerFailed {
                     machine_id: self.machine_id,
                     routine_id: self.routine_id,
                     message,
                 })
-            },
+            }
         }
     }
 }
