@@ -11,9 +11,8 @@ pub use injection::InjectionQueue;
 pub use local::LocalWorkQueue;
 pub use overflow::{QueueError, RejectedWorkItem};
 pub use storage::{QueueLockMetrics, WorkQueue};
-pub use work_item::{
-    WorkCompletionSender, WorkEntry, WorkItem, WorkItemCompletionHandle, WorkItemError,
-    WorkItemResult,
-};
+pub use completion::{WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult};
+pub use metrics::QueueLockMetrics;
+pub use work_item::{WorkEntry, WorkItem};
 #[cfg(test)]
 mod tests;
