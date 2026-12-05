@@ -1,4 +1,4 @@
-use std::sync::{mpsc::Sender, Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 
 use super::context_storage::RoutineContext;
 use super::error::RoutineError;
@@ -19,6 +19,29 @@ pub struct Routine {
     pub(crate) inner: Arc<RoutineInner>,
 }
 
+pub(crate) struct WakeNotifier {
+    callback: Arc<dyn Fn(RoutineId) -> Result<(), String> + Send + Sync>,
+}
+
+impl WakeNotifier {
+    pub(crate) fn new<F>(callback: F) -> Self
+    where
+        F: Fn(RoutineId) -> Result<(), String> + Send + Sync + 'static,
+    {
+        Self { callback: Arc::new(callback) }
+    }
+
+    fn notify(&self, id: RoutineId) -> Result<(), String> {
+        (self.callback)(id)
+    }
+}
+
+impl std::fmt::Debug for WakeNotifier {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("WakeNotifier").finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct RoutineInner {
     pub(super) id: RoutineId,
@@ -26,7 +49,7 @@ pub(crate) struct RoutineInner {
     pub(super) stack: Mutex<StackLease>,
     pub(crate) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
-    pub(super) wake_notifier: Mutex<Option<(Sender<RoutineId>, Arc<Condvar>)>>,
+    pub(super) wake_notifier: Mutex<Option<WakeNotifier>>,
 }
 
 #[path = "handle/production.rs"]
@@ -104,24 +127,20 @@ impl Routine {
         let notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
             message: format!("routine wake notifier lock poisoned: {error}"),
         })?;
-        if let Some((sender, condition)) = notifier.as_ref() {
-            sender.send(self.id()).map_err(|_| RoutineError::ContextTransfer {
-                message: "scheduler wake channel is closed".into(),
-            })?;
-            condition.notify_one();
+        if let Some(notifier) = notifier.as_ref() {
+            notifier.notify(self.id()).map_err(|message| RoutineError::ContextTransfer { message })?;
         }
         Ok(())
     }
 
     pub(crate) fn install_wake_notifier(
         &self,
-        sender: Sender<RoutineId>,
-        condition: Arc<Condvar>,
+        notifier: WakeNotifier,
     ) -> Result<(), RoutineError> {
         let mut notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
             message: format!("routine wake notifier lock poisoned: {error}"),
         })?;
-        *notifier = Some((sender, condition));
+        *notifier = Some(notifier);
         Ok(())
     }
 
