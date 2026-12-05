@@ -129,3 +129,39 @@ fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
 fn current_machine_id() -> Option<MachineId> {
     CURRENT_MACHINE_ID.with(Cell::get)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::machine::worker::control::WorkerControl;
+    use crate::routine::{ExecutionPermit, Routine, RoutineCompletion, RoutineMetadata, RoutineState};
+    use crate::stack::{StackConfig, StackManager};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn yielded_dispatch_resumes_same_fn_once_and_completes_only_at_return() -> Result<(), Box<dyn std::error::Error>> {
+        let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        routine.publish()?;
+        let permit = routine.try_start()?;
+        let executions = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&executions);
+        let (task, join) = DispatchTask::new(MachineId::new(0), routine.clone(), permit, move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+            ExecutionPermit::yield_current().expect("first cooperative yield");
+            observed.fetch_add(1, Ordering::SeqCst);
+            ExecutionPermit::yield_current().expect("second cooperative yield");
+            observed.fetch_add(1, Ordering::SeqCst);
+        });
+        let control = WorkerControl::new(MachineId::new(0));
+
+        execute_task(task, MachineId::new(0), &control, thread::current().id(), Some(MachineId::new(0)))?;
+
+        join.join().map_err(|error| format!("dispatch did not complete: {error}"))?;
+        assert_eq!(executions.load(Ordering::SeqCst), 3);
+        assert_eq!(routine.state()?, RoutineState::Dead);
+        assert_eq!(routine.completion()?, Some(RoutineCompletion::Completed));
+        Ok(())
+    }
+}
