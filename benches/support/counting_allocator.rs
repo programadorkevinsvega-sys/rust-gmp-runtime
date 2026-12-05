@@ -4,9 +4,68 @@
 )]
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::backtrace::Backtrace;
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 pub static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
+static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
+static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
+static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+thread_local! {
+    static IN_TRACE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn start_allocation_trace(limit: usize) {
+    let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
+    output
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    TRACE_COUNT.store(0, Ordering::Relaxed);
+    TRACE_LIMIT.store(limit, Ordering::Relaxed);
+    TRACE_ENABLED.store(limit > 0, Ordering::Release);
+}
+
+pub fn take_allocation_traces() -> Vec<String> {
+    TRACE_ENABLED.store(false, Ordering::Release);
+    let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
+    std::mem::take(
+        &mut *output
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
+fn record_allocation() {
+    if TRACE_ENABLED.load(Ordering::Acquire) {
+        if IN_TRACE.with(Cell::get) {
+            return;
+        }
+        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+        let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
+        let limit = TRACE_LIMIT.load(Ordering::Relaxed);
+        if index < limit {
+            IN_TRACE.with(|flag| flag.set(true));
+            let trace = format!("{:?}", Backtrace::force_capture());
+            TRACE_OUTPUT
+                .get_or_init(|| Mutex::new(Vec::new()))
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(trace);
+            IN_TRACE.with(|flag| flag.set(false));
+        }
+        if index + 1 >= limit {
+            TRACE_ENABLED.store(false, Ordering::Release);
+        }
+    } else {
+        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 struct CountingSystem;
 
@@ -17,7 +76,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the allocator contract and layout unchanged to System.
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
-            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+            record_allocation();
         }
         pointer
     }
@@ -31,7 +90,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the original allocation, layout, and requested size.
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
         if !replacement.is_null() {
-            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+            record_allocation();
         }
         replacement
     }
