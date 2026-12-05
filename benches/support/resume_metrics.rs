@@ -56,7 +56,13 @@ pub fn measure_sample(
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
         let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
-        maybe_start_allocation_trace(sample, starts_before, routines, resumes_before, &mut allocation_trace_started);
+        maybe_start_allocation_trace(
+            sample,
+            starts_before,
+            routines,
+            resumes_before,
+            &mut allocation_trace_started,
+        );
         let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
         let dispatch_started = Instant::now();
         let dispatched = scheduler.run_until_idle(1)?;
