@@ -82,3 +82,56 @@ fn resumable_yield_is_rejected_outside_a_routine_context() {
         Err(super::ContextError::NoCurrentRoutine)
     ));
 }
+
+
+extern "C" fn resumable_yield_callback() {
+    if super::resumable::yield_current().is_err() {
+        std::process::abort();
+    }
+}
+
+#[test]
+fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers()
+-> Result<(), Box<dyn Error>> {
+    use std::sync::atomic::AtomicUsize;
+
+    let mut stack = vec![0_u8; 64 * 1024];
+    let stack_start = stack.as_mut_ptr() as usize;
+    let stack_end = stack_start + stack.len();
+    let initial_sp = MachineContext::initial_stack_pointer(stack_start, stack_end)?;
+    let mut machine = MachineContext::empty();
+    let mut scheduler = MachineContext::empty();
+    let mut context = Box::pin(ResumableContext::new());
+    let observed = Arc::new(AtomicUsize::new(0));
+    let observed_entry = Arc::clone(&observed);
+    let entry: BoxedEntry = Box::new(move || {
+        // SAFETY: The helper preserves the six System V AMD64 callee-saved
+        // registers around a callback that yields this live stackful context.
+        let preserved = unsafe {
+            crate::context::abi_test_support::oxido_test_call_preserving_registers(
+                resumable_yield_callback,
+            )
+        };
+        observed_entry.store(preserved as usize, Ordering::Release);
+    });
+
+    // SAFETY: The Vec owns a stable stack, the contexts are distinct/live,
+    // and the continuation remains pinned for both sequential transfers.
+    let first = unsafe {
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, Some(initial_sp), Some(entry))?
+    };
+    assert!(matches!(first, ResumeOutcome::Yielded));
+    assert_eq!(observed.load(Ordering::Acquire), 0);
+
+    // SAFETY: Resume the same pinned continuation with the same live stack.
+    let second = unsafe {
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, None, None)?
+    };
+    assert!(matches!(second, ResumeOutcome::Completed(Ok(()))));
+    assert_eq!(observed.load(Ordering::Acquire), 0x3f);
+    Ok(())
+}
