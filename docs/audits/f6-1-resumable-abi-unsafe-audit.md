@@ -26,7 +26,7 @@ La preparación de la pila inicial valida límites, alineación y espacio para l
 
 La transición de lifecycle a Runnable/Waiting ocurre antes de la instrucción de cambio de pila. En esa ventana el código de rutina aún está ejecutándose, aunque el estado ya no sea Running. Por eso el estado de lifecycle por sí solo no era suficiente para excluir lectores. Se añadió `context_transfer_active` (AtomicBool + guard RAII), y `context_info`, `has_started` y la entrada one-shot rechazan el acceso durante esa ventana. También se restringió la visibilidad del almacenamiento y de sus locks al módulo `routine`.
 
-La prueba `context_info_rejects_the_runnable_transition_window_until_transfer_finishes` comprueba que ni la inspección ni la entrada one-shot pueden competir con una transferencia aún activa.
+La prueba `context_info_rejects_the_runnable_transition_window_until_transfer_finishes` comprueba que ni la inspección ni la entrada one-shot pueden competir con una transferencia aún activa. `scheduler_migrates_a_stackful_continuation_between_workers_without_moving_its_stack` verifica 256 suspensiones, al menos dos workers nativos distintos y la misma dirección de una variable local durante todas las migraciones.
 
 ## 3. FPU, DF y red zone
 
@@ -37,13 +37,13 @@ La prueba `context_info_rejects_the_runnable_transition_window_until_transfer_fi
 
 ## 4. Memoria retenida y reclamación
 
-La reserva virtual de los slots libres es caché del allocator, no stacks activos. Los workers deben terminar para que sus caches TLS se vacíen; el benchmark también vacía explícitamente el cache del hilo que creó y destruyó las rutinas. Después mide por separado el footprint idle, `trim()` (retención warm-span configurada) y `trim_to_retained_spans(0)` (reclamación total). La aceptación requiere que active stacks sea cero y que la reclamación explícita deje cero spans/slots reservados.
+La reserva virtual de los slots libres es caché del allocator, no stacks activos. La configuración predeterminada usa 64 slots por span y conserva 1 span caliente: 50.048 slots equivalen exactamente a 782 spans; con stride de 69.632 bytes, la reserva es 3.484.942.336 bytes. Después de `trim()` debe quedar como máximo 1 span (4.456.448 bytes); `trim_to_retained_spans(0)` debe liberar también ese último span. El benchmark captura primero el footprint con workers y caches vivos, espera a que se liberen los leases, luego mide el teardown TLS, el trim por defecto y la reclamación total.
 
 ## 5. Asignaciones de la ruta de resume
 
-El canal de eventos de cada rutina se cambió de `mpsc::channel` a `sync_channel(1)`: el protocolo scheduler/worker consume cada evento antes de volver a despachar esa continuación, por lo que sólo puede existir un evento pendiente por rutina. Esto permite reutilizar el buffer acotado en vez de asignar un nodo enlazado por evento. El canal de comandos de workers sigue siendo independiente; su coste debe permanecer visible en el contador global.
+El canal de eventos por rutina usa `sync_channel(1)` y el canal de comandos por worker usa `sync_channel(64)`; ambos se crean una vez y se reutilizan, sin crear un canal por yield. El canal de comandos aplica backpressure bloqueante: no rechaza rutinas ni limita la admisión del scheduler. Un `RwLock` de admisión mantiene el orden: `shutdown` cierra nuevas admisiones, espera a los envíos ya admitidos y publica `Stop` después de ellos. El scheduler consume cada evento antes de volver a despachar la continuación. `GlobalStackPool::return_one` devuelve un slot sin construir el `Vec` temporal que antes se usaba al terminar una rutina.
 
-El benchmark separa allocations del allocator de stacks, cuenta llamadas globales de alloc/realloc en la ventana medida y publica latencias individuales por dispatch. La aceptación del cambio de canal depende de comparar el artifact anterior y el nuevo; no se presupone una reducción hasta disponer de esas mediciones.
+El benchmark separa la primera entrada de los dispatches de reanudación, cuenta llamadas globales de alloc/realloc por cada resume y publica p50/p95/p99 nearest-rank de latencias y allocations; el máximo observado se informa aparte.
 
 ## 6. Estado de aceptación
 
