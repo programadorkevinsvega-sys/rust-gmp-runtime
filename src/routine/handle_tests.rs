@@ -41,7 +41,10 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     permit_owner.publish()?;
     let permit = permit_owner.try_start()?;
 
-    let result = target.run_once_with_permit(Some(Box::new(|| {}) as Box<dyn FnOnce() + Send + std::panic::UnwindSafe>), permit);
+    let result = target.run_once_with_permit(
+        Some(Box::new(|| {}) as Box<dyn FnOnce() + Send + std::panic::UnwindSafe>),
+        permit,
+    );
 
     assert!(matches!(
         result,
