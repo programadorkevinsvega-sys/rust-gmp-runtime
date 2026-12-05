@@ -9,7 +9,7 @@ use std::pin::Pin;
 pub(crate) type ContextPanicPayload = Box<dyn std::any::Any + Send + 'static>;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-type BoxedEntry = Box<dyn FnOnce() + Send + std::panic::UnwindSafe + 'static>;
+pub(crate) type BoxedEntry = Box<dyn FnOnce() + Send + std::panic::UnwindSafe + 'static>;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) struct SwitchFrame {
