@@ -16,30 +16,30 @@ impl Routine {
     /// Returns an error if the lifecycle lock is poisoned, the notifier cannot
     /// be accessed, publication fails, or the routine is not in `Waiting`.
     pub fn wake(&self) -> Result<(), RoutineError> {
-        let notifier =
-            self.inner
-                .wake_notifier
-                .lock()
-                .map_err(|error| RoutineError::ContextTransfer {
-                    message: format!("routine wake notifier lock poisoned: {error}"),
-                })?;
+        let notifier = self
+            .inner
+            .wake_notifier
+            .lock()
+            .map_err(|error| RoutineError::ContextTransfer {
+                message: format!("routine wake notifier lock poisoned: {error}"),
+            })?;
 
-        self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)?;
-
+        let mut lifecycle = self.inner.lock_lifecycle()?;
         if let Some(notifier) = notifier.as_ref() {
-            if let Err(message) = notifier.notify(self.id()) {
-                let rollback =
-                    self.transition_from(RoutineState::Runnable, RoutineState::Waiting, None, None);
-                let message = match rollback {
-                    Ok(()) => message,
-                    Err(error) => {
-                        format!("{message}; failed to roll back unqueued wake transition: {error}")
-                    }
-                };
-                return Err(RoutineError::ContextTransfer { message });
-            }
+            // Keep the lifecycle lock across publication. A worker may observe
+            // the queue entry immediately, but cannot claim the routine until
+            // publication commits; on failure the prior state and metrics are
+            // restored before the lock is released.
+            lifecycle.transition_from_with_rollback(
+                RoutineState::Waiting,
+                RoutineState::Runnable,
+                None,
+                None,
+                || notifier.notify(self.id()),
+            )
+        } else {
+            lifecycle.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)
         }
-        Ok(())
     }
 
     pub(crate) fn install_wake_notifier(
