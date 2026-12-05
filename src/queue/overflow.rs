@@ -47,7 +47,11 @@ impl fmt::Display for QueueError {
             Self::RoutineNotRunnable { routine_id, state } => {
                 write!(f, "routine {} is {state:?}, not Runnable", routine_id.get())
             }
-            Self::RoutineAlreadyStarted(id) => write!(f, "routine {} already owns a suspended or active stack continuation", id.get()),
+            Self::RoutineAlreadyStarted(id) => write!(
+                f,
+                "routine {} already owns a suspended or active stack continuation",
+                id.get()
+            ),
             Self::Routine(message) => write!(f, "could not inspect routine: {message}"),
             Self::LockPoisoned(message) => write!(f, "queue lock poisoned: {message}"),
             Self::InvariantViolation(id) => {
