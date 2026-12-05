@@ -9,7 +9,7 @@ use super::super::published;
 #[test]
 fn scheduler_captures_routine_panic_without_killing_worker() -> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
-    use crate::routine::{RoutineCompletion, RoutineRunError, RoutineState};
+    use crate::routine::{RoutineCompletion, RoutineState, RoutineRunError};
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(2, 8, 8, 8)?;
@@ -73,14 +73,15 @@ fn scheduler_survives_high_cardinality_of_repeated_yields() -> Result<(), Box<dy
     assert_eq!(executions.load(Ordering::Relaxed), YIELDS + 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     let metrics = scheduler.metrics_snapshot()?;
-    assert_eq!(metrics.dispatches.attempted, YIELDS + 1);
+    assert_eq!(metrics.dispatches.attempted, (YIELDS + 1) as u64);
     assert_eq!(metrics.queues.continuations, 0);
     scheduler.shutdown()?;
     Ok(())
 }
 
 #[test]
-fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(), Box<dyn Error>> {
+fn wake_racing_with_shutdown_never_strands_a_runnable_continuation()
+-> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
     use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
     use std::sync::{Arc, Barrier};
@@ -120,17 +121,15 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
         .join()
         .map_err(|error| format!("shutdown thread panicked: {error:?}"))??;
 
-    assert!(matches!(
-        completion.join(),
-        Err(WorkItemError::Cancelled(_))
-    ));
+    assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
     assert_eq!(routine.state()?, RoutineState::Dead);
     assert_eq!(scheduler.queued_len()?, 0);
     Ok(())
 }
 
 #[test]
-fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Result<(), Box<dyn Error>> {
+fn scheduler_stress_runs_many_routines_with_independent_continuations()
+-> Result<(), Box<dyn Error>> {
     use crate::routine::ExecutionPermit;
     use std::sync::{
         Arc,
@@ -164,8 +163,8 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
     }
 
     assert_eq!(
-        scheduler.run_until_idle(ROUTINES * (YIELDS_PER_ROUTINE + 1))?,
-        ROUTINES * (YIELDS_PER_ROUTINE + 1)
+        scheduler.run_until_idle((ROUTINES * (YIELDS_PER_ROUTINE + 1)) as u64)?,
+        (ROUTINES * (YIELDS_PER_ROUTINE + 1)) as u64
     );
     for completion in completions {
         assert!(completion.join().is_ok());
