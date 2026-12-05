@@ -80,7 +80,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         let suspend_elapsed = suspend_started.elapsed();
         let waiting = routines
             .iter()
-            .filter(|routine| matches!(routine.state(), Ok(rust_gmp_runtime::routine::RoutineState::Waiting)))
+            .filter(|routine| {
+                matches!(
+                    routine.state(),
+                    Ok(rust_gmp_runtime::routine::RoutineState::Waiting)
+                )
+            })
             .count();
         let retained = manager.metrics()?;
         let (rss_kib, vmsize_kib) = process_memory_kib();
@@ -96,7 +101,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             retained.global_free_slots,
             retained.local_free_slots,
         );
-        if suspended_dispatches != count || waiting != count || retained.active_stacks != count as u64 {
+        if suspended_dispatches != count
+            || waiting != count
+            || retained.active_stacks != count as u64
+        {
             return Err(format!(
                 "scale {count}: dispatches={suspended_dispatches}, waiting={waiting}, active_stacks={}",
                 retained.active_stacks
@@ -133,7 +141,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             after_shutdown.global_free_slots + after_shutdown.local_free_slots,
         );
         if resumed_dispatches != count || after_shutdown.active_stacks != 0 {
-            return Err(format!("scale {count}: incomplete resume or leaked active stack lease").into());
+            return Err(
+                format!("scale {count}: incomplete resume or leaked active stack lease").into(),
+            );
         }
     }
     Ok(())
