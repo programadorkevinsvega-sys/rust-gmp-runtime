@@ -2,7 +2,7 @@
 
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{mpsc::{self, Receiver, Sender}, Arc, Condvar, Mutex};
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::routine::RoutineId;
@@ -91,6 +91,7 @@ pub struct Scheduler {
     continuations: Mutex<ContinuationQueue>,
     wake_sender: Sender<RoutineId>,
     wake_receiver: Mutex<Receiver<RoutineId>>,
+    wake_pending: Arc<AtomicBool>,
     waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
 }
 
@@ -160,6 +161,7 @@ impl Scheduler {
             continuations: Mutex::new(ContinuationQueue::default()),
             wake_sender,
             wake_receiver: Mutex::new(wake_receiver),
+            wake_pending: Arc::new(AtomicBool::new(false)),
             waiting: Mutex::new(HashMap::new()),
         })
     }
