@@ -57,7 +57,7 @@ F6.1 no implementa timers, canales, select, netpoller ni preemption asíncrona. 
 
 ## Estado de implementación F6.1
 
-La rama incorpora el contexto stackful reanudable, el guard RAII de la ventana de transferencia, canales acotados y reutilizables para eventos por rutina (`sync_channel(1)`) y comandos por worker (`sync_channel(64)`), con backpressure y orden de shutdown protegido, reclamación explícita de spans, pruebas reales de x87/MXCSR, DF y los 128 bytes del red zone, y el informe manual de unsafe/ABI.
+La rama incorpora el contexto stackful reanudable, el guard RAII de la ventana de transferencia, canales acotados y reutilizables para eventos por rutina (cola reutilizable preasignada de capacidad 1) y comandos por worker (cola reutilizable de capacidad 64), con backpressure y orden de shutdown protegido, reclamación explícita de spans, pruebas reales de x87/MXCSR, DF y los 128 bytes del red zone, y el informe manual de unsafe/ABI.
 
 La prueba de migración verifica que una misma rutina reanuda en varios workers nativos sin cambiar la dirección de una variable local del stack. El benchmark separa la primera entrada de los dispatches de reanudación, mide allocations por resume y publica p50/p95/p99 nearest-rank con el máximo observado separado. La matriz de cardinalidad incluye un millón de rutinas stackful suspendidas con stacks de prueba de 16 KiB.
 
