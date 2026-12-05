@@ -112,6 +112,10 @@ impl RoutineJoinHandle {
         })
     }
 
+    /// Blocks until the routine completes; a yielded result requires Scheduler ownership.
+    ///
+    /// # Errors
+    /// Returns the routine failure, worker failure, or completion-loss error.
     pub fn join(self) -> Result<(), RoutineJoinError> {
         match self.recv_event()? {
             DispatchEvent::Completed(result) => result,
