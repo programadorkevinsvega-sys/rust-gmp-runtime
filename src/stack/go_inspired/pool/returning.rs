@@ -23,13 +23,15 @@ impl GlobalStackPool {
                 .span
                 .set_free_state(token.index, prior_state, global_free_state())
         {
-            return Err(match AtomicMetrics::subtract(&metrics.global_free_slots, 1) {
-                Ok(()) => original,
-                Err(cleanup) => StackError::CleanupAfterFailure {
-                    original: Box::new(original),
-                    cleanup: Box::new(cleanup),
+            return Err(
+                match AtomicMetrics::subtract(&metrics.global_free_slots, 1) {
+                    Ok(()) => original,
+                    Err(cleanup) => StackError::CleanupAfterFailure {
+                        original: Box::new(original),
+                        cleanup: Box::new(cleanup),
+                    },
                 },
-            });
+            );
         }
         state.free.push(token);
         Ok(())
