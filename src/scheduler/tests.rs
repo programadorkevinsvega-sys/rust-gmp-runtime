@@ -225,6 +225,43 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion() -> Resu
     Ok(())
 }
 
+
+#[test]
+fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), Box<dyn Error>> {
+    use std::sync::{mpsc, Arc};
+    use std::time::Duration;
+    use crate::routine::{ExecutionPermit, WaitReason, RoutineState};
+
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let scheduler = Arc::new(super::Scheduler::new(2, 8, 8, 8)?);
+    let routine = published(&stacks)?;
+    let mut item = WorkItem::new(routine.clone(), || {
+        ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
+    });
+    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    scheduler.submit(item)?;
+
+    let pump_scheduler = Arc::clone(&scheduler);
+    let pump = std::thread::spawn(move || pump_scheduler.run_until_shutdown());
+    for _ in 0..100_000 {
+        if routine.state()? == RoutineState::Waiting { break; }
+        std::thread::yield_now();
+    }
+    assert_eq!(routine.state()?, RoutineState::Waiting);
+
+    let (done_sender, done_receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = done_sender.send(completion.join());
+    });
+    routine.wake()?;
+    assert!(done_receiver.recv_timeout(Duration::from_secs(5))?.is_ok());
+    assert_eq!(routine.state()?, RoutineState::Dead);
+
+    scheduler.shutdown()?;
+    pump.join().map_err(|_| "scheduler pump panicked")??;
+    Ok(())
+}
+
 #[test]
 fn scheduler_for_host_uses_reported_parallelism() -> Result<(), Box<dyn Error>> {
     let expected_workers = std::thread::available_parallelism()?.get();
