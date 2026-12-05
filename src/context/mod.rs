@@ -5,9 +5,9 @@
 mod error;
 pub(crate) use error::ContextError;
 pub(crate) mod machine;
-pub(crate) mod switch;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) mod resumable;
+pub(crate) mod switch;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) mod arch;
