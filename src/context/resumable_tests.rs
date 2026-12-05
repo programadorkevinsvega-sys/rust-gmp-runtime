@@ -83,7 +83,6 @@ fn resumable_yield_is_rejected_outside_a_routine_context() {
     ));
 }
 
-
 extern "C" fn resumable_yield_callback() {
     if super::resumable::yield_current().is_err() {
         std::process::abort();
@@ -91,8 +90,7 @@ extern "C" fn resumable_yield_callback() {
 }
 
 #[test]
-fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers()
--> Result<(), Box<dyn Error>> {
+fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers() -> Result<(), Box<dyn Error>> {
     use std::sync::atomic::AtomicUsize;
 
     let mut stack = vec![0_u8; 64 * 1024];
@@ -108,7 +106,7 @@ fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers()
         // SAFETY: The helper preserves the six System V AMD64 callee-saved
         // registers around a callback that yields this live stackful context.
         let preserved = unsafe {
-            crate::context::abi_test_support::oxido_test_call_preserving_registers(
+            crate::context::abi_resumable_test_support::oxido_test_call_preserving_registers(
                 resumable_yield_callback,
             )
         };
