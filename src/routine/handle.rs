@@ -28,7 +28,7 @@ pub(crate) struct RoutineInner {
     pub(super) id: RoutineId,
     pub(super) metadata: RoutineMetadata,
     pub(super) stack: Mutex<StackLease>,
-    pub(crate) context: Mutex<RoutineContext>,
+    pub(super) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
     pub(super) context_transfer_active: AtomicBool,
     pub(super) wake_notifier: Mutex<Option<Arc<WakeNotifier>>>,
