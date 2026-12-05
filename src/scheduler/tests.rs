@@ -178,7 +178,8 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
                     wake_target.wake().expect("wake racing with scheduler registration");
                     break;
                 }
-                Ok(crate::routine::RoutineState::Dead) | Err(_) => panic!("routine terminated before wait"),
+                Ok(crate::routine::RoutineState::Dead) => panic!("routine terminated before wait"),
+                Err(error) => panic!("routine state unavailable while racing wait registration: {error}"),
                 _ => std::thread::yield_now(),
             }
         }
@@ -193,7 +194,7 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
     scheduler.submit(item)?;
 
     assert!(scheduler.dispatch_one()?);
-    waker.join().map_err(|_| "waker thread panicked")?;
+    waker.join().map_err(|error| format!("waker thread panicked: {error:?}"))?;
     assert!(scheduler.dispatch_one()?);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
@@ -251,14 +252,14 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
 
     let (done_sender, done_receiver) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = done_sender.send(completion.join());
+        drop(done_sender.send(completion.join()));
     });
     routine.wake()?;
     assert!(done_receiver.recv_timeout(Duration::from_secs(5))?.is_ok());
     assert_eq!(routine.state()?, RoutineState::Dead);
 
     scheduler.shutdown()?;
-    pump.join().map_err(|_| "scheduler pump panicked")??;
+    pump.join().map_err(|error| format!("scheduler pump panicked: {error:?}"))??;
     Ok(())
 }
 
