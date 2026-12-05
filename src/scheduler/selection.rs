@@ -116,7 +116,7 @@ impl Scheduler {
         let wake_sender = self.wake_sender.clone();
         let lifecycle = Arc::clone(&self.lifecycle);
         let work_available = Arc::clone(&self.work_available);
-        let notifier = crate::routine::handle::WakeNotifier::new(move |id| {
+        let notifier = crate::routine::WakeNotifier::new(move |id| {
             let lifecycle = lifecycle.lock().map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
             if lifecycle.closed { return Err("scheduler is shut down".into()); }
             wake_sender.send(id).map_err(|_| "scheduler wake channel is closed".to_owned())?;
