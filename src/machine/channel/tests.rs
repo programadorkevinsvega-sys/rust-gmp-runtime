@@ -27,3 +27,10 @@ fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() {
     let error = blocked.join().expect("sender thread").expect_err("closed receiver");
     assert_eq!(error.0, 2);
 }
+
+#[test]
+fn dropping_receiver_releases_self_referential_messages_outside_the_lock() {
+    let (sender, receiver) = bounded_channel(1);
+    sender.send(sender.clone()).expect("enqueue sender clone");
+    drop(receiver);
+}
