@@ -106,7 +106,9 @@ impl Routine {
                 permit.complete_after_panic()?;
                 Err(super::super::RoutineRunError::Panicked(payload))
             }
-            ResumeOutcome::Yielded => Ok(())
+            ResumeOutcome::Yielded => Err(RoutineError::ContextTransfer {
+                message: "continuation yielded to the worker; scheduler requeue protocol is not yet integrated".into(),
+            }.into())
         }
     }
 
