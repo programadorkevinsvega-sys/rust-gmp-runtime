@@ -2,7 +2,7 @@
 
 use crate::queue::WorkItem;
 use crate::routine::RoutineId;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
