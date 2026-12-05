@@ -184,4 +184,3 @@ fn panic_is_caught_on_the_routine_stack_and_returns_its_payload() -> Result<(), 
     assert_eq!(payload_drop_count.load(Ordering::Acquire), 1);
     Ok(())
 }
-
