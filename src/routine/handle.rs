@@ -135,12 +135,12 @@ impl Routine {
 
     pub(crate) fn install_wake_notifier(
         &self,
-        notifier: WakeNotifier,
+        wake_notifier: WakeNotifier,
     ) -> Result<(), RoutineError> {
-        let mut notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
+        let mut slot = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
             message: format!("routine wake notifier lock poisoned: {error}"),
         })?;
-        *notifier = Some(notifier);
+        *slot = Some(wake_notifier);
         Ok(())
     }
 
