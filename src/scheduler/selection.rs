@@ -288,7 +288,7 @@ impl Scheduler {
             Ok(()) => message.to_owned(),
             Err(error) => format!("{message}; cancellation failed: {error}"),
         };
-        let _ = completion.send(Err(WorkItemError::WorkerFailed(detail)));
+        drop(completion.send(Err(WorkItemError::WorkerFailed(detail))));
     }
 
     pub(super) fn process_wakeups(&self) -> Result<(), SchedulerError> {
