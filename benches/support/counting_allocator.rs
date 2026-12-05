@@ -15,9 +15,14 @@ static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
 static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
 
 thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn allocation_trace_requested() -> bool {
+    *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
 }
 
 pub fn maybe_start_allocation_trace(
@@ -27,7 +32,12 @@ pub fn maybe_start_allocation_trace(
     resumes_before: usize,
     started: &mut bool,
 ) {
-    if sample == 0 && !*started && starts_before == routines && resumes_before > 0 {
+    if allocation_trace_requested()
+        && sample == 0
+        && !*started
+        && starts_before == routines
+        && resumes_before > 0
+    {
         start_allocation_trace(2);
         *started = true;
     }
