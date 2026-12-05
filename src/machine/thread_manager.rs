@@ -107,11 +107,15 @@ impl MachineManager {
         permit: ExecutionPermit,
         completion: std::sync::mpsc::Sender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
-        let worker = self.workers.get(machine_id.index())
+        let worker = self
+            .workers
+            .get(machine_id.index())
             .filter(|worker| worker.id == machine_id)
             .ok_or(MachineError::UnknownMachine { machine_id })?;
         if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(crate::routine::RoutineError::ExecutionPermitMismatch));
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
         }
         worker.dispatch_continuation(routine, permit, completion)
     }
