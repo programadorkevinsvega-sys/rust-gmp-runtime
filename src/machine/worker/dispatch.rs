@@ -85,7 +85,10 @@ impl DispatchTask {
             if let Err(error) = completion.send(event) {
                 if let DispatchEvent::Waiting(routine, sender) = error.0 {
                     if let Err(error) = routine.cancel_waiting() {
-                        eprintln!("failed to cancel orphaned waiting routine {}: {error}", routine.id().get());
+                        eprintln!(
+                            "failed to cancel orphaned waiting routine {}: {error}",
+                            routine.id().get()
+                        );
                     }
                     drop(sender);
                 }
@@ -100,7 +103,10 @@ impl DispatchTask {
             if let Err(error) = completion.send(event) {
                 if let DispatchEvent::Yielded(routine, sender) = error.0 {
                     if let Err(error) = routine.discard() {
-                        eprintln!("failed to discard orphaned continuation {}: {error}", routine.id().get());
+                        eprintln!(
+                            "failed to discard orphaned continuation {}: {error}",
+                            routine.id().get()
+                        );
                     }
                     drop(sender);
                 }
