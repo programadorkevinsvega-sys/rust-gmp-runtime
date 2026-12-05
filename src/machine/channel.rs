@@ -1,10 +1,12 @@
-use std::collections::VecDeque;
+mod buffer;
+
+use buffer::QueueBuffer;
 use std::error::Error;
 use std::fmt;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 struct State<T> {
-    queue: VecDeque<T>,
+    queue: QueueBuffer<T>,
     senders: usize,
     receiver_alive: bool,
     closed: bool,
@@ -39,7 +41,7 @@ pub(crate) fn bounded_channel<T>(capacity: usize) -> (ReusableSender<T>, Reusabl
     let shared = Arc::new(Shared {
         capacity,
         state: Mutex::new(State {
-            queue: VecDeque::with_capacity(capacity),
+            queue: QueueBuffer::with_capacity(capacity),
             senders: 1,
             receiver_alive: true,
             closed: false,
@@ -114,7 +116,7 @@ impl<T> Drop for ReusableReceiver<T> {
             let mut state = lock_state(&self.shared);
             state.receiver_alive = false;
             state.closed = true;
-            let queued = std::mem::take(&mut state.queue);
+            let queued = state.queue.take();
             self.shared.not_empty.notify_all();
             self.shared.not_full.notify_all();
             queued
