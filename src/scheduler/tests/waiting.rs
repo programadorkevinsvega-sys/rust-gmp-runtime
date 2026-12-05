@@ -239,3 +239,51 @@ fn scheduler_survives_high_cardinality_of_repeated_yields() -> Result<(), Box<dy
     scheduler.shutdown()?;
     Ok(())
 }
+
+#[test]
+fn wake_racing_with_shutdown_never_strands_a_runnable_continuation()
+-> Result<(), Box<dyn Error>> {
+    use crate::queue::WorkItemError;
+    use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
+    use std::sync::{Arc, Barrier};
+
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let scheduler = Arc::new(Scheduler::new(2, 8, 8, 8)?);
+    let routine = published(&stacks)?;
+    let mut item = WorkItem::new(routine.clone(), || {
+        ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
+    });
+    let completion = item
+        .take_completion_handle()
+        .ok_or("shutdown-race completion handle missing")?;
+    scheduler.submit(item)?;
+    assert!(scheduler.dispatch_one()?);
+    assert_eq!(routine.state()?, RoutineState::Waiting);
+
+    let barrier = Arc::new(Barrier::new(3));
+    let wake_routine = routine.clone();
+    let wake_barrier = Arc::clone(&barrier);
+    let waker = std::thread::spawn(move || {
+        wake_barrier.wait();
+        wake_routine.wake().is_ok()
+    });
+    let shutdown_scheduler = Arc::clone(&scheduler);
+    let shutdown_barrier = Arc::clone(&barrier);
+    let shutdown = std::thread::spawn(move || {
+        shutdown_barrier.wait();
+        shutdown_scheduler.shutdown()
+    });
+
+    barrier.wait();
+    let _wake_won = waker
+        .join()
+        .map_err(|error| format!("waker thread panicked: {error:?}"))?;
+    shutdown
+        .join()
+        .map_err(|error| format!("shutdown thread panicked: {error:?}"))??;
+
+    assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
+    assert_eq!(routine.state()?, RoutineState::Dead);
+    assert_eq!(scheduler.queued_len()?, 0);
+    Ok(())
+}
