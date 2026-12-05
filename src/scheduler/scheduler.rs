@@ -106,17 +106,17 @@ struct SuspendedContinuation {
     join: RoutineJoinHandle,
 }
 
+#[derive(Debug)]
+struct ContinuationEntry {
+    sender: SyncSender<DispatchEvent>,
+    join: Option<RoutineJoinHandle>,
+    queued: bool,
+}
+
 #[derive(Debug, Default)]
 struct ContinuationQueue {
     items: VecDeque<WorkItem>,
-    ids: HashSet<RoutineId>,
-    channels: HashMap<
-        RoutineId,
-        (
-            std::sync::mpsc::SyncSender<DispatchEvent>,
-            RoutineJoinHandle,
-        ),
-    >,
+    entries: HashMap<RoutineId, ContinuationEntry>,
 }
 
 struct ActiveDispatch<'scheduler> {
