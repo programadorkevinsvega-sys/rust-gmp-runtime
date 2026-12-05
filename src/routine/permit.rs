@@ -116,19 +116,21 @@ impl ExecutionPermit {
     pub fn wait_for(mut self, reason: WaitReason) -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
-            crate::context::resumable::wait_current(reason)
-                .map_err(|error| RoutineError::ContextTransfer { message: error.to_string() })?;
-            self.active = false;
-            Ok(())
+            match crate::context::resumable::wait_current(reason) {
+                Ok(()) => {
+                    self.active = false;
+                    Ok(())
+                }
+                Err(crate::context::ContextError::NoCurrentRoutine) => {
+                    let blocking_reason = blocking_reason(reason);
+                    self.transition(RoutineState::Waiting, None, Some(blocking_reason))
+                }
+                Err(error) => Err(RoutineError::from(error)),
+            }
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         {
-            let blocking_reason = match reason {
-                WaitReason::Synchronization => BlockingReason::Synchronization,
-                WaitReason::Io => BlockingReason::Io,
-                WaitReason::Timer => BlockingReason::Timer,
-                WaitReason::External => BlockingReason::External,
-            };
+            let blocking_reason = blocking_reason(reason);
             self.transition(RoutineState::Waiting, None, Some(blocking_reason))
         }
     }
@@ -175,6 +177,15 @@ impl ExecutionPermit {
         lifecycle.transition_from(RoutineState::Running, next, completion, blocking_reason)?;
         self.active = false;
         Ok(())
+    }
+}
+
+fn blocking_reason(reason: WaitReason) -> BlockingReason {
+    match reason {
+        WaitReason::Synchronization => BlockingReason::Synchronization,
+        WaitReason::Io => BlockingReason::Io,
+        WaitReason::Timer => BlockingReason::Timer,
+        WaitReason::External => BlockingReason::External,
     }
 }
 
