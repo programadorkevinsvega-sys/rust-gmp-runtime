@@ -12,7 +12,9 @@ impl Routine {
     /// routine is currently executing.
     pub fn context_info(&self) -> Result<super::super::RoutineContextInfo, RoutineError> {
         let lifecycle = self.inner.lock_lifecycle()?;
-        if lifecycle.state() == RoutineState::Running {
+        if lifecycle.state() == RoutineState::Running
+            || self.inner.context_transfer_active.load(std::sync::atomic::Ordering::Acquire)
+        {
             return Err(RoutineError::ContextUnavailableWhileRunning);
         }
         let context = self.inner.try_lock_context()?;
@@ -23,6 +25,12 @@ impl Routine {
     }
 
     pub(crate) fn has_started(&self) -> Result<bool, RoutineError> {
+        let lifecycle = self.inner.lock_lifecycle()?;
+        if lifecycle.state() == RoutineState::Running
+            || self.inner.context_transfer_active.load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Err(RoutineError::ContextUnavailableWhileRunning);
+        }
         let context = self.inner.lock_context()?;
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
