@@ -89,7 +89,8 @@ fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
         return Err(ContextError::NoCurrentRoutine);
     }
 
-    // Disarm the worker-owned capability before returning control to Scheduler.
+    // SAFETY: CURRENT_CONTROL is installed by the active resume guard and points to
+    // the worker-owned transfer hook, which remains live until this stack switches.
     // The type-erased hook keeps Context independent from Routine and Stack.
     unsafe { &mut *control_pointer }.apply(suspension)?;
 
@@ -101,7 +102,9 @@ fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
     frame.yielded = true;
     // SAFETY: resume() installed live, distinct worker and routine contexts.
     let routine = unsafe { &mut *frame.routine };
+    // SAFETY: The current frame guard pins the scheduler context for this transfer.
     let scheduler = unsafe { &*frame.scheduler };
+    // SAFETY: Both contexts are distinct, initialized, and owned by this active frame.
     unsafe { super::super::arch::x86_64::switch(routine, scheduler) };
     Ok(())
 }
