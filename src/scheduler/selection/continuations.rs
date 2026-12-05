@@ -65,7 +65,10 @@ impl Scheduler {
     pub(super) fn take_continuation_channel(
         &self,
         id: crate::routine::RoutineId,
-    ) -> Option<(std::sync::mpsc::SyncSender<DispatchEvent>, RoutineJoinHandle)> {
+    ) -> Option<(
+        std::sync::mpsc::SyncSender<DispatchEvent>,
+        RoutineJoinHandle,
+    )> {
         let mut queue = self.continuations.lock().ok()?;
         queue.ids.remove(&id);
         queue.channels.remove(&id)
