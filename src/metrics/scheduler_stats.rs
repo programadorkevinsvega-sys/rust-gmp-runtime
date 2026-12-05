@@ -15,6 +15,8 @@ pub struct QueueSourceCounts {
     pub global: u64,
     /// Items transferred from another Processor by work stealing.
     pub stealing: u64,
+    /// Suspended continuations selected for another execution slice.
+    pub continuations: u64,
 }
 
 /// Cumulative dispatch outcomes.
@@ -89,6 +91,7 @@ pub(crate) struct SchedulerStats {
     injection: AtomicU64,
     global: AtomicU64,
     stealing: AtomicU64,
+    continuations: AtomicU64,
     attempted: AtomicU64,
     completed: AtomicU64,
     failed: AtomicU64,
@@ -101,6 +104,7 @@ pub(crate) enum QueueSource {
     Injection,
     Global,
     Stealing,
+    Continuation,
 }
 
 impl SchedulerStats {
@@ -117,6 +121,7 @@ impl SchedulerStats {
             QueueSource::Injection => &self.injection,
             QueueSource::Global => &self.global,
             QueueSource::Stealing => &self.stealing,
+            QueueSource::Continuation => &self.continuations,
         };
         counter.fetch_add(1, Ordering::Relaxed);
     }
@@ -144,6 +149,7 @@ impl SchedulerStats {
                 injection: load(&self.injection),
                 global: load(&self.global),
                 stealing: load(&self.stealing),
+                continuations: load(&self.continuations),
             },
             DispatchCounts {
                 attempted: load(&self.attempted),
