@@ -11,7 +11,9 @@ impl WakeNotifier {
     where
         F: Fn(RoutineId) -> Result<(), String> + Send + Sync + 'static,
     {
-        Self { callback: Arc::new(callback) }
+        Self {
+            callback: Arc::new(callback),
+        }
     }
 
     pub(super) fn notify(&self, id: RoutineId) -> Result<(), String> {
@@ -21,6 +23,8 @@ impl WakeNotifier {
 
 impl std::fmt::Debug for WakeNotifier {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("WakeNotifier").finish_non_exhaustive()
+        formatter
+            .debug_struct("WakeNotifier")
+            .finish_non_exhaustive()
     }
 }
