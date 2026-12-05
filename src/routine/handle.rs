@@ -34,6 +34,8 @@ pub(crate) struct RoutineInner {
 
 #[path = "handle/production.rs"]
 mod production;
+#[path = "handle/resumable.rs"]
+mod resumable;
 
 impl Routine {
     /// Returns the process-unique routine identifier.
