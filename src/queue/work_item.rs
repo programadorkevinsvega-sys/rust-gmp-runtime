@@ -1,6 +1,7 @@
 use crate::routine::{Routine, RoutineId};
+use std::fmt;
 use std::panic::UnwindSafe;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 
 use super::completion::{WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult};
 /// Thread-safe, one-shot entry payload carried by a WorkItem.
