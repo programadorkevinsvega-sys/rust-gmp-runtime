@@ -110,6 +110,15 @@ impl MachineProcessorManager {
             .dispatch_claimed_to(machine_id, routine, permit, entry)
     }
 
+    pub(crate) fn dispatch_continuation_to(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+    ) -> Result<RoutineJoinHandle, MachineError> {
+        self.machines.dispatch_continuation_to(machine_id, routine, permit)
+    }
+
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
     ///
     /// # Errors
