@@ -1,11 +1,13 @@
-use super::ExecutionPermit;
 use super::super::scheduling::BlockingReason;
 use super::super::state::RoutineState;
+use super::ExecutionPermit;
 
 impl ExecutionPermit {
     /// Creates the opaque suspension hook used during this worker-owned resume.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    pub(crate) fn context_transfer_control(&mut self) -> crate::context::resumable::TransferControl {
+    pub(crate) fn context_transfer_control(
+        &mut self,
+    ) -> crate::context::resumable::TransferControl {
         crate::context::resumable::TransferControl::new(
             (self as *mut Self).cast(),
             Self::suspend_from_context,
@@ -28,19 +30,26 @@ impl ExecutionPermit {
             crate::context::resumable::Suspension::Yield => (RoutineState::Runnable, None),
             crate::context::resumable::Suspension::Wait(reason) => {
                 let blocking = match reason {
-                    crate::context::resumable::ContextWaitReason::Synchronization => BlockingReason::Synchronization,
+                    crate::context::resumable::ContextWaitReason::Synchronization => {
+                        BlockingReason::Synchronization
+                    }
                     crate::context::resumable::ContextWaitReason::Io => BlockingReason::Io,
                     crate::context::resumable::ContextWaitReason::Timer => BlockingReason::Timer,
-                    crate::context::resumable::ContextWaitReason::External => BlockingReason::External,
+                    crate::context::resumable::ContextWaitReason::External => {
+                        BlockingReason::External
+                    }
                 };
                 (RoutineState::Waiting, Some(blocking))
             }
         };
-        let mut lifecycle = permit.inner.lock_lifecycle().map_err(|error| error.to_string())?;
-        lifecycle.transition_from(RoutineState::Running, next, None, blocking_reason)
+        let mut lifecycle = permit
+            .inner
+            .lock_lifecycle()
+            .map_err(|error| error.to_string())?;
+        lifecycle
+            .transition_from(RoutineState::Running, next, None, blocking_reason)
             .map_err(|error| error.to_string())?;
         permit.active = false;
         Ok(())
     }
-
 }
