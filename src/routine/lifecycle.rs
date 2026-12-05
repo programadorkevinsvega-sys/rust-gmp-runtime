@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 
 use crate::stack::StackLease;
@@ -105,7 +106,29 @@ impl RoutineLifecycle {
     }
 }
 
+/// RAII exclusion for the short interval in which a stackful context is
+/// executing or transferring, including the lifecycle transition immediately
+/// before the assembly switch and the saved-context update immediately after it.
+pub(crate) struct ContextTransferGuard<'a> {
+    active: &'a std::sync::atomic::AtomicBool,
+}
+
+impl Drop for ContextTransferGuard<'_> {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+    }
+}
+
 impl RoutineInner {
+    pub(crate) fn begin_context_transfer(&self) -> Result<ContextTransferGuard<'_>, RoutineError> {
+        self.context_transfer_active
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| RoutineError::ContextUnavailableWhileRunning)?;
+        Ok(ContextTransferGuard {
+            active: &self.context_transfer_active,
+        })
+    }
+
     pub(super) fn lock_lifecycle(&self) -> Result<MutexGuard<'_, RoutineLifecycle>, RoutineError> {
         match self.lifecycle.lock() {
             Ok(lifecycle) => Ok(lifecycle),
