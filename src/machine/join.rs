@@ -1,7 +1,7 @@
-use std::error::Error;
-use std::fmt;
 use crate::machine::{ReusableReceiver, ReusableSender};
 use crate::routine::{Routine, RoutineId, RoutineRunError};
+use std::error::Error;
+use std::fmt;
 
 use super::MachineId;
 
