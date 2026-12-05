@@ -1,5 +1,5 @@
 use std::panic::UnwindSafe;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
@@ -16,7 +16,7 @@ pub(super) struct DispatchTask {
     pub(super) routine: Routine,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
-    completion: Option<Sender<DispatchEvent>>,
+    completion: Option<SyncSender<DispatchEvent>>,
 }
 
 impl DispatchTask {
@@ -36,7 +36,7 @@ impl DispatchTask {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: Sender<DispatchEvent>,
+        completion: SyncSender<DispatchEvent>,
     ) -> Self {
         Self {
             machine_id,
@@ -53,7 +53,7 @@ impl DispatchTask {
         permit: ExecutionPermit,
         entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
     ) -> (Self, crate::machine::RoutineJoinHandle) {
-        let (completion, receiver) = mpsc::channel();
+        let (completion, receiver) = mpsc::sync_channel(1);
         let routine_id = routine.id();
         (
             Self {
