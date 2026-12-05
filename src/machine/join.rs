@@ -69,7 +69,7 @@ impl Error for RoutineJoinError {
 #[derive(Debug)]
 pub(crate) enum DispatchEvent {
     Yielded(Routine, ReusableSender<DispatchEvent>),
-    Waiting(Routine, SyncSender<DispatchEvent>),
+    Waiting(Routine, ReusableSender<DispatchEvent>),
     Completed(Result<(), RoutineJoinError>),
 }
 
