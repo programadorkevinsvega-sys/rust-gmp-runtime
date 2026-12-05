@@ -110,12 +110,16 @@ impl<T> ReusableReceiver<T> {
 
 impl<T> Drop for ReusableReceiver<T> {
     fn drop(&mut self) {
-        let mut state = lock_state(&self.shared);
-        state.receiver_alive = false;
-        state.closed = true;
-        state.queue.clear();
-        self.shared.not_empty.notify_all();
-        self.shared.not_full.notify_all();
+        let queued = {
+            let mut state = lock_state(&self.shared);
+            state.receiver_alive = false;
+            state.closed = true;
+            let queued = std::mem::take(&mut state.queue);
+            self.shared.not_empty.notify_all();
+            self.shared.not_full.notify_all();
+            queued
+        };
+        drop(queued);
     }
 }
 
