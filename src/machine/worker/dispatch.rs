@@ -1,5 +1,5 @@
 use std::panic::UnwindSafe;
-use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
@@ -160,8 +160,11 @@ impl Drop for DispatchTask {
     }
 }
 
-pub(super) fn command_channel() -> (Sender<WorkerCommand>, Receiver<WorkerCommand>) {
-    mpsc::channel()
+pub(super) fn command_channel() -> (SyncSender<WorkerCommand>, Receiver<WorkerCommand>) {
+    // A worker executes one command at a time; one queued command is enough
+    // for handoff, and bounded storage reuses its buffer instead of allocating
+    // a linked-list node for every resume.
+    mpsc::sync_channel(1)
 }
 
 #[cfg(test)]
