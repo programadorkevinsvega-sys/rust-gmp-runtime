@@ -92,13 +92,11 @@ impl ResumableContext {
         let frame_pointer = &mut this.frame as *mut SwitchFrame;
         let guard = CurrentFrameGuard::install(frame_pointer)?;
 
-        // SAFETY: The caller guarantees both contexts and stacks are live,
-        // non-overlapping and exclusively owned until the transfer returns.
+        // SAFETY: Caller guarantees live, distinct contexts and exclusive ownership.
         unsafe { super::arch::x86_64::switch(scheduler, machine) };
         drop(guard);
 
-        // A scheduler context belongs only to the worker invocation that just
-        // returned. Never retain worker pointers while this routine is suspended.
+        // Never retain worker pointers while this routine is suspended.
         this.frame.scheduler = std::ptr::null_mut();
         this.frame.routine = std::ptr::null_mut();
         this.frame.entry_data = std::ptr::null_mut();
@@ -152,13 +150,9 @@ impl Drop for CurrentFrameGuard {
     }
 }
 
-/// Suspends the currently executing resumable routine and returns to its worker.
-///
-/// Routine/Scheduler perform lifecycle transitions and publish the continuation.
-///
+/// Yields to the worker after Routine/Scheduler have updated lifecycle and queues.
 /// # Errors
-///
-/// Returns an error when called outside an active resumable routine.
+/// Returns an error outside an active resumable routine.
 #[expect(dead_code, reason = "F6.1 scheduler requeue consumes this primitive in the continuation integration")]
 pub(crate) fn yield_current() -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
@@ -166,9 +160,6 @@ pub(crate) fn yield_current() -> Result<(), ContextError> {
         return Err(ContextError::NoCurrentRoutine);
     }
 
-    // SAFETY: CurrentFrameGuard installs this pointer only while the pinned
-    // frame, routine context and worker scheduler context are live. The routine
-    // is exclusively executing on this worker until the switch below.
     // SAFETY: CurrentFrameGuard installed a live pointer to the pinned frame.
     let frame = unsafe { &mut *frame_pointer };
     if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
