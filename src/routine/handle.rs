@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use super::context_storage::RoutineContext;
@@ -29,6 +30,7 @@ pub(crate) struct RoutineInner {
     pub(super) stack: Mutex<StackLease>,
     pub(crate) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
+    pub(super) context_transfer_active: AtomicBool,
     pub(super) wake_notifier: Mutex<Option<Arc<WakeNotifier>>>,
 }
 
