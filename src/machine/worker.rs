@@ -1,5 +1,5 @@
 use std::panic::UnwindSafe;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 
@@ -23,6 +23,7 @@ pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
     commands: SyncSender<WorkerCommand>,
+    command_gate: RwLock<()>,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
@@ -47,6 +48,7 @@ impl Worker {
             id,
             control,
             commands,
+            command_gate: RwLock::new(()),
             join: Some(join),
         })
     }
@@ -63,6 +65,10 @@ impl Worker {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
         }
+        let _gate = self
+            .command_gate
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.commands
             .send(WorkerCommand::Stop)
             .map_err(|error| MachineError::WorkerChannelClosed {
@@ -80,6 +86,16 @@ impl Worker {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
+        let _gate = self
+            .command_gate
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.control.is_stopping()? {
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "worker is stopping".into(),
+            });
+        }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
         self.commands
             .send(WorkerCommand::Run(task))
@@ -103,6 +119,16 @@ impl Worker {
         permit: crate::routine::ExecutionPermit,
         completion: std::sync::mpsc::SyncSender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
+        let _gate = self
+            .command_gate
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.control.is_stopping()? {
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "worker is stopping".into(),
+            });
+        }
         let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
         self.commands
             .send(WorkerCommand::Run(task))
