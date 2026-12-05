@@ -149,23 +149,6 @@ where
     std::panic::catch_unwind(entry)
 }
 
-/// Invokes the type-erased entry stored in the pinned resumable frame.
-///
-/// # Safety
-///
-/// `entry_data` must point to the live boxed-entry slot in a pinned
-/// `SwitchFrame`. The slot is consumed exactly once by the initial trampoline.
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-unsafe fn invoke_boxed_entry(entry_data: *mut ()) -> Result<(), ContextPanicPayload> {
-    // SAFETY: ResumableContext pins the frame and retains it until completion.
-    let entry = unsafe { (*entry_data.cast::<Option<BoxedEntry>>()).take() };
-    let entry = match entry {
-        Some(entry) => entry,
-        None => abort_context("resumable context trampoline invoked an empty entry"),
-    };
-    std::panic::catch_unwind(entry)
-}
-
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) fn abort_context(message: &str) -> ! {
     eprintln!("fatal: {message}");
