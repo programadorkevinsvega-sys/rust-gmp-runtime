@@ -167,6 +167,7 @@ impl Scheduler {
         let pending_continuations = {
             let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             queue.ids.clear();
+            queue.channels.clear();
             queue.items.drain(..).collect::<Vec<_>>()
         };
         for item in pending_continuations { cancel_pending_item(item); }
