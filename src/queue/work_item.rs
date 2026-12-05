@@ -156,6 +156,10 @@ impl WorkItem {
     }
 
     /// Splits the item into its routine, entry payload, and completion sender.
+    ///
+    /// # Errors
+    ///
+    /// Returns MissingExecutionPayload when called for a suspended continuation.
     pub fn into_parts(self) -> Result<(Routine, WorkEntry, WorkCompletionSender), WorkItemError> {
         let (routine, entry, completion) = self.into_dispatch_parts();
         match entry {
