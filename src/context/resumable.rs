@@ -16,7 +16,6 @@ pub(crate) struct ResumableContext {
     _pin: PhantomPinned,
 }
 
-/// Result of one transfer from a worker into a resumable routine.
 pub(crate) enum ResumeOutcome {
     /// The routine yielded and its continuation is ready for a later dispatch.
     Yielded,
