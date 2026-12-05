@@ -13,7 +13,10 @@ impl Routine {
     pub fn context_info(&self) -> Result<super::super::RoutineContextInfo, RoutineError> {
         let lifecycle = self.inner.lock_lifecycle()?;
         if lifecycle.state() == RoutineState::Running
-            || self.inner.context_transfer_active.load(std::sync::atomic::Ordering::Acquire)
+            || self
+                .inner
+                .context_transfer_active
+                .load(std::sync::atomic::Ordering::Acquire)
         {
             return Err(RoutineError::ContextUnavailableWhileRunning);
         }
@@ -27,7 +30,10 @@ impl Routine {
     pub(crate) fn has_started(&self) -> Result<bool, RoutineError> {
         let lifecycle = self.inner.lock_lifecycle()?;
         if lifecycle.state() == RoutineState::Running
-            || self.inner.context_transfer_active.load(std::sync::atomic::Ordering::Acquire)
+            || self
+                .inner
+                .context_transfer_active
+                .load(std::sync::atomic::Ordering::Acquire)
         {
             return Err(RoutineError::ContextUnavailableWhileRunning);
         }
