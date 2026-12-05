@@ -37,10 +37,28 @@ impl Scheduler {
                 return Err((item, sender, join));
             }
         };
-        if !queue.ids.insert(id) {
-            return Err((item, sender, join));
+        match queue.entries.get_mut(&id) {
+            Some(entry) if !entry.queued && entry.join.is_none() => {
+                // A yielded continuation keeps its registry node across dispatches.
+                // Replacing the sender and restoring the join handle reuses the
+                // existing HashMap allocation rather than freeing/reallocating it
+                // on every yield/resume cycle.
+                entry.sender = sender;
+                entry.join = Some(join);
+                entry.queued = true;
+            }
+            Some(_) => return Err((item, sender, join)),
+            None => {
+                queue.entries.insert(
+                    id,
+                    super::super::ContinuationEntry {
+                        sender,
+                        join: Some(join),
+                        queued: true,
+                    },
+                );
+            }
         }
-        queue.channels.insert(id, (sender, join));
         queue.items.push_back(item);
         Ok(())
     }
@@ -53,12 +71,23 @@ impl Scheduler {
         let Some(item) = queue.items.pop_front() else {
             return Ok(None);
         };
+        let id = item.routine_id();
+        let Some(entry) = queue.entries.get_mut(&id) else {
+            return Err(SchedulerError::Synchronization(
+                "queued continuation has no registry entry".into(),
+            ));
+        };
+        if !entry.queued || entry.join.is_none() {
+            return Err(SchedulerError::Synchronization(
+                "queued continuation registry state is inconsistent".into(),
+            ));
+        }
+        entry.queued = false;
         Ok(Some(item))
     }
     pub(super) fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
         if let Ok(mut queue) = self.continuations.lock() {
-            queue.ids.remove(&id);
-            queue.channels.remove(&id);
+            queue.entries.remove(&id);
         }
     }
 
@@ -70,8 +99,9 @@ impl Scheduler {
         RoutineJoinHandle,
     )> {
         let mut queue = self.continuations.lock().ok()?;
-        queue.ids.remove(&id);
-        queue.channels.remove(&id)
+        let entry = queue.entries.get_mut(&id)?;
+        let join = entry.join.take()?;
+        Some((entry.sender.clone(), join))
     }
 
     pub(super) fn take_waiting_suspended(
