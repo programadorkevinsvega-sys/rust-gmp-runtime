@@ -1,6 +1,8 @@
 use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 use std::cell::Cell;
 use std::sync::Arc;
+
+use crate::machine::ReusableReceiver;
 use std::thread::{self, ThreadId};
 
 use super::control::WorkerControl;
@@ -15,7 +17,7 @@ pub(super) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
     control: Arc<WorkerControl>,
-    commands: std::sync::mpsc::Receiver<WorkerCommand>,
+    commands: ReusableReceiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
     let result = worker_loop(id, bootstrap.as_ref(), &control, commands);
     if let Err(error) = &result {
@@ -43,7 +45,7 @@ fn worker_loop(
     let thread_id = thread::current().id();
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
-    for command in commands {
+    while let Ok(command) = commands.recv() {
         match command {
             WorkerCommand::Run(task) => {
                 execute_task(task, id, control, thread_id, machine_tls_id)?;
