@@ -1,6 +1,7 @@
 use super::*;
 use super::context::WorkerEntry;
 
+impl Routine {
     // The RoutineInner Arc fixes both context addresses; the permit keeps it alive.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[allow(unsafe_code)]
@@ -85,4 +86,4 @@ use super::context::WorkerEntry;
             }
         }
     }
-
+}
