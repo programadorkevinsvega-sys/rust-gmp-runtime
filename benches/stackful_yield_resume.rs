@@ -2,11 +2,6 @@
 //!
 //! Unlike context_switching, each measured dispatch after the first resumes the
 //! saved instruction pointer and stack of the same Routine.
-#![expect(
-    unsafe_code,
-    reason = "the benchmark counts allocator calls via the GlobalAlloc contract"
-)]
-
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
 
