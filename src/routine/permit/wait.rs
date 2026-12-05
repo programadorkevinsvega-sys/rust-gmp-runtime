@@ -1,10 +1,9 @@
-use super::ExecutionPermit;
 use super::super::error::RoutineError;
 use super::super::scheduling::{BlockingReason, WaitReason};
 use super::super::state::RoutineState;
+use super::ExecutionPermit;
 
 impl ExecutionPermit {
-
     /// Suspends the currently executing stackful routine until it is awakened.
     ///
     /// Call from the routine's own stack, just like yield_current.
@@ -15,9 +14,15 @@ impl ExecutionPermit {
     /// cannot transition to Waiting.
     pub fn wait_current(reason: WaitReason) -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        { crate::context::resumable::wait_current(context_wait_reason(reason)).map_err(RoutineError::from) }
+        {
+            crate::context::resumable::wait_current(context_wait_reason(reason))
+                .map_err(RoutineError::from)
+        }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        { drop(reason); Err(RoutineError::UnsupportedContextArchitecture) }
+        {
+            drop(reason);
+            Err(RoutineError::UnsupportedContextArchitecture)
+        }
     }
 
     /// Suspends the routine while a runtime-managed operation is pending.
@@ -57,13 +62,14 @@ impl ExecutionPermit {
             self.transition(RoutineState::Waiting, None, Some(blocking_reason))
         }
     }
-
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn context_wait_reason(reason: WaitReason) -> crate::context::resumable::ContextWaitReason {
     match reason {
-        WaitReason::Synchronization => crate::context::resumable::ContextWaitReason::Synchronization,
+        WaitReason::Synchronization => {
+            crate::context::resumable::ContextWaitReason::Synchronization
+        }
         WaitReason::Io => crate::context::resumable::ContextWaitReason::Io,
         WaitReason::Timer => crate::context::resumable::ContextWaitReason::Timer,
         WaitReason::External => crate::context::resumable::ContextWaitReason::External,
@@ -78,4 +84,3 @@ fn blocking_reason(reason: WaitReason) -> BlockingReason {
         WaitReason::External => BlockingReason::External,
     }
 }
-
