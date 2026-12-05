@@ -7,7 +7,7 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::{
-    ALLOCATION_CALLS, maybe_start_allocation_trace, take_allocation_traces,
+    ALLOCATION_CALLS, maybe_start_allocation_trace, print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
 
@@ -113,9 +113,7 @@ pub fn measure_sample(
         .saturating_sub(allocation_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
-    for (index, trace) in take_allocation_traces().iter().enumerate() {
-        println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
-    }
+    print_allocation_traces(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
