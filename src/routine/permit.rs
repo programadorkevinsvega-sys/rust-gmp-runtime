@@ -37,9 +37,13 @@ impl ExecutionPermit {
     /// routine lifecycle cannot transition to Runnable.
     pub fn yield_current() -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        { crate::context::resumable::yield_current().map_err(RoutineError::from) }
+        {
+            crate::context::resumable::yield_current().map_err(RoutineError::from)
+        }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        { Err(RoutineError::UnsupportedContextArchitecture) }
+        {
+            Err(RoutineError::UnsupportedContextArchitecture)
+        }
     }
 
     /// Yields the routine back to Runnable. Outside a resumable context this
