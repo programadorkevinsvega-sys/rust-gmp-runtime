@@ -1,4 +1,4 @@
-use super::{RecvError, bounded_channel};
+use super::{RecvError, ReusableSender, bounded_channel};
 
 #[test]
 fn bounded_channel_preserves_fifo_and_drains_after_sender_drop() {
@@ -30,7 +30,12 @@ fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() {
 
 #[test]
 fn dropping_receiver_releases_self_referential_messages_outside_the_lock() {
-    let (sender, receiver) = bounded_channel(1);
-    sender.send(sender.clone()).expect("enqueue sender clone");
+    #[allow(dead_code)]
+    struct SelfReferential(ReusableSender<SelfReferential>);
+
+    let (sender, receiver) = bounded_channel::<SelfReferential>(1);
+    sender
+        .send(SelfReferential(sender.clone()))
+        .expect("enqueue sender clone");
     drop(receiver);
 }
