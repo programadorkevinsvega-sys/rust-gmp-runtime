@@ -1,96 +1,20 @@
-use std::error::Error;
+use crate::routine::{Routine, RoutineId};
 use std::fmt;
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use crate::routine::{Routine, RoutineId, RoutineRunError};
-
+use super::completion::{
+    WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult,
+};
 /// Thread-safe, one-shot entry payload carried by a WorkItem.
 pub type WorkEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
-
-/// Result delivered to the completion handle associated with a work item.
-pub type WorkItemResult = Result<(), WorkItemError>;
-
-/// Failure delivered when a queued item cannot complete normally.
-#[derive(Debug)]
-pub enum WorkItemError {
-    /// The routine entry returned a runtime error or panic.
-    Execution(RoutineRunError),
-    /// The worker or transport failed before routine completion.
-    WorkerFailed(String),
-    /// The scheduler cancelled work before dispatch or completion.
-    Cancelled(String),
-    /// The sender disappeared before publishing an outcome.
-    CompletionLost,
-}
-impl fmt::Display for WorkItemError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Execution(error) => write!(f, "{error}"),
-            Self::WorkerFailed(message) => write!(f, "work item worker failed: {message}"),
-            Self::Cancelled(message) => write!(f, "work item cancelled: {message}"),
-            Self::CompletionLost => f.write_str("work item completion was lost"),
-        }
-    }
-}
-impl Error for WorkItemError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Execution(error) => Some(error),
-            Self::WorkerFailed(_) | Self::Cancelled(_) | Self::CompletionLost => None,
-        }
-    }
-}
-
-/// One-shot sender owned by a WorkItem until execution or failure is reported.
-#[derive(Debug)]
-pub struct WorkCompletionSender(Sender<WorkItemResult>);
-impl WorkCompletionSender {
-    /// Publishes the final result to the associated completion handle.
-    ///
-    /// # Errors
-    /// Returns CompletionLost if the completion receiver has already been dropped.
-    pub fn send(self, result: WorkItemResult) -> Result<(), WorkItemError> {
-        match self.0.send(result) {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                drop(error.0);
-                Err(WorkItemError::CompletionLost)
-            }
-        }
-    }
-}
-
-/// Wait handle for the result associated with a WorkItem.
-#[derive(Debug)]
-pub struct WorkItemCompletionHandle {
-    routine_id: RoutineId,
-    receiver: Receiver<WorkItemResult>,
-}
-impl WorkItemCompletionHandle {
-    /// Returns the identity of the routine associated with this result.
-    pub fn routine_id(&self) -> RoutineId {
-        self.routine_id
-    }
-
-    /// Waits for the one-shot completion result.
-    ///
-    /// # Errors
-    /// Returns execution, worker, cancellation, or CompletionLost errors.
-    pub fn join(self) -> WorkItemResult {
-        self.receiver
-            .recv()
-            .unwrap_or(Err(WorkItemError::CompletionLost))
-    }
-}
-
 /// A routine, its one-shot execution payload, and its completion channel.
 ///
 /// Queue membership does not claim the routine. The Scheduler must still obtain
 /// an ExecutionPermit from Routine before handing this item to Machine.
 pub struct WorkItem {
     routine: Routine,
-    entry: WorkEntry,
+    entry: Option<WorkEntry>,
     completion_sender: Sender<WorkItemResult>,
     completion_receiver: Option<Receiver<WorkItemResult>>,
     legacy_routine_only: bool,
@@ -104,7 +28,7 @@ impl WorkItem {
         let (completion_sender, completion_receiver) = mpsc::channel();
         Self {
             routine,
-            entry: Box::new(entry),
+            entry: Some(Box::new(entry)),
             completion_sender,
             completion_receiver: Some(completion_receiver),
             legacy_routine_only: false,
@@ -156,7 +80,33 @@ impl WorkItem {
     }
 
     /// Splits the item into its routine, entry payload, and completion sender.
-    pub fn into_parts(self) -> (Routine, WorkEntry, WorkCompletionSender) {
+    ///
+    /// # Errors
+    ///
+    /// Returns MissingExecutionPayload when called for a suspended continuation.
+    pub fn into_parts(self) -> Result<(Routine, WorkEntry, WorkCompletionSender), WorkItemError> {
+        let (routine, entry, completion) = self.into_dispatch_parts();
+        match entry {
+            Some(entry) => Ok((routine, entry, completion)),
+            None => Err(WorkItemError::MissingExecutionPayload),
+        }
+    }
+
+    /// Creates a queue item for a suspended continuation. The original FnOnce
+    /// has already been consumed; its stack and instruction pointer live in Routine.
+    pub(crate) fn from_continuation(routine: Routine, completion: WorkCompletionSender) -> Self {
+        Self {
+            routine,
+            entry: None,
+            completion_sender: completion.0,
+            completion_receiver: None,
+            legacy_routine_only: false,
+        }
+    }
+
+    /// Splits either an initial item or a yielded continuation without
+    /// fabricating or re-executing an entry closure.
+    pub(crate) fn into_dispatch_parts(self) -> (Routine, Option<WorkEntry>, WorkCompletionSender) {
         (
             self.routine,
             self.entry,

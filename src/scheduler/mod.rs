@@ -2,12 +2,12 @@
 //!
 //! F5.2 builds on F5.1 admission and ownership-safe WorkItem transport with
 //! rotating source selection, bounded work stealing, exclusive Routine claims,
-//! one-shot Machine dispatch, a finite concurrent pump, and coordinated
-//! shutdown. Routine remains the sole lifecycle/claim authority; Processor
-//! owns its local queue; Scheduler owns global and injection queues.
+//! worker dispatch, a finite concurrent pump, and coordinated shutdown.
+//! Scheduler owns global, injection, and suspended-continuation queues; Processor
+//! owns local queues. Routine remains the lifecycle and exclusive-claim authority.
 //!
-//! F5.4 benchmarks remain separate. Yield, Waiting, suspension/resumption,
-//! wake-up, cooperative blocking, and preemption belong to F6.
+//! F6 adds stackful yield/resume: yielded continuations are deduplicated, republished,
+//! and eligible for dispatch on a different native worker without rerunning FnOnce.
 
 use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, WorkItem};
 

@@ -38,6 +38,14 @@ name = "context_switching"
 harness = false
 
 [[bench]]
+name = "stackful_yield_resume"
+harness = false
+
+[[bench]]
+name = "stackful_suspension_scale"
+harness = false
+
+[[bench]]
 name = "machine_dispatch"
 harness = false
 

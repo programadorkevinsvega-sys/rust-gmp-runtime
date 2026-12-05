@@ -65,7 +65,7 @@ fn work_item_payload_and_completion_survive_local_queue() -> Result<(), Box<dyn 
     processor.enqueue_work_item(item)?;
     let mut binding = processor.bind_current()?;
     let item = binding.dequeue_work_item()?.ok_or("missing item")?;
-    let (_routine, entry, completion) = item.into_parts();
+    let (_routine, entry, completion) = item.into_parts()?;
     entry();
     completion.send(Ok(()))?;
     assert!(completion_handle.join().is_ok());

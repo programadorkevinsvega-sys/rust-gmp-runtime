@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Pushes and pull_request events for the same branch share one cancellation group.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request runs independent: both events are emitted for PR branches.
+  # Only supersede an older run from the same event on the same branch.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -152,6 +153,60 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+
+  stackful-context-benchmarks:
+    name: Stackful yield-resume and suspended cardinality benchmarks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+          components: clippy
+      - name: Lint stackful benchmarks
+        run: |
+          cargo clippy --bench stackful_yield_resume -- -D warnings
+          cargo clippy --bench stackful_suspension_scale -- -D warnings
+      - name: Compile stackful benchmarks
+        run: |
+          cargo bench --bench stackful_yield_resume --no-run
+          cargo bench --bench stackful_suspension_scale --no-run
+      - name: Raise and record the runner VMA ceiling for one-million-stack validation
+        run: |
+          set -euo pipefail
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          sudo sysctl -w vm.max_map_count=4194304
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+      - name: Measure actual yield-resume and suspended routine cardinality
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
+          RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
+          RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-context-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-raw.txt
+          cargo bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspension-scale-raw.txt
+      - name: Preserve raw stackful measurements
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-f6-1-measurements-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-context-environment.txt
+            stackful-yield-resume-raw.txt
+            stackful-suspension-scale-raw.txt
+          if-no-files-found: error
+          retention-days: 90
 
   allocator-tournament-build:
     name: Allocator tournament build

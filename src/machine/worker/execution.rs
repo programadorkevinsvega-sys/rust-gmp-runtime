@@ -1,8 +1,9 @@
+use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 use std::cell::Cell;
 use std::sync::Arc;
-use std::thread::{self, ThreadId};
 
-use crate::routine::RoutineRunError;
+use crate::machine::ReusableReceiver;
+use std::thread::{self, ThreadId};
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
@@ -16,7 +17,7 @@ pub(super) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
     control: Arc<WorkerControl>,
-    commands: std::sync::mpsc::Receiver<WorkerCommand>,
+    commands: ReusableReceiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
     let result = worker_loop(id, bootstrap.as_ref(), &control, commands);
     if let Err(error) = &result {
@@ -29,7 +30,7 @@ fn worker_loop(
     id: MachineId,
     bootstrap: &dyn MachineWorkerBootstrap,
     control: &WorkerControl,
-    commands: std::sync::mpsc::Receiver<WorkerCommand>,
+    commands: ReusableReceiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
     register_current_machine(id)?;
     // The lease is acquired and dropped on this native thread. It is not
@@ -44,7 +45,7 @@ fn worker_loop(
     let thread_id = thread::current().id();
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
-    for command in commands {
+    while let Ok(command) = commands.recv() {
         match command {
             WorkerCommand::Run(task) => {
                 execute_task(task, id, control, thread_id, machine_tls_id)?;
@@ -67,7 +68,9 @@ fn execute_task(
     let execution = execute_routine(&mut task, machine_id, control);
     control.mark_idle(thread_id, tls_machine_id)?;
     match execution {
-        Ok(Ok(())) => task.complete(Ok(())),
+        Ok(Ok(RoutineDispatchOutcome::Completed)) => task.complete(Ok(())),
+        Ok(Ok(RoutineDispatchOutcome::Yielded)) => task.yielded(),
+        Ok(Ok(RoutineDispatchOutcome::Waiting)) => task.waiting(),
         Ok(Err(error)) => task.complete(Err(RoutineJoinError::Execution(error))),
         Err(error) => {
             task.fail(machine_id, error.to_string());
@@ -81,7 +84,7 @@ fn execute_routine(
     task: &mut DispatchTask,
     machine_id: MachineId,
     control: &WorkerControl,
-) -> Result<Result<(), RoutineRunError>, MachineError> {
+) -> Result<Result<RoutineDispatchOutcome, RoutineRunError>, MachineError> {
     let routine = task.routine.clone();
     let permit = task
         .take_permit()
@@ -93,13 +96,11 @@ fn execute_routine(
             ),
         })?;
     control.mark_running(routine.id())?;
-    let entry = task
-        .take_entry()
-        .ok_or_else(|| MachineError::WorkerFailed {
-            machine_id,
-            message: "dispatch entry was already consumed".into(),
-        })?;
-    Ok(routine.run_once_with_permit(entry, permit))
+    let entry = task.take_entry();
+    match routine.run_once_with_permit(entry, permit) {
+        Ok(outcome) => Ok(Ok(outcome)),
+        Err(error) => Ok(Err(error)),
+    }
 }
 
 fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
@@ -120,4 +121,49 @@ fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
 
 fn current_machine_id() -> Option<MachineId> {
     CURRENT_MACHINE_ID.with(Cell::get)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::machine::DispatchEvent;
+    use crate::machine::worker::control::WorkerControl;
+    use crate::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState};
+    use crate::stack::{StackConfig, StackManager};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn worker_returns_a_yielded_continuation_without_completing_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        routine.publish()?;
+        let permit = routine.try_start()?;
+        let executions = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&executions);
+        let (task, join) =
+            DispatchTask::new(MachineId::new(0), routine.clone(), permit, move || {
+                observed.fetch_add(1, Ordering::SeqCst);
+                ExecutionPermit::yield_current().expect("cooperative yield");
+                observed.fetch_add(1, Ordering::SeqCst);
+            });
+        let control = WorkerControl::new(MachineId::new(0));
+        execute_task(
+            task,
+            MachineId::new(0),
+            &control,
+            thread::current().id(),
+            Some(MachineId::new(0)),
+        )?;
+        match join.recv_event()? {
+            DispatchEvent::Yielded(suspended, _sender) => assert_eq!(suspended.id(), routine.id()),
+            DispatchEvent::Waiting(_, _) => return Err("yield was reported as waiting".into()),
+            DispatchEvent::Completed(_) => {
+                return Err("yield was reported as terminal completion".into());
+            }
+        }
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+        assert_eq!(routine.state()?, RoutineState::Runnable);
+        Ok(())
+    }
 }

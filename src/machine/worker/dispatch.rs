@@ -1,10 +1,12 @@
+use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
 use std::panic::UnwindSafe;
-use std::sync::mpsc::{self, Receiver, Sender};
 
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
 use super::super::identity::MachineId;
-use super::super::join::RoutineJoinError;
+use super::super::join::{DispatchEvent, RoutineJoinError};
+
+const COMMAND_QUEUE_CAPACITY: usize = 64;
 
 pub(super) enum WorkerCommand {
     Run(DispatchTask),
@@ -16,7 +18,7 @@ pub(super) struct DispatchTask {
     pub(super) routine: Routine,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
-    completion: Option<Sender<Result<(), RoutineJoinError>>>,
+    completion: Option<ReusableSender<DispatchEvent>>,
 }
 
 impl DispatchTask {
@@ -29,14 +31,38 @@ impl DispatchTask {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        let (completion, receiver) = mpsc::channel();
+        Self::new_with_entry(machine_id, routine, permit, Some(Box::new(entry)))
+    }
+
+    pub(super) fn new_continuation(
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+        completion: ReusableSender<DispatchEvent>,
+    ) -> Self {
+        Self {
+            machine_id,
+            routine,
+            permit: Some(permit),
+            entry: None,
+            completion: Some(completion),
+        }
+    }
+
+    fn new_with_entry(
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+        entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
+    ) -> (Self, crate::machine::RoutineJoinHandle) {
+        let (completion, receiver) = bounded_channel(1);
         let routine_id = routine.id();
         (
             Self {
                 machine_id,
                 routine,
                 permit: Some(permit),
-                entry: Some(Box::new(entry)),
+                entry,
                 completion: Some(completion),
             },
             crate::machine::RoutineJoinHandle::new(machine_id, routine_id, receiver),
@@ -55,13 +81,50 @@ impl DispatchTask {
         self.send_completion(outcome);
     }
 
+    pub(super) fn waiting(mut self) {
+        if let Some(completion) = self.completion.take() {
+            let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
+            if let Err(error) = completion.send(event) {
+                if let DispatchEvent::Waiting(routine, sender) = error.0 {
+                    if let Err(error) = routine.cancel_waiting() {
+                        eprintln!(
+                            "failed to cancel orphaned waiting routine {}: {error}",
+                            routine.id().get()
+                        );
+                    }
+                    drop(sender);
+                }
+            }
+        }
+        drop(self.permit.take());
+    }
+
+    pub(super) fn yielded(mut self) {
+        if let Some(completion) = self.completion.take() {
+            let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
+            if let Err(error) = completion.send(event) {
+                if let DispatchEvent::Yielded(routine, sender) = error.0 {
+                    if let Err(error) = routine.discard() {
+                        eprintln!(
+                            "failed to discard orphaned continuation {}: {error}",
+                            routine.id().get()
+                        );
+                    }
+                    drop(sender);
+                }
+            }
+        }
+        // The permit was disarmed by yield_from_context before the context switch.
+        drop(self.permit.take());
+    }
+
     pub(super) fn fail(mut self, machine_id: MachineId, message: String) {
         self.fail_if_pending(machine_id, message);
     }
 
     fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
         if let Some(completion) = self.completion.take() {
-            if let Err(error) = completion.send(outcome) {
+            if let Err(error) = completion.send(DispatchEvent::Completed(outcome)) {
                 drop(error.0);
             }
         }
@@ -99,8 +162,14 @@ impl Drop for DispatchTask {
     }
 }
 
-pub(super) fn command_channel() -> (Sender<WorkerCommand>, Receiver<WorkerCommand>) {
-    mpsc::channel()
+pub(super) fn command_channel() -> (
+    ReusableSender<WorkerCommand>,
+    ReusableReceiver<WorkerCommand>,
+) {
+    // This is a bounded backlog, not a routine-count limit: senders block
+    // under pressure, and the scheduler retains work in its own queues. The
+    // buffer is allocated once and reused instead of allocating per command.
+    bounded_channel(COMMAND_QUEUE_CAPACITY)
 }
 
 #[cfg(test)]

@@ -1,11 +1,14 @@
 //! Bounded scheduler dispatch over the established Machine-Processor topology.
 
+use crate::queue::WorkItem;
+use crate::routine::RoutineId;
+use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::{Arc, Condvar, Mutex, mpsc::Receiver};
 
-use crate::machine::{MachineError, MachineId};
+use crate::machine::{DispatchEvent, MachineError, MachineId, ReusableSender, RoutineJoinHandle};
 use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
@@ -14,6 +17,7 @@ use crate::runtime::MachineProcessorManager;
 use super::AdmissionQueues;
 
 mod admission;
+mod construction;
 mod host;
 mod lifecycle;
 mod pump;
@@ -66,11 +70,12 @@ struct Lifecycle {
 }
 
 /// Scheduler coordinating bounded admission, local queues, exclusive Routine claims,
-/// bounded stealing, and one-shot Machine dispatch.
+/// bounded stealing, and resumable Machine dispatch.
 ///
 /// Routine remains the sole lifecycle authority. The scheduler never holds its
-/// lifecycle or queue locks while claiming a Routine, dispatching to Machine,
-/// or waiting for execution to complete.
+/// lifecycle or queue locks while claiming a Routine or dispatching to Machine.
+/// A worker returns after each execution slice; Scheduler republishes yielded
+/// continuations and only resolves the original completion sender at termination.
 #[derive(Debug)]
 pub struct Scheduler {
     admission: AdmissionQueues,
@@ -80,10 +85,35 @@ pub struct Scheduler {
     next_machine: AtomicUsize,
     next_processor: AtomicUsize,
     next_source: AtomicUsize,
-    lifecycle: Mutex<Lifecycle>,
+    lifecycle: Arc<Mutex<Lifecycle>>,
     idle: Condvar,
-    work_available: Condvar,
+    work_available: Arc<Condvar>,
     stats: SchedulerStats,
+    continuations: Mutex<ContinuationQueue>,
+    wake_receiver: Mutex<Receiver<RoutineId>>,
+    wake_pending: Arc<AtomicBool>,
+    wake_notifier: Arc<crate::routine::WakeNotifier>,
+    waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
+}
+
+#[derive(Debug)]
+struct SuspendedContinuation {
+    item: WorkItem,
+    sender: ReusableSender<DispatchEvent>,
+    join: RoutineJoinHandle,
+}
+
+#[derive(Debug)]
+struct ContinuationEntry {
+    sender: ReusableSender<DispatchEvent>,
+    join: Option<RoutineJoinHandle>,
+    queued: bool,
+}
+
+#[derive(Debug, Default)]
+struct ContinuationQueue {
+    items: VecDeque<WorkItem>,
+    entries: HashMap<RoutineId, ContinuationEntry>,
 }
 
 struct ActiveDispatch<'scheduler> {
@@ -102,42 +132,9 @@ impl Drop for ActiveDispatch<'_> {
 }
 
 impl Scheduler {
-    /// Starts a scheduler with explicit worker and queue capacities.
-    ///
-    /// # Errors
-    /// Returns an error if queue/Processor configuration is invalid or any
-    /// Machine worker fails to start. Machine startup performs its own rollback.
-    pub fn new(
-        worker_count: usize,
-        local_queue_capacity: usize,
-        global_queue_capacity: usize,
-        injection_queue_capacity: usize,
-    ) -> Result<Self, SchedulerError> {
-        let processors = Arc::new(
-            ProcessorPool::new_with_queue_capacity(worker_count, local_queue_capacity)
-                .map_err(SchedulerError::Processor)?,
-        );
-        let admission = AdmissionQueues::new(global_queue_capacity, injection_queue_capacity)
-            .map_err(SchedulerError::Queue)?;
-        let runtime = MachineProcessorManager::start(Arc::clone(&processors))
-            .map_err(SchedulerError::Machine)?;
-        let machine_ids = runtime.machine_ids().collect();
-        Ok(Self {
-            admission,
-            processors,
-            runtime: Mutex::new(runtime),
-            machine_ids,
-            next_machine: AtomicUsize::new(0),
-            next_processor: AtomicUsize::new(0),
-            next_source: AtomicUsize::new(0),
-            lifecycle: Mutex::new(Lifecycle::default()),
-            idle: Condvar::new(),
-            work_available: Condvar::new(),
-            stats: SchedulerStats::new(worker_count),
-        })
-    }
-
-    /// Selects one item, claims its Routine, dispatches it, and waits for its outcome.
+    /// Selects one item, claims its Routine, and dispatches one execution slice.
+    /// A yielded continuation is republished before this method returns; the
+    /// original completion handle remains pending until terminal completion.
     ///
     /// Selection rotates its first-choice source across local, injection, global,
     /// and stealing paths. Each steal inspects every other Processor at most once

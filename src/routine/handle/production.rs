@@ -65,6 +65,8 @@ impl Routine {
                 stack: Mutex::new(stack),
                 context: Mutex::new(context),
                 lifecycle: Mutex::new(RoutineLifecycle::new()),
+                context_transfer_active: std::sync::atomic::AtomicBool::new(false),
+                wake_notifier: Mutex::new(None),
             }),
         })
     }

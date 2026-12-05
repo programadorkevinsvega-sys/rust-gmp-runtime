@@ -1,0 +1,129 @@
+#![expect(
+    unsafe_code,
+    reason = "this test allocator forwards the GlobalAlloc contract to System"
+)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::backtrace::Backtrace;
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+pub static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
+static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
+static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
+static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
+
+thread_local! {
+    static IN_TRACE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn allocation_trace_requested() -> bool {
+    *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
+}
+
+pub fn maybe_start_allocation_trace(
+    sample: usize,
+    starts_before: usize,
+    routines: usize,
+    resumes_before: usize,
+    started: &mut bool,
+) {
+    if allocation_trace_requested()
+        && sample == 0
+        && !*started
+        && starts_before == routines
+        && resumes_before > 0
+    {
+        start_allocation_trace(2);
+        *started = true;
+    }
+}
+
+pub fn start_allocation_trace(limit: usize) {
+    let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
+    output
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clear();
+    TRACE_COUNT.store(0, Ordering::Relaxed);
+    TRACE_LIMIT.store(limit, Ordering::Relaxed);
+    TRACE_ENABLED.store(limit > 0, Ordering::Release);
+}
+
+pub fn take_allocation_traces() -> Vec<String> {
+    TRACE_ENABLED.store(false, Ordering::Release);
+    let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
+    std::mem::take(
+        &mut *output
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
+pub fn print_allocation_traces(sample: usize) {
+    for (index, trace) in take_allocation_traces().iter().enumerate() {
+        println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
+    }
+}
+
+fn record_allocation() {
+    if TRACE_ENABLED.load(Ordering::Acquire) {
+        if IN_TRACE.with(Cell::get) {
+            return;
+        }
+        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+        let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
+        let limit = TRACE_LIMIT.load(Ordering::Relaxed);
+        if index < limit {
+            IN_TRACE.with(|flag| flag.set(true));
+            let trace = format!("{:?}", Backtrace::force_capture());
+            TRACE_OUTPUT
+                .get_or_init(|| Mutex::new(Vec::new()))
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(trace);
+            IN_TRACE.with(|flag| flag.set(false));
+        }
+        if index + 1 >= limit {
+            TRACE_ENABLED.store(false, Ordering::Release);
+        }
+    } else {
+        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+struct CountingSystem;
+
+// SAFETY: Every operation is forwarded unchanged to System; the counter is
+// observational only and does not change pointer, layout, or allocation behavior.
+unsafe impl GlobalAlloc for CountingSystem {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: Forward the allocator contract and layout unchanged to System.
+        let pointer = unsafe { System.alloc(layout) };
+        if !pointer.is_null() {
+            record_allocation();
+        }
+        pointer
+    }
+
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        // SAFETY: The pointer and layout are passed back unchanged to System.
+        unsafe { System.dealloc(pointer, layout) };
+    }
+
+    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        // SAFETY: Forward the original allocation, layout, and requested size.
+        let replacement = unsafe { System.realloc(pointer, layout, new_size) };
+        if !replacement.is_null() {
+            record_allocation();
+        }
+        replacement
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingSystem = CountingSystem;

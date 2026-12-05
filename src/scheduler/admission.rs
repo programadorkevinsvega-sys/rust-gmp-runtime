@@ -22,6 +22,16 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
+        }
         let result = self.admission.admit_injection(item);
         if result.is_ok() {
             self.work_available.notify_one();
@@ -46,6 +56,16 @@ impl Scheduler {
         };
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
+        }
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = self.admission.admit_global(item);
         if result.is_ok() {
@@ -82,6 +102,16 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
+        }
         let result = match self
             .processors
             .iter()
@@ -97,5 +127,22 @@ impl Scheduler {
             self.work_available.notify_one();
         }
         result
+    }
+}
+
+impl Scheduler {
+    fn continuation_is_queued(&self, id: crate::routine::RoutineId) -> Result<bool, QueueError> {
+        let queued = self
+            .continuations
+            .lock()
+            .map(|queue| queue.entries.get(&id).is_some_and(|entry| entry.queued))
+            .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
+        if queued {
+            return Ok(true);
+        }
+        self.waiting
+            .lock()
+            .map(|waiting| waiting.contains_key(&id))
+            .map_err(|error| QueueError::LockPoisoned(error.to_string()))
     }
 }

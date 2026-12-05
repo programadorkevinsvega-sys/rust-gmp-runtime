@@ -72,6 +72,7 @@ oxido_test_run_context_probe:
     ret
     .size oxido_test_run_context_probe, .-oxido_test_run_context_probe
 
+
     .globl oxido_test_context_bootstrap
     .type oxido_test_context_bootstrap,@function
 oxido_test_context_bootstrap:

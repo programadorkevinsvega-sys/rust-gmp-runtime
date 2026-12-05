@@ -1,12 +1,12 @@
 //! Scheduler queue inspection and coordinated shutdown.
 use crate::machine::MachineState;
 use crate::metrics::{QueueDepths, SchedulerMetricsSnapshot, WorkerActivity};
-use crate::queue::{WorkItem, WorkItemError};
+mod drain;
 
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Returns the total queued work across local, global and injection queues.
+    /// Returns the total queued work across local, global, injection and continuation queues.
     ///
     /// # Errors
     /// Returns an error if a queue or Processor lock is poisoned.
@@ -16,14 +16,23 @@ impl Scheduler {
             .injection_len()
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        self.processors
-            .iter()
-            .try_fold(injection.saturating_add(global), |total, processor| {
+        let continuations = self
+            .continuations
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .items
+            .len();
+        self.processors.iter().try_fold(
+            injection
+                .saturating_add(global)
+                .saturating_add(continuations),
+            |total, processor| {
                 let local = processor
                     .local_queue_len()
                     .map_err(SchedulerError::Processor)?;
                 Ok(total.saturating_add(local))
-            })
+            },
+        )
     }
 
     /// Returns cumulative scheduler counters and a point-in-time queue/worker snapshot.
@@ -41,7 +50,15 @@ impl Scheduler {
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
         let mut local = Vec::with_capacity(self.processors.len());
-        let mut total = injection.saturating_add(global);
+        let continuations = self
+            .continuations
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .items
+            .len();
+        let mut total = injection
+            .saturating_add(global)
+            .saturating_add(continuations);
         for processor in self.processors.iter() {
             let depth = processor
                 .local_queue_len()
@@ -93,6 +110,7 @@ impl Scheduler {
                 local,
                 global,
                 injection,
+                continuations,
                 total,
             },
             selected,
@@ -135,60 +153,4 @@ impl Scheduler {
             .map_err(SchedulerError::Machine);
         drain_result.and(shutdown_result)
     }
-
-    fn drain_pending_work(&self) -> Result<(), SchedulerError> {
-        let mut first_error = None;
-
-        loop {
-            match self.admission.take_injection() {
-                Ok(Some(item)) => cancel_pending_item(item),
-                Ok(None) => break,
-                Err(error) => {
-                    first_error.get_or_insert(SchedulerError::Queue(error));
-                    break;
-                }
-            }
-        }
-
-        loop {
-            match self.admission.take_global() {
-                Ok(Some(item)) => cancel_pending_item(item),
-                Ok(None) => break,
-                Err(error) => {
-                    first_error.get_or_insert(SchedulerError::Queue(error));
-                    break;
-                }
-            }
-        }
-
-        for processor in self.processors.iter() {
-            loop {
-                match processor.take_scheduled_work_item() {
-                    Ok(Some(item)) => cancel_pending_item(item),
-                    Ok(None) => break,
-                    Err(error) => {
-                        first_error.get_or_insert(SchedulerError::Processor(error));
-                        break;
-                    }
-                }
-            }
-        }
-
-        match first_error {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
-    }
-}
-
-fn cancel_pending_item(item: WorkItem) {
-    let (routine, entry, completion) = item.into_parts();
-    drop(entry);
-    let message = match routine.discard() {
-        Ok(()) => "scheduler shut down before dispatch".to_owned(),
-        Err(error) => {
-            format!("scheduler shut down before dispatch; routine cancellation failed: {error}")
-        }
-    };
-    drop(completion.send(Err(WorkItemError::Cancelled(message))));
 }

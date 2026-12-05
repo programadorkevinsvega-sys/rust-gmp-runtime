@@ -1,6 +1,6 @@
+use crate::machine::ReusableSender;
 use std::panic::UnwindSafe;
-use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
@@ -22,7 +22,8 @@ use dispatch::{DispatchTask, WorkerCommand, command_channel};
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
-    commands: Sender<WorkerCommand>,
+    commands: ReusableSender<WorkerCommand>,
+    command_gate: RwLock<()>,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
@@ -47,6 +48,7 @@ impl Worker {
             id,
             control,
             commands,
+            command_gate: RwLock::new(()),
             join: Some(join),
         })
     }
@@ -63,6 +65,10 @@ impl Worker {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
         }
+        let _gate = self
+            .command_gate
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.commands
             .send(WorkerCommand::Stop)
             .map_err(|error| MachineError::WorkerChannelClosed {
@@ -80,6 +86,16 @@ impl Worker {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
+        let _gate = self
+            .command_gate
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.control.is_stopping()? {
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "worker is stopping".into(),
+            });
+        }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
         self.commands
             .send(WorkerCommand::Run(task))
@@ -97,15 +113,49 @@ impl Worker {
         Ok(handle)
     }
 
+    pub(super) fn dispatch_continuation(
+        &self,
+        routine: crate::routine::Routine,
+        permit: crate::routine::ExecutionPermit,
+        completion: ReusableSender<crate::machine::DispatchEvent>,
+    ) -> Result<(), MachineError> {
+        let _gate = self
+            .command_gate
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if self.control.is_stopping()? {
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "worker is stopping".into(),
+            });
+        }
+        let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
+        self.commands
+            .send(WorkerCommand::Run(task))
+            .map_err(|error| {
+                let message = match &error.0 {
+                    WorkerCommand::Run(_) => "worker command channel is closed",
+                    WorkerCommand::Stop => "worker returned an unexpected stop command",
+                };
+                drop(error);
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: message.into(),
+                }
+            })
+    }
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
         let Some(join) = self.join.take() else {
             return Ok(());
         };
         match join.join() {
             Ok(result) => result,
-            Err(_) => Err(MachineError::WorkerPanicked {
-                machine_id: self.id,
-            }),
+            Err(payload) => {
+                drop(payload);
+                Err(MachineError::WorkerPanicked {
+                    machine_id: self.id,
+                })
+            }
         }
     }
 

@@ -31,6 +31,34 @@ fn context_lock_poisoning_is_reported() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn context_info_rejects_the_runnable_transition_window_until_transfer_finishes()
+-> Result<(), Box<dyn Error>> {
+    let manager = StackManager::new(StackConfig::new(4096)?)?;
+    let routine = Routine::new(&manager, RoutineMetadata::new())?;
+    routine.publish()?;
+    let permit = routine.try_start()?;
+    let transfer = routine.inner.begin_context_transfer()?;
+
+    // Model the interval after the transfer hook has made the routine Runnable
+    // but before the assembly switch has fully returned to the worker.
+    permit.yield_to_scheduler()?;
+    assert!(matches!(
+        routine.context_info(),
+        Err(RoutineError::ContextUnavailableWhileRunning)
+    ));
+    assert!(matches!(
+        routine.run_once(|| {}),
+        Err(crate::routine::RoutineRunError::Runtime(
+            RoutineError::ContextUnavailableWhileRunning
+        ))
+    ));
+
+    drop(transfer);
+    assert!(routine.context_info().is_ok());
+    Ok(())
+}
+
+#[test]
 fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error>> {
     use crate::routine::{RoutineCompletion, RoutineRunError, RoutineState};
 
@@ -41,7 +69,10 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     permit_owner.publish()?;
     let permit = permit_owner.try_start()?;
 
-    let result = target.run_once_with_permit(|| {}, permit);
+    let result = target.run_once_with_permit(
+        Some(Box::new(|| {}) as Box<dyn FnOnce() + Send + std::panic::UnwindSafe>),
+        permit,
+    );
 
     assert!(matches!(
         result,
@@ -89,5 +120,26 @@ fn both_stack_backends_share_the_same_routine_execution_contract() -> Result<(),
         assert_eq!(executions.load(Ordering::SeqCst), 1);
         assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     }
+    Ok(())
+}
+
+#[test]
+fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>> {
+    use crate::routine::{WaitReason, WakeNotifier};
+    use std::sync::Arc;
+
+    let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let routine = Routine::new(&manager, RoutineMetadata::new())?;
+    routine.publish()?;
+    routine.try_start()?.wait_for(WaitReason::External)?;
+
+    routine.install_wake_notifier(Arc::new(WakeNotifier::new(|_| {
+        Err("simulated scheduler publication failure".to_owned())
+    })))?;
+
+    let scheduling_before = routine.scheduling_info()?;
+    assert!(routine.wake().is_err());
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Waiting);
+    assert_eq!(routine.scheduling_info()?, scheduling_before);
     Ok(())
 }

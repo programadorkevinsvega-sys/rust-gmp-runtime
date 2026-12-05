@@ -1,23 +1,28 @@
 //! Queue selection, bounded stealing, and one-shot dispatch policy.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
+use crate::machine::{MachineId, RoutineJoinHandle};
 use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
+
+mod completion;
+mod continuations;
 
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+        self.process_wakeups()?;
         let local_index =
             self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
-        let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
+        let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 5;
 
         // Rotate the first-choice source so sustained external injection cannot
         // indefinitely starve global or Processor-local work.
-        for offset in 0..4 {
-            match (source_start + offset) % 4 {
+        for offset in 0..5 {
+            match (source_start + offset) % 5 {
                 0 => {
                     if let Some(processor) = self.processors.iter().nth(local_index) {
                         if let Some(item) = processor
@@ -72,7 +77,13 @@ impl Scheduler {
                         }
                     }
                 }
-                _ => unreachable!("source index is reduced modulo four"),
+                4 => {
+                    if let Some(item) = self.take_continuation()? {
+                        self.stats.selected(QueueSource::Continuation);
+                        return Ok(Some((item, self.select_machine())));
+                    }
+                }
+                _ => unreachable!("source index is reduced modulo five"),
             }
         }
         Ok(None)
@@ -90,11 +101,15 @@ impl Scheduler {
         machine_id: MachineId,
     ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
         self.stats.attempted(machine_id.index());
-        let (routine, entry, completion) = item.into_parts();
+        let (routine, entry, completion) = item.into_dispatch_parts();
         let routine_id = routine.id();
+        let is_continuation = entry.is_none();
         let permit = match routine.try_start() {
             Ok(permit) => permit,
             Err(error) => {
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not be claimed: {error}",
@@ -103,9 +118,50 @@ impl Scheduler {
                 return None;
             }
         };
+        if !is_continuation {
+            if let Err(error) = routine.install_wake_notifier(Arc::clone(&self.wake_notifier)) {
+                self.stats.failed();
+                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
+                    "routine {} could not register scheduler wakeup: {error}",
+                    routine_id.get()
+                )))));
+                return None;
+            }
+        }
+        let continuation_channel = if is_continuation {
+            self.take_continuation_channel(routine_id)
+        } else {
+            None
+        };
+        if is_continuation && continuation_channel.is_none() {
+            self.release_continuation_claim(routine_id);
+            self.stats.failed();
+            drop(completion.send(Err(WorkItemError::WorkerFailed(
+                "yielded continuation lost its persistent dispatch channel".into(),
+            ))));
+            return None;
+        }
         let dispatched = match self.runtime.lock() {
-            Ok(runtime) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
+            Ok(runtime) => match entry {
+                Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
+                None => {
+                    let Some((sender, join)) = continuation_channel else {
+                        self.stats.failed();
+                        drop(completion.send(Err(WorkItemError::WorkerFailed(
+                            "yielded continuation lost its persistent dispatch channel".into(),
+                        ))));
+                        return None;
+                    };
+                    match runtime.dispatch_continuation_to(machine_id, routine, permit, sender) {
+                        Ok(()) => Ok(join),
+                        Err(error) => Err(error),
+                    }
+                }
+            },
             Err(error) => {
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "runtime manager lock poisoned: {error}"
@@ -116,36 +172,13 @@ impl Scheduler {
         match dispatched {
             Ok(join) => Some((completion, join)),
             Err(error) => {
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
                 None
             }
         }
-    }
-
-    pub(super) fn complete_dispatch(
-        &self,
-        completion: WorkCompletionSender,
-        join: RoutineJoinHandle,
-    ) {
-        let outcome = match join.join() {
-            Ok(()) => Ok(()),
-            Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
-            Err(error @ RoutineJoinError::WorkerFailed { .. })
-            | Err(error @ RoutineJoinError::CompletionLost { .. }) => {
-                Err(WorkItemError::WorkerFailed(error.to_string()))
-            }
-        };
-        if outcome.is_ok() {
-            self.stats.completed();
-        } else {
-            self.stats.failed();
-        }
-        drop(completion.send(outcome));
-    }
-
-    fn select_machine(&self) -> MachineId {
-        let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
-        self.machine_ids[index]
     }
 }

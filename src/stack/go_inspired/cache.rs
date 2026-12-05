@@ -178,6 +178,12 @@ impl Drop for ProcessorStackCache {
             eprintln!("fatal: failed to clear Processor stack cache: {error}");
             std::process::abort();
         }
+        // Reclamation is opportunistic during thread teardown: failure to trim
+        // leaves safe reusable spans in the pool and must not abort the process.
+        if let Err(error) = self.inner.trim() {
+            let error = record_failure(&self.inner.metrics, error, false);
+            eprintln!("warning: failed to trim empty Processor stack spans: {error}");
+        }
     }
 }
 

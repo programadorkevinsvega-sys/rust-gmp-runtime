@@ -1,6 +1,7 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 
+use crate::machine::ReusableSender;
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineWorkerBootstrap;
@@ -98,6 +99,26 @@ impl MachineManager {
             ));
         }
         worker.dispatch(routine, permit, entry)
+    }
+
+    pub(crate) fn dispatch_continuation_to(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+        completion: ReusableSender<super::join::DispatchEvent>,
+    ) -> Result<(), MachineError> {
+        let worker = self
+            .workers
+            .get(machine_id.index())
+            .filter(|worker| worker.id == machine_id)
+            .ok_or(MachineError::UnknownMachine { machine_id })?;
+        if permit.routine_id() != routine.id() {
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
+        }
+        worker.dispatch_continuation(routine, permit, completion)
     }
 
     /// Returns lifecycle snapshots in stable Machine ID order.

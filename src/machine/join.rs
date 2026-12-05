@@ -1,8 +1,7 @@
+use crate::machine::{ReusableReceiver, ReusableSender};
+use crate::routine::{Routine, RoutineId, RoutineRunError};
 use std::error::Error;
 use std::fmt;
-use std::sync::mpsc::Receiver;
-
-use crate::routine::{RoutineId, RoutineRunError};
 
 use super::MachineId;
 
@@ -65,19 +64,28 @@ impl Error for RoutineJoinError {
     }
 }
 
+/// One scheduler-visible result from a worker dispatch slice. A yield is not
+/// terminal: ownership of the suspended Routine returns to the Scheduler.
+#[derive(Debug)]
+pub(crate) enum DispatchEvent {
+    Yielded(Routine, ReusableSender<DispatchEvent>),
+    Waiting(Routine, ReusableSender<DispatchEvent>),
+    Completed(Result<(), RoutineJoinError>),
+}
+
 /// Wait handle for one routine dispatched to a Machine worker.
 #[derive(Debug)]
 pub struct RoutineJoinHandle {
     machine_id: MachineId,
     routine_id: RoutineId,
-    completion: Receiver<Result<(), RoutineJoinError>>,
+    completion: ReusableReceiver<DispatchEvent>,
 }
 
 impl RoutineJoinHandle {
     pub(super) fn new(
         machine_id: MachineId,
         routine_id: RoutineId,
-        completion: Receiver<Result<(), RoutineJoinError>>,
+        completion: ReusableReceiver<DispatchEvent>,
     ) -> Self {
         Self {
             machine_id,
@@ -97,13 +105,51 @@ impl RoutineJoinHandle {
     ///
     /// Returns the routine's panic/runtime outcome, a worker failure, or an
     /// explicit completion-loss error if the worker exits unexpectedly.
-    pub fn join(self) -> Result<(), RoutineJoinError> {
-        match self.completion.recv() {
-            Ok(result) => result,
-            Err(_) => Err(RoutineJoinError::CompletionLost {
+    pub(crate) fn recv_event(&self) -> Result<DispatchEvent, RoutineJoinError> {
+        self.completion.recv().map_err(|receive_error| {
+            let _receive_error = receive_error;
+            RoutineJoinError::CompletionLost {
                 machine_id: self.machine_id,
                 routine_id: self.routine_id,
-            }),
+            }
+        })
+    }
+
+    /// Blocks until the routine completes; a yielded result requires Scheduler ownership.
+    ///
+    /// # Errors
+    /// Returns the routine failure, worker failure, or completion-loss error.
+    pub fn join(self) -> Result<(), RoutineJoinError> {
+        match self.recv_event()? {
+            DispatchEvent::Completed(result) => result,
+            DispatchEvent::Yielded(routine, sender) => {
+                drop(sender);
+                let message = match routine.discard() {
+                    Ok(()) => "routine yielded outside Scheduler-managed dispatch".to_owned(),
+                    Err(error) => format!(
+                        "routine yielded outside Scheduler-managed dispatch and could not be discarded: {error}"
+                    ),
+                };
+                Err(RoutineJoinError::WorkerFailed {
+                    machine_id: self.machine_id,
+                    routine_id: self.routine_id,
+                    message,
+                })
+            }
+            DispatchEvent::Waiting(routine, sender) => {
+                drop(sender);
+                let message = match routine.cancel_waiting() {
+                    Ok(()) => "routine waited outside Scheduler-managed dispatch".to_owned(),
+                    Err(error) => format!(
+                        "routine waited outside Scheduler-managed dispatch and could not be cancelled: {error}"
+                    ),
+                };
+                Err(RoutineJoinError::WorkerFailed {
+                    machine_id: self.machine_id,
+                    routine_id: self.routine_id,
+                    message,
+                })
+            }
         }
     }
 }
