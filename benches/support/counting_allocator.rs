@@ -56,7 +56,7 @@ pub fn take_allocation_traces() -> Vec<String> {
 
 pub fn print_allocation_traces(sample: usize) {
     for (index, trace) in take_allocation_traces().iter().enumerate() {
-        println!("stackful_allocation_trace sample={sample} index={index}\\n{trace}");
+        println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
     }
 }
 
