@@ -104,6 +104,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         ns_per_resume.push(ns_per_resume_sample);
 
         scheduler.shutdown()?;
+        let flushed_local_slots = backend.flush_current_thread_cache()?;
+        println!(
+            "stackful_yield_resume_cache_flush sample={sample} flushed_local_slots={flushed_local_slots}"
+        );
     }
 
     ns_per_resume.sort_unstable();
