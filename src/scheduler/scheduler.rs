@@ -6,12 +6,9 @@ use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{
-    Arc, Condvar, Mutex,
-    mpsc::{Receiver, SyncSender},
-};
+use std::sync::{Arc, Condvar, Mutex, mpsc::Receiver};
 
-use crate::machine::{DispatchEvent, MachineError, MachineId, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, MachineError, MachineId, ReusableSender, RoutineJoinHandle};
 use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
@@ -102,7 +99,7 @@ pub struct Scheduler {
 #[derive(Debug)]
 struct SuspendedContinuation {
     item: WorkItem,
-    sender: SyncSender<DispatchEvent>,
+    sender: ReusableSender<DispatchEvent>,
     join: RoutineJoinHandle,
 }
 
