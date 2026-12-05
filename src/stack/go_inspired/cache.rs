@@ -88,10 +88,7 @@ impl ProcessorStackCache {
     ///
     /// Returns an error if the global pool is poisoned or accounting overflows.
     pub fn flush_cache(&mut self) -> Result<usize, StackError> {
-        match self.flush_cache_inner().and_then(|flushed| {
-            self.inner.trim()?;
-            Ok(flushed)
-        }) {
+        match self.flush_cache_inner() {
             Ok(flushed) => Ok(flushed),
             Err(error) => Err(record_failure(&self.inner.metrics, error, false)),
         }
