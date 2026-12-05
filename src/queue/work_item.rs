@@ -19,6 +19,8 @@ pub enum WorkItemError {
     Cancelled(String),
     /// The sender disappeared before publishing an outcome.
     CompletionLost,
+    /// The item represents a suspended continuation and has no initial entry.
+    MissingExecutionPayload,
 }
 impl fmt::Display for WorkItemError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -27,6 +29,7 @@ impl fmt::Display for WorkItemError {
             Self::WorkerFailed(message) => write!(f, "work item worker failed: {message}"),
             Self::Cancelled(message) => write!(f, "work item cancelled: {message}"),
             Self::CompletionLost => f.write_str("work item completion was lost"),
+            Self::MissingExecutionPayload => f.write_str("work item continuation has no initial execution payload"),
         }
     }
 }
@@ -34,7 +37,7 @@ impl Error for WorkItemError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Execution(error) => Some(error),
-            Self::WorkerFailed(_) | Self::Cancelled(_) | Self::CompletionLost => None,
+            Self::WorkerFailed(_) | Self::Cancelled(_) | Self::CompletionLost | Self::MissingExecutionPayload => None,
         }
     }
 }
@@ -153,9 +156,12 @@ impl WorkItem {
     }
 
     /// Splits the item into its routine, entry payload, and completion sender.
-    pub fn into_parts(self) -> (Routine, WorkEntry, WorkCompletionSender) {
+    pub fn into_parts(self) -> Result<(Routine, WorkEntry, WorkCompletionSender), WorkItemError> {
         let (routine, entry, completion) = self.into_dispatch_parts();
-        (routine, entry.expect("initial WorkItem always carries its FnOnce payload"), completion)
+        match entry {
+            Some(entry) => Ok((routine, entry, completion)),
+            None => Err(WorkItemError::MissingExecutionPayload),
+        }
     }
 
     /// Creates a queue item for a suspended continuation. The original FnOnce
