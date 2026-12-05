@@ -52,12 +52,17 @@ unsafe impl GlobalAlloc for CountingSystem {
 #[global_allocator]
 static ALLOCATOR: CountingSystem = CountingSystem;
 
-const SAMPLES: usize = 7;
+const SAMPLES: usize = 101;
 const DEFAULT_ROUTINES: usize = 1024;
 const MAX_ROUTINES: usize = 100_000;
 const YIELDS_PER_ROUTINE: usize = 32;
 const STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
+
+fn percentile(sorted: &[u128], percentile: usize) -> u128 {
+    let rank = sorted.len().saturating_mul(percentile).div_ceil(100);
+    sorted[rank.saturating_sub(1)]
+}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
@@ -169,11 +174,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     ns_per_resume.sort_unstable();
-    let median = ns_per_resume[ns_per_resume.len() / 2];
+    let p50 = percentile(&ns_per_resume, 50);
+    let p95 = percentile(&ns_per_resume, 95);
+    let p99 = percentile(&ns_per_resume, 99);
     let maximum = ns_per_resume[ns_per_resume.len() - 1];
     let minimum = ns_per_resume[0];
     println!(
-        "stackful_yield_resume_summary unit=ns_per_resume samples={SAMPLES} p50={median} p99_max_observed={maximum} min={minimum} spread={}",
+        "stackful_yield_resume_summary unit=batch_ns_per_resume samples={SAMPLES} percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_observed={maximum} min={minimum} spread={}",
         maximum - minimum
     );
     Ok(())
