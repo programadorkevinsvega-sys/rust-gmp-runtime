@@ -27,6 +27,7 @@ impl TransferControl {
         Self { data, suspend }
     }
 
+    #[allow(unsafe_code)]
     fn apply(&mut self, suspension: Suspension) -> Result<(), ContextError> {
         // SAFETY: The creator guarantees data remains valid for this resume.
         unsafe { (self.suspend)(self.data, suspension) }
@@ -80,6 +81,7 @@ pub(crate) fn wait_current(reason: WaitReason) -> Result<(), ContextError> {
     suspend_current(Suspension::Wait(reason))
 }
 
+#[allow(unsafe_code)]
 fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
     let control_pointer = CURRENT_CONTROL.with(std::cell::Cell::get);
