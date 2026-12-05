@@ -50,6 +50,8 @@ impl Routine {
         // SAFETY: The worker holds the sole permit; both context objects and the transfer hook
         // remain pinned and live until the resumable transfer returns.
         let mut transfer_control = permit.context_transfer_control();
+        // SAFETY: The worker holds the sole permit; both contexts and the transfer hook
+        // remain pinned and live until the resumable transfer returns.
         let outcome = unsafe {
             resumable.resume_with_control(
                 machine,
