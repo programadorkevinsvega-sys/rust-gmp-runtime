@@ -280,7 +280,7 @@ impl Scheduler {
         queue.channels.remove(&id)
     }
 
-    fn fail_suspended(&self, item: WorkItem, sender: Sender<DispatchEvent>, join: RoutineJoinHandle, message: &str) {
+    fn fail_suspended(&self, item: WorkItem, sender: std::sync::mpsc::Sender<DispatchEvent>, join: RoutineJoinHandle, message: &str) {
         let (routine, entry, completion) = item.into_dispatch_parts();
         drop(entry); drop(sender); drop(join);
         let detail = match routine.cancel_waiting() {
