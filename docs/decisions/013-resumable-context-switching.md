@@ -1,6 +1,6 @@
 # ADR 013: Contexto reanudable y suspensión stackful
 
-- Estado: Propuesto para F6.1; requiere validación de implementación, ABI y concurrencia antes de aceptarse.
+- Estado: Implementación F6.1 presente; aceptación pendiente de CI completo y artifacts reproducibles.
 - Fecha: 2026-12-05.
 - Depende de: ADR 003, ADR 007, ADR 008, ADR 009 y ADR 010.
 
@@ -54,6 +54,14 @@ Un simple cambio de estado `Running -> Runnable` no suspende la ejecución. Tamp
 ## Fuera de alcance
 
 F6.1 no implementa timers, canales, select, netpoller ni preemption asíncrona. La liberación/reasignación de P para syscalls gestionadas pertenece a F6.2. La preemption cooperativa/progresiva pertenece a F6.3.
+
+## Estado de implementación F6.1
+
+La rama incorpora el contexto stackful reanudable, el guard RAII de la ventana de transferencia, canales acotados y reutilizables para eventos por rutina y comandos por worker, reclamación explícita de spans, pruebas reales de x87/MXCSR, DF y los 128 bytes del red zone, y el informe manual de unsafe/ABI.
+
+La prueba de migración verifica que una misma rutina reanuda en varios workers nativos sin cambiar la dirección de una variable local del stack. El benchmark separa la primera entrada de los dispatches de reanudación, mide allocations por resume y publica p50/p95/p99 nearest-rank con el máximo observado separado. La matriz de cardinalidad incluye un millón de rutinas stackful suspendidas con stacks de prueba de 16 KiB.
+
+**No aceptar todavía:** falta que el head final de esta rama complete CI y publique los artifacts crudos de yield/resume, cardinalidad de un millón y reclamación de memoria. Un run de un commit anterior o la inspección del código no satisface esta condición.
 
 ## Riesgos abiertos
 
