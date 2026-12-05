@@ -109,6 +109,25 @@ fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
     // SAFETY: The current frame guard pins the scheduler context for this transfer.
     let scheduler = unsafe { &*frame.scheduler };
     // SAFETY: Both contexts are distinct, initialized, and owned by this active frame.
+    #[cfg(test)]
+    {
+        // The assembly probe deliberately enters the switch with DF set and
+        // plants sentinels in its own 128-byte red zone. The switch must clear
+        // DF before returning to Rust and must not overwrite the suspended
+        // caller's red-zone storage while the other stack executes.
+        // SAFETY: The active frame owns both nonaliasing contexts until resume.
+        let preserved = unsafe {
+            crate::context::abi_resumable_test_support::oxido_test_switch_abi_probe(
+                routine,
+                scheduler,
+            )
+        };
+        if preserved != 0b11 {
+            abort_context("resumable switch corrupted red zone or failed to clear DF");
+        }
+    }
+    #[cfg(not(test))]
+    // SAFETY: Both contexts are distinct, initialized, and owned by this active frame.
     unsafe { super::super::arch::x86_64::switch(routine, scheduler) };
     Ok(())
 }
