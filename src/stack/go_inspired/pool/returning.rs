@@ -6,6 +6,35 @@ use super::super::span::global_free_state;
 use super::GlobalStackPool;
 
 impl GlobalStackPool {
+    pub fn return_one(
+        &self,
+        token: SlotToken,
+        prior_state: u8,
+        metrics: &AtomicMetrics,
+    ) -> Result<(), StackError> {
+        let mut state = self.lock_class(0, metrics)?;
+        state
+            .free
+            .try_reserve(1)
+            .map_err(|error| allocation_error("grow global stack pool", error))?;
+        AtomicMetrics::add(&metrics.global_free_slots, 1)?;
+        if let Err(original) =
+            token
+                .span
+                .set_free_state(token.index, prior_state, global_free_state())
+        {
+            return Err(match AtomicMetrics::subtract(&metrics.global_free_slots, 1) {
+                Ok(()) => original,
+                Err(cleanup) => StackError::CleanupAfterFailure {
+                    original: Box::new(original),
+                    cleanup: Box::new(cleanup),
+                },
+            });
+        }
+        state.free.push(token);
+        Ok(())
+    }
+
     pub fn return_global(
         &self,
         slots: &mut Vec<SlotToken>,
