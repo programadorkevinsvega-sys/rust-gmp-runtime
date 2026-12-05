@@ -7,7 +7,8 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::{
-    ALLOCATION_CALLS, maybe_start_allocation_trace, print_allocation_traces,
+    ALLOCATION_CALLS, allocation_trace_requested, maybe_start_allocation_trace,
+    print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
 
@@ -38,6 +39,7 @@ pub fn measure_sample(
     let mut resume_allocations = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let mut nonterminal_allocations = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let mut terminal_allocations = (sample == 0).then(|| Vec::with_capacity(routines));
+    let _trace_requested = allocation_trace_requested();
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
     let mut initial_dispatches = 0;
