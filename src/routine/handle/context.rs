@@ -47,7 +47,7 @@ impl Routine {
         &self,
         entry: Option<WorkerEntry>,
         permit: super::super::ExecutionPermit,
-    ) -> Result<super::super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
+    ) -> Result<super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
             self.run_resumable_with_permit(entry, permit)
