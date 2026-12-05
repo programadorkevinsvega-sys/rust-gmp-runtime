@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use crate::queue::{WorkItem, WorkItemError};
-use crate::routine::{RoutineState, RoutineMetadata};
+use crate::routine::RoutineState;
 use crate::stack::{StackBackend, StackConfig};
 
 use super::super::Scheduler;
