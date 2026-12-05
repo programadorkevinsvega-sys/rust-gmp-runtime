@@ -1,9 +1,7 @@
-use std::sync::mpsc::Sender;
-
 use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
-use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
+use super::super::{Scheduler, SchedulerError};
 
 impl Scheduler {
 
