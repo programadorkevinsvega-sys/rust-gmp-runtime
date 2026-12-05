@@ -25,9 +25,13 @@ impl Routine {
     pub(crate) fn has_started(&self) -> Result<bool, RoutineError> {
         let context = self.inner.lock_context()?;
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        { Ok(context.started || context.resumable.is_started()) }
+        {
+            Ok(context.started || context.resumable.is_started())
+        }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        { Ok(context.started) }
+        {
+            Ok(context.started)
+        }
     }
 
     /// Executes one published routine entry on its owned stack.
@@ -54,7 +58,11 @@ impl Routine {
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         {
-            self.run_once_inner(entry.ok_or(RoutineError::ContextAlreadyStarted)?, Some(permit)).map(|()| super::super::RoutineDispatchOutcome::Completed)
+            self.run_once_inner(
+                entry.ok_or(RoutineError::ContextAlreadyStarted)?,
+                Some(permit),
+            )
+            .map(|()| super::super::RoutineDispatchOutcome::Completed)
         }
     }
 
@@ -86,7 +94,14 @@ impl Routine {
             (machine, resumable, context.resumable.is_started())
         };
         let mut scheduler = crate::context::machine::MachineContext::empty();
-        let entry = if started { if entry.is_some() { return Err(RoutineError::ContextAlreadyStarted.into()); } None } else { entry };
+        let entry = if started {
+            if entry.is_some() {
+                return Err(RoutineError::ContextAlreadyStarted.into());
+            }
+            None
+        } else {
+            entry
+        };
         let initial_sp = (!started).then_some(initial_sp);
 
         // SAFETY: The permit retains the stable RoutineInner allocation.
@@ -98,8 +113,16 @@ impl Routine {
         // SAFETY: The worker holds the sole permit; both context objects and the transfer hook
         // remain pinned and live until the resumable transfer returns.
         let mut transfer_control = permit.context_transfer_control();
-        let outcome = unsafe { resumable.resume_with_control(machine, &mut scheduler, initial_sp, entry, &mut transfer_control) }
-            .map_err(RoutineError::from)?;
+        let outcome = unsafe {
+            resumable.resume_with_control(
+                machine,
+                &mut scheduler,
+                initial_sp,
+                entry,
+                &mut transfer_control,
+            )
+        }
+        .map_err(RoutineError::from)?;
 
         // SAFETY: The permit still owns the stable RoutineInner allocation.
         let saved_stack_pointer = unsafe { (*machine_pointer).saved_stack_pointer() };
