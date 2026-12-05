@@ -34,17 +34,23 @@ pub fn measure_sample(
     let total_resumes = routines * yields_per_routine;
     let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let mut resume_allocations = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    let mut nonterminal_allocations = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    let mut terminal_allocations = (sample == 0).then(|| Vec::with_capacity(routines));
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
     let mut initial_dispatches = 0;
     let mut resumed_dispatches = 0;
     let mut initial_allocation_calls = 0usize;
     let mut resume_allocation_calls = 0usize;
+    let mut nonterminal_allocation_calls = 0usize;
+    let mut terminal_allocation_calls = 0usize;
+    let mut terminal_dispatches = 0usize;
     let mut resume_elapsed_ns = 0u128;
 
     for dispatch in 0..expected_dispatches {
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
+        let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
         let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
         let dispatch_started = Instant::now();
         let dispatched = scheduler.run_until_idle(1)?;
@@ -62,11 +68,29 @@ pub fn measure_sample(
             resumed_dispatches += 1;
             resume_elapsed_ns += latency;
             resume_allocation_calls = resume_allocation_calls.saturating_add(allocations);
+            let terminal = ROUTINES_COMPLETED.load(Ordering::Relaxed) > completed_before;
+            if terminal {
+                terminal_dispatches += 1;
+                terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
+            } else {
+                nonterminal_allocation_calls =
+                    nonterminal_allocation_calls.saturating_add(allocations);
+            }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
             }
             if let Some(counts) = resume_allocations.as_mut() {
                 counts.push(allocations as u128);
+            }
+            if let Some(counts) = nonterminal_allocations.as_mut() {
+                if !terminal {
+                    counts.push(allocations as u128);
+                }
+            }
+            if let Some(counts) = terminal_allocations.as_mut() {
+                if terminal {
+                    counts.push(allocations as u128);
+                }
             }
         } else if ROUTINES_STARTED.load(Ordering::Relaxed) > starts_before {
             initial_dispatches += 1;
@@ -84,14 +108,16 @@ pub fn measure_sample(
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
+    let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
         || completed != routines
-        || allocation_calls != classified_allocations
+        || terminal_dispatches != routines
+        || allocation_calls < classified_allocations
     {
         return Err(format!(
-            "sample {sample}: starts={initial_dispatches}/{routines} resumes={resumed_dispatches}/{total_resumes} completed={completed}/{routines} allocator_calls={allocation_calls} classified={classified_allocations}"
+            "sample {sample}: starts={initial_dispatches}/{routines} resumes={resumed_dispatches}/{total_resumes} completed={completed}/{routines} allocator_calls={allocation_calls} classified={classified_allocations} unclassified={unclassified_allocations} terminal_dispatches={terminal_dispatches}/{routines}"
         )
         .into());
     }
@@ -103,7 +129,7 @@ pub fn measure_sample(
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
     println!(
-        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         elapsed.as_nanos(),
         expected_dispatches,
         initial_dispatches,
@@ -114,6 +140,11 @@ pub fn measure_sample(
         initial_allocation_calls,
         resume_allocation_calls,
         resume_allocation_calls as f64 / total_resumes as f64,
+        nonterminal_allocation_calls,
+        nonterminal_allocation_calls as f64 / (total_resumes - routines) as f64,
+        terminal_allocation_calls,
+        terminal_allocation_calls as f64 / routines as f64,
+        unclassified_allocations,
         metrics
             .allocations
             .saturating_sub(stack_allocation_baseline),
@@ -123,11 +154,23 @@ pub fn measure_sample(
         metrics.global_free_slots + metrics.local_free_slots,
     );
 
-    if let (Some(mut latencies), Some(mut allocations)) = (resume_latency_ns, resume_allocations) {
+    if let (
+        Some(mut latencies),
+        Some(mut allocations),
+        Some(mut nonterminal),
+        Some(mut terminal),
+    ) = (
+        resume_latency_ns,
+        resume_allocations,
+        nonterminal_allocations,
+        terminal_allocations,
+    ) {
         latencies.sort_unstable();
         allocations.sort_unstable();
+        nonterminal.sort_unstable();
+        terminal.sort_unstable();
         println!(
-            "stackful_yield_resume_resume_distribution sample={sample} count={} latency_unit=dispatch_ns percentile_method=nearest_rank p50={} p95={} p99={} max_latency_observed={} allocation_calls_p50={} allocation_calls_p95={} allocation_calls_p99={} allocation_calls_max={}",
+            "stackful_yield_resume_resume_distribution sample={sample} count={} latency_unit=dispatch_ns percentile_method=nearest_rank p50={} p95={} p99={} max_latency_observed={} allocation_calls_p50={} allocation_calls_p95={} allocation_calls_p99={} allocation_calls_max={} nonterminal_allocation_calls_p50={} nonterminal_allocation_calls_p95={} nonterminal_allocation_calls_p99={} terminal_allocation_calls_p50={} terminal_allocation_calls_p95={} terminal_allocation_calls_p99={}",
             latencies.len(),
             percentile(&latencies, 50),
             percentile(&latencies, 95),
@@ -137,6 +180,12 @@ pub fn measure_sample(
             percentile(&allocations, 95),
             percentile(&allocations, 99),
             allocations[allocations.len() - 1],
+            percentile(&nonterminal, 50),
+            percentile(&nonterminal, 95),
+            percentile(&nonterminal, 99),
+            percentile(&terminal, 50),
+            percentile(&terminal, 95),
+            percentile(&terminal, 99),
         );
     }
     Ok(ns_per_resume)
