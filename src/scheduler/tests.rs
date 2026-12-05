@@ -89,10 +89,11 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 }
 
 #[test]
-fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers() -> Result<(), Box<dyn Error>> {
+fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
+-> Result<(), Box<dyn Error>> {
+    use crate::routine::ExecutionPermit;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use crate::routine::ExecutionPermit;
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = super::Scheduler::new(2, 8, 8, 8)?;
@@ -107,13 +108,18 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers() -
             }
         }
     });
-    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
     assert!(scheduler.dispatch_one()?);
     let duplicate = WorkItem::new(routine.clone(), || {});
     let rejected = scheduler.submit(duplicate).unwrap_err();
-    assert!(matches!(rejected.error(), QueueError::DuplicateRoutine(_) | QueueError::RoutineAlreadyStarted(_)));
+    assert!(matches!(
+        rejected.error(),
+        QueueError::DuplicateRoutine(_) | QueueError::RoutineAlreadyStarted(_)
+    ));
 
     assert_eq!(scheduler.run_until_idle(8)?, 3);
     assert!(completion.join().is_ok());
@@ -123,7 +129,14 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers() -
     assert_eq!(metrics.queues.continuations, 0);
     assert_eq!(metrics.dispatches.attempted, 4);
     assert!(metrics.selected.continuations >= 3);
-    assert!(metrics.dispatches_by_machine.iter().filter(|count| **count > 0).count() >= 2);
+    assert!(
+        metrics
+            .dispatches_by_machine
+            .iter()
+            .filter(|count| **count > 0)
+            .count()
+            >= 2
+    );
     scheduler.shutdown()?;
     Ok(())
 }
