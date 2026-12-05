@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, MachineId, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
 use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
@@ -9,7 +9,7 @@ impl Scheduler {
     pub(super) fn enqueue_continuation(
         &self,
         item: WorkItem,
-        sender: std::sync::mpsc::SyncSender<DispatchEvent>,
+        sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) -> Result<
         (),
