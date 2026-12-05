@@ -43,6 +43,7 @@ impl ExecutionPermit {
     /// Transition the worker-owned permit without carrying a Rust borrow over
     /// the context switch. The pointer is valid only during the active resume.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[allow(unsafe_code)]
     pub(crate) unsafe fn yield_from_context(permit: *mut Self) -> Result<(), RoutineError> {
         // SAFETY: The resumable TLS guard installs this live worker-stack pointer.
         let permit = unsafe { permit.as_mut() }.ok_or_else(|| RoutineError::ContextTransfer {
