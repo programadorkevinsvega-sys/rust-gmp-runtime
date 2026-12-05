@@ -16,13 +16,13 @@ impl Routine {
     /// Returns an error if the lifecycle lock is poisoned, the notifier cannot
     /// be accessed, publication fails, or the routine is not in `Waiting`.
     pub fn wake(&self) -> Result<(), RoutineError> {
-        let notifier = self
-            .inner
-            .wake_notifier
-            .lock()
-            .map_err(|error| RoutineError::ContextTransfer {
-                message: format!("routine wake notifier lock poisoned: {error}"),
-            })?;
+        let notifier =
+            self.inner
+                .wake_notifier
+                .lock()
+                .map_err(|error| RoutineError::ContextTransfer {
+                    message: format!("routine wake notifier lock poisoned: {error}"),
+                })?;
 
         let mut lifecycle = self.inner.lock_lifecycle()?;
         if let Some(notifier) = notifier.as_ref() {
