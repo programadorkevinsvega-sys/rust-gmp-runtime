@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 
 use super::context_storage::RoutineContext;
-use super::wake::WakeNotifier;
 use super::error::RoutineError;
 use super::id::RoutineId;
 use super::lifecycle::RoutineLifecycle;
@@ -9,6 +8,7 @@ use super::metadata::RoutineMetadata;
 use super::permit::ExecutionPermit;
 use super::scheduling::RoutineSchedulingInfo;
 use super::state::{RoutineCompletion, RoutineState};
+use super::wake::WakeNotifier;
 use crate::stack::{StackBounds, StackLease};
 
 #[path = "handle/context.rs"]
@@ -21,7 +21,6 @@ mod waiting;
 pub struct Routine {
     pub(crate) inner: Arc<RoutineInner>,
 }
-
 
 #[derive(Debug)]
 pub(crate) struct RoutineInner {
