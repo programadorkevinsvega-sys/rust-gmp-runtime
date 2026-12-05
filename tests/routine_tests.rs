@@ -8,11 +8,18 @@ use std::thread;
 use rust_gmp_runtime::routine::{
     BlockingReason, Routine, RoutineCompletion, RoutineError, RoutineMetadata, RoutineState,
 };
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
+
+fn go_inspired_active_stacks(backend: &StackBackend) -> Result<u64, Box<dyn Error>> {
+    match backend {
+        StackBackend::GoInspired(manager) => Ok(manager.metrics()?.active_stacks),
+        StackBackend::Fixed(_) => Err("expected Go-inspired production backend".into()),
+    }
+}
 
 fn make_routine() -> Result<Routine, Box<dyn Error>> {
-    let manager = StackManager::new(StackConfig::new(4096)?)?;
-    Ok(Routine::new(&manager, RoutineMetadata::new())?)
+    let backend = StackBackend::production(StackConfig::new(4096)?)?;
+    Ok(Routine::new_production(&backend, RoutineMetadata::new())?)
 }
 
 #[test]
@@ -119,28 +126,28 @@ fn concurrent_workers_cannot_claim_the_same_routine() -> Result<(), Box<dyn Erro
 
 #[test]
 fn routine_retains_its_stack_until_all_handles_are_dropped() -> Result<(), Box<dyn Error>> {
-    let manager = StackManager::new(StackConfig::new(4096)?)?;
-    let routine = Routine::new(&manager, RoutineMetadata::new().with_name("worker"))?;
+    let backend = StackBackend::production(StackConfig::new(4096)?)?;
+    let routine = Routine::new_production(&backend, RoutineMetadata::new().with_name("worker"))?;
     let other_handle = routine.clone();
     assert_eq!(routine.metadata().name(), Some("worker"));
-    assert_eq!(manager.metrics()?.active_stacks, 1);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     drop(routine);
-    assert_eq!(manager.metrics()?.active_stacks, 1);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     drop(other_handle);
-    assert_eq!(manager.metrics()?.active_stacks, 0);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 0);
     Ok(())
 }
 
 #[test]
 fn execution_permit_retains_stack_after_public_handle_is_dropped() -> Result<(), Box<dyn Error>> {
-    let manager = StackManager::new(StackConfig::new(4096)?)?;
-    let routine = Routine::new(&manager, RoutineMetadata::new())?;
+    let backend = StackBackend::production(StackConfig::new(4096)?)?;
+    let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
     routine.publish()?;
     let permit = routine.try_start()?;
     drop(routine);
 
-    assert_eq!(manager.metrics()?.active_stacks, 1);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 1);
     permit.complete()?;
-    assert_eq!(manager.metrics()?.active_stacks, 0);
+    assert_eq!(go_inspired_active_stacks(&backend)?, 0);
     Ok(())
 }

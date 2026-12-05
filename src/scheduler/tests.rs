@@ -2,12 +2,12 @@ use std::error::Error;
 
 use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::AdmissionQueues;
 
-fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
-    let routine = Routine::new(stacks, RoutineMetadata::new())?;
+fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
+    let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
     routine.publish()?;
     Ok(routine)
 }
@@ -15,7 +15,7 @@ fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
 #[test]
 fn scheduler_admission_owns_separate_global_and_injection_capacity() -> Result<(), Box<dyn Error>> {
     let admission = AdmissionQueues::new(1, 1)?;
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let first = published(&stacks)?;
     let second = published(&stacks)?;
     admission.admit_global(WorkItem::without_payload(first))?;
@@ -30,7 +30,7 @@ fn scheduler_admission_owns_separate_global_and_injection_capacity() -> Result<(
 #[test]
 fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), Box<dyn Error>> {
     let admission = AdmissionQueues::new(1, 1)?;
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     admission.admit_global(WorkItem::without_payload(published(&stacks)?))?;
     admission.admit_injection(WorkItem::without_payload(published(&stacks)?))?;
 
@@ -65,8 +65,9 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    assert_eq!(scheduler.worker_count(), 1);
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
@@ -84,6 +85,16 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    Ok(())
+}
+
+#[test]
+fn scheduler_for_host_uses_reported_parallelism() -> Result<(), Box<dyn Error>> {
+    let expected_workers = std::thread::available_parallelism()?.get();
+    let scheduler = super::Scheduler::for_host(1, 1, 1)?;
+
+    assert_eq!(scheduler.worker_count(), expected_workers);
+    scheduler.shutdown()?;
     Ok(())
 }
 

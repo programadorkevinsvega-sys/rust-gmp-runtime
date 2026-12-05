@@ -62,9 +62,10 @@ fn both_backends_support_concurrent_independent_routine_ownership() -> Result<()
             }));
         }
         for worker in workers {
-            let result = worker
-                .join()
-                .map_err(|_| std::io::Error::other("worker thread panicked"))?;
+            let result = worker.join().map_err(|panic_payload| {
+                drop(panic_payload);
+                std::io::Error::other("worker thread panicked")
+            })?;
             result.map_err(std::io::Error::other)?;
         }
     }
@@ -100,8 +101,33 @@ fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(),
         Ok(())
     })
     .join()
-    .map_err(|_| std::io::Error::other("worker thread panicked"))?
+    .map_err(|panic_payload| {
+        drop(panic_payload);
+        std::io::Error::other("worker thread panicked")
+    })?
     .map_err(std::io::Error::other)?;
+
+    let metrics = manager.metrics()?;
+    assert_eq!(metrics.allocations, 2);
+    assert_eq!(metrics.releases, 2);
+    assert_eq!(metrics.active_stacks, 0);
+    assert_eq!(metrics.cache_misses, 1);
+    assert_eq!(metrics.cache_hits, 1);
+    Ok(())
+}
+
+#[test]
+fn production_constructor_creates_routines_on_go_inspired_backend() -> Result<(), Box<dyn Error>> {
+    let backend = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let manager = match &backend {
+        StackBackend::GoInspired(manager) => manager.clone(),
+        StackBackend::Fixed(_) => return Err("production factory selected Fixed".into()),
+    };
+
+    for _ in 0..2 {
+        let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
+        drop(routine);
+    }
 
     let metrics = manager.metrics()?;
     assert_eq!(metrics.allocations, 2);

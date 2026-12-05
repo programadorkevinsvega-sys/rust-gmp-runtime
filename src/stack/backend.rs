@@ -9,13 +9,15 @@ use super::{
 
 #[path = "backend/cache.rs"]
 mod cache;
+#[path = "backend/production.rs"]
+mod production;
 use cache::{flush_current_thread_cache, with_go_inspired_cache};
 
 /// Selects the allocator used when a routine acquires its stack.
 ///
 /// Both backends provide the same stable-address and guard-page contract.
-/// The Fixed backend remains the default; Go-inspired can be selected for
-/// controlled testing and comparative measurements.
+/// Go-inspired is the production backend; Fixed remains available for
+/// compatibility, explicit selection, and comparative measurements.
 #[derive(Clone)]
 pub enum StackBackend {
     /// Individually mapped stacks with one guard page per stack.
@@ -112,7 +114,7 @@ impl StackLease {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "retained for backend conformance and diagnostics")]
     pub(crate) fn usable_size(&self) -> usize {
         match self {
             Self::Fixed(stack) => stack.usable_size(),
@@ -120,7 +122,7 @@ impl StackLease {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "retained for backend conformance and diagnostics")]
     pub(crate) fn reserved_size(&self) -> usize {
         match self {
             Self::Fixed(stack) => stack.reserved_size(),

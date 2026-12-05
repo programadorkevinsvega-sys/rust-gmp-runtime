@@ -1,0 +1,126 @@
+name: Scheduler cardinality scale audit
+
+on:
+  pull_request:
+    paths:
+      - "benches/scheduler/**"
+      - "benches/scheduler.rs"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/scheduler-cardinality.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduler-cardinality-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  scheduler-cardinality:
+    name: 1k–1M routines, three samples per worker configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Select four CPUs and record environment
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "candidate_head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "workflow_merge_commit=$GITHUB_SHA"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+            free -h
+            echo "vm_max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          } | tee scheduler-cardinality-environment.txt
+
+      - name: Raise and record the host VMA limit for million-routine testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=4194304
+          actual="$(cat /proc/sys/vm/max_map_count)"
+          test "$actual" -ge 3000000
+          echo "vm_max_map_count_after=$actual" | tee -a scheduler-cardinality-environment.txt
+
+      - name: Run opt-in cardinality matrix (1k, 10k, 100k, 500k, 1m)
+        shell: bash
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_RUN_SCHEDULER_SCALE: "1"
+        run: |
+          set -euo pipefail
+          CPU_SET="${{ steps.cpus.outputs.list }}"
+          taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee scheduler-cardinality-raw.txt
+          python3 - <<'PY'
+          from collections import Counter
+          import re
+          from pathlib import Path
+
+          raw = Path("scheduler-cardinality-raw.txt").read_text()
+          samples = re.findall(r"^scheduler sample .*?tasks=(\d+) index=(\d+) ", raw, re.M)
+          summaries = re.findall(r"^scheduler summary .*?tasks=(\d+) ", raw, re.M)
+          expected = {"1000", "10000", "100000", "500000", "1000000"}
+          counts = Counter(task for task, _ in samples)
+          summary_counts = Counter(summaries)
+          if set(counts) != expected:
+              raise SystemExit(f"cardinality levels mismatch: {dict(counts)}")
+          if any(counts[level] != 9 for level in expected):
+              raise SystemExit(f"expected 9 samples per cardinality (3 workers × 3 samples): {dict(counts)}")
+          if set(summary_counts) != expected or any(summary_counts[level] != 3 for level in expected):
+              raise SystemExit(f"expected 3 worker summaries per cardinality: {dict(summary_counts)}")
+          if len(samples) != 45:
+              raise SystemExit(f"expected 45 scheduler samples, observed {len(samples)}")
+          print("validated_cardinality_levels=5")
+          print("validated_samples=45")
+          print("validated_summaries=15")
+          print("samples_per_cardinality=9 (3 worker counts × 3 samples)")
+          PY
+          {
+            echo "### Scheduler cardinality audit"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Cardinalities: 1k, 10k, 100k, 500k, 1m"
+            echo "- Samples: 45 total; 9 per cardinality across 1, 2 and 4 workers"
+            echo "- Summaries: 15"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve raw results and environment
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: scheduler-cardinality-${{ github.sha }}
+          path: |
+            scheduler-cardinality-environment.txt
+            scheduler-cardinality-raw.txt
+          if-no-files-found: warn
+          retention-days: 90

@@ -24,13 +24,20 @@ not a temporary implementation preference.
 - **Scheduler:** admits, plans, selects, and distributes work; it never
   allocates, caches, accounts for, or releases stacks.
 
+## Production backend selection
+
+Go-inspired is the production default. `Routine::new(&StackManager, ...)` now obtains a lazily initialized Go-inspired backend shared by clones of that manager. The backend instance, global pool, accounting, and per-thread caches are reused across routines; creating a fresh `StackManager` for every routine would defeat that sharing.
+
+Fixed Stack remains fully implemented and is selectable explicitly through `StackBackend::fixed(StackManager)` and `Routine::new_with_backend()`. `Routine::new_production(&StackBackend, ...)` remains available when runtime composition already owns a long-lived backend. No allocator implementation is removed or rewritten.
+
 ## Minimal shared contract
 
 The common boundary is limited to requesting a stack from a selected backend,
 reading validated address bounds required by context initialization, retaining
 the native lease, and dropping that lease through its originating backend.
 Backend selection occurs at allocation/construction time, not in context
-switching or scheduler dispatch.
+switching or scheduler dispatch. Go-inspired is selected by the production
+factory; Fixed remains explicitly selectable.
 
 No scheduler, machine, or processor code may inspect spans, slots, pools,
 cache internals, guard pages, mappings, or allocator policy. No generic

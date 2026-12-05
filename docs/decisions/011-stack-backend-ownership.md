@@ -48,6 +48,10 @@ benefit. F3/F4 contracts and performance must remain intact. A third backend
 must be integrable without modifying Scheduler, Machine, Processor, or existing
 backends.
 
+## Production default
+
+Go-inspired is the production stack backend. `Routine::new(&StackManager, ...)` lazily initializes and reuses a Go-inspired manager shared by clones of the supplied `StackManager`. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. Fixed Stack remains available only through explicit `StackBackend::fixed(...)` selection with `Routine::new_with_backend(...)`. Neither implementation is deleted, rewritten, or routed through the other's allocator.
+
 ## Consequences
 
 - Each backend remains independently selectable, testable, and benchmarkable.

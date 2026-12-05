@@ -2,7 +2,7 @@ use std::error::Error;
 
 use super::published;
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box<dyn Error>> {
@@ -14,7 +14,7 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     const PRODUCERS: usize = 4;
     const ITEMS_PER_PRODUCER: usize = WORK_ITEMS / PRODUCERS;
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::super::Scheduler::new(4, 32, 32, WORK_ITEMS)?);
     let runner_scheduler = Arc::clone(&scheduler);
     let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
@@ -72,7 +72,9 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     }
 
     scheduler.shutdown()?;
-    runner.join().map_err(|_| "blocking pump panicked")??;
+    runner.join().map_err(|payload| {
+        format!("blocking pump panicked: {}", super::panic_message(payload))
+    })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.queues.total, 0);
     assert_eq!(snapshot.selected.injection, WORK_ITEMS as u64);

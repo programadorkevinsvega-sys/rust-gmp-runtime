@@ -1,6 +1,7 @@
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::admission::VmaAdmission;
+use super::backend::StackBackend;
 #[cfg(feature = "allocator-benchmark")]
 use super::benchmark_metrics::StackBenchmarkMetrics;
 use super::config::{StackConfig, VmaPreflightConfig};
@@ -22,6 +23,8 @@ mod two_phase;
 pub struct StackManager {
     pub(super) inner: Arc<StackManagerInner>,
     pub(super) two_phase_syscalls: bool,
+    // Shared lazily-created production allocator used by legacy Routine::new callers.
+    pub(super) production_backend: Arc<Mutex<Option<StackBackend>>>,
     #[cfg(feature = "allocator-benchmark")]
     pub(super) benchmark_metrics: Option<Arc<StackBenchmarkMetrics>>,
 }
@@ -73,9 +76,36 @@ impl StackManager {
                 admission_changed: Condvar::new(),
             }),
             two_phase_syscalls,
+            production_backend: Arc::new(Mutex::new(None)),
             #[cfg(feature = "allocator-benchmark")]
             benchmark_metrics: None,
         })
+    }
+
+    /// Returns the shared Go-inspired production allocator for routine creation.
+    ///
+    /// Clones of this manager share one lazily initialized backend, so legacy
+    /// `Routine::new(&manager, ...)` calls reuse the same pools and worker caches.
+    /// Fixed allocation remains available through `StackBackend::fixed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the production allocator configuration is invalid or
+    /// its shared initialization lock is poisoned.
+    pub fn production_backend(&self) -> Result<StackBackend, StackError> {
+        let mut shared =
+            self.production_backend
+                .lock()
+                .map_err(|error| StackError::AdmissionPoisoned {
+                    message: error.to_string(),
+                })?;
+        if let Some(backend) = shared.as_ref() {
+            return Ok(backend.clone());
+        }
+        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        let backend = StackBackend::production(config)?;
+        *shared = Some(backend.clone());
+        Ok(backend)
     }
 
     /// Returns the operating system's page size in bytes.

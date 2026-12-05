@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::super::published;
 
 #[test]
 fn source_rotation_services_local_injection_global_and_stealing() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let owner = *processors.first().ok_or("owner processor missing")?;

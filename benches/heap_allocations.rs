@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig, StackManager};
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 10_000;
@@ -133,11 +133,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         Ok(())
     })?;
-    let final_metrics = stacks.metrics()?;
-    if final_metrics.active_mappings != 0 || final_metrics.active_stacks != 0 {
+    let final_metrics = production_metrics(&stacks)?;
+    if final_metrics.active_stacks != 0 {
         return Err(format!(
-            "heap allocation benchmark leaked stack mappings: active_stacks={} active_mappings={}",
-            final_metrics.active_stacks, final_metrics.active_mappings
+            "heap allocation benchmark leaked stack leases: active_stacks={}",
+            final_metrics.active_stacks
         )
         .into());
     }
@@ -151,13 +151,13 @@ fn run_scenario(
 ) -> Result<(), Box<dyn Error>> {
     for sample in 0..SAMPLES {
         let rss_before = process_rss_bytes();
-        let stack_before = stacks.metrics()?;
+        let stack_before = production_metrics(stacks)?;
         let before = snapshot();
         let started = Instant::now();
         operation(stacks)?;
         let elapsed_ns = started.elapsed().as_nanos();
         let after = snapshot();
-        let stack_after = stacks.metrics()?;
+        let stack_after = production_metrics(stacks)?;
         let rss_after = process_rss_bytes();
         let allocations = after.allocations.saturating_sub(before.allocations);
         let allocated_bytes = after.allocated_bytes.saturating_sub(before.allocated_bytes);
@@ -166,11 +166,9 @@ fn run_scenario(
         let reallocations = after.reallocations.saturating_sub(before.reallocations);
         let live_delta = after.live_bytes as i128 - before.live_bytes as i128;
         let stack_allocations = stack_after
-            .successful_allocations
-            .saturating_sub(stack_before.successful_allocations);
-        let stack_releases = stack_after
-            .released_stacks
-            .saturating_sub(stack_before.released_stacks);
+            .allocations
+            .saturating_sub(stack_before.allocations);
+        let stack_releases = stack_after.releases.saturating_sub(stack_before.releases);
         if stack_allocations != OPERATIONS as u64 || stack_releases != stack_allocations {
             return Err(format!(
                 "{name} sample {sample}: stack allocations={stack_allocations}, releases={stack_releases}",
@@ -192,4 +190,11 @@ fn process_rss_bytes() -> Option<u64> {
     let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
     let kib = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
     Some(kib.saturating_mul(1024))
+}
+fn production_metrics(stacks: &StackManager) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
+    let backend = stacks.production_backend()?;
+    match backend {
+        StackBackend::GoInspired(manager) => Ok(manager.metrics()?),
+        StackBackend::Fixed(_) => Err("expected Go-inspired production backend".into()),
+    }
 }

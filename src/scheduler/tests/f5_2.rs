@@ -2,10 +2,20 @@ use std::error::Error;
 
 use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
-fn published(stacks: &StackManager) -> Result<Routine, Box<dyn Error>> {
-    let routine = Routine::new(stacks, RoutineMetadata::new())?;
+fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else if let Some(message) = payload.downcast_ref::<&'static str>() {
+        (*message).to_owned()
+    } else {
+        "non-string panic payload".to_owned()
+    }
+}
+
+fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
+    let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
     routine.publish()?;
     Ok(routine)
 }
@@ -15,7 +25,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
     let processor = scheduler
         .processor_ids()
@@ -43,7 +53,7 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let victim = *processors.get(1).ok_or("victim processor missing")?;
@@ -67,7 +77,7 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::Scheduler::new(2, 4, 4, 4)?);
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
@@ -112,14 +122,16 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
 
     barrier.wait();
     assert!(
-        first_thread
-            .join()
-            .map_err(|_| "first dispatcher panicked")??
+        first_thread.join().map_err(|payload| format!(
+            "first dispatcher panicked: {}",
+            panic_message(payload)
+        ))??
     );
     assert!(
-        second_thread
-            .join()
-            .map_err(|_| "second dispatcher panicked")??
+        second_thread.join().map_err(|payload| format!(
+            "second dispatcher panicked: {}",
+            panic_message(payload)
+        ))??
     );
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
@@ -130,7 +142,7 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
 
 #[test]
 fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::Scheduler::new(1, 2, 2, 2)?;
     scheduler.shutdown()?;
     scheduler.shutdown()?;
@@ -151,7 +163,7 @@ fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::Scheduler::new(1, 4, 4, 4)?;
     let global_executions = Arc::new(AtomicUsize::new(0));
 

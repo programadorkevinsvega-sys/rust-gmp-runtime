@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::processor::ProcessorId;
 use crate::queue::{WorkItem, WorkItemCompletionHandle};
 use crate::scheduler::Scheduler;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 /// Exercises a deterministic sequential reference model with a reproducible
 /// admission/dispatch trace across all four Scheduler selection sources.
@@ -15,7 +15,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     const RANDOM_OPERATIONS: usize = 252;
     const TOTAL_OPERATIONS: usize = RANDOM_OPERATIONS + 4;
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Scheduler::new(4, TOTAL_OPERATIONS, TOTAL_OPERATIONS, TOTAL_OPERATIONS)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     assert_eq!(processors.len(), 4);
@@ -136,7 +136,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
 
 fn enqueue_model_item(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     source: usize,
     processor: ProcessorId,
     executions: &mut Vec<Arc<AtomicUsize>>,

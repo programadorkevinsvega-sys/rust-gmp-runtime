@@ -8,7 +8,7 @@ use super::metadata::RoutineMetadata;
 use super::permit::ExecutionPermit;
 use super::scheduling::RoutineSchedulingInfo;
 use super::state::{RoutineCompletion, RoutineState};
-use crate::stack::{StackBackend, StackBounds, StackLease, StackManager};
+use crate::stack::{StackBounds, StackLease};
 
 #[path = "handle/context.rs"]
 mod context;
@@ -28,47 +28,10 @@ pub(crate) struct RoutineInner {
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
 }
 
+#[path = "handle/production.rs"]
+mod production;
+
 impl Routine {
-    /// Allocates a routine identity and its stack, initially in `Created`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the identifier cannot be allocated or the stack
-    /// manager cannot reserve a stack.
-    pub fn new(
-        stack_manager: &StackManager,
-        metadata: RoutineMetadata,
-    ) -> Result<Self, RoutineError> {
-        Self::new_with_backend(&StackBackend::fixed(stack_manager.clone()), metadata)
-    }
-
-    /// Allocates a routine using the selected stack backend.
-    ///
-    /// This preserves the same routine lifecycle and execution context for
-    /// both Fixed and Go-inspired stack allocators.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the identifier cannot be allocated, the selected
-    /// backend cannot reserve a stack, or the context bounds are invalid.
-    pub fn new_with_backend(
-        backend: &StackBackend,
-        metadata: RoutineMetadata,
-    ) -> Result<Self, RoutineError> {
-        let id = RoutineId::allocate()?;
-        let stack = backend.allocate()?;
-        let context = RoutineContext::new(stack.bounds())?;
-        Ok(Self {
-            inner: Arc::new(RoutineInner {
-                id,
-                metadata,
-                stack: Mutex::new(stack),
-                context: Mutex::new(context),
-                lifecycle: Mutex::new(RoutineLifecycle::new()),
-            }),
-        })
-    }
-
     /// Returns the process-unique routine identifier.
     pub fn id(&self) -> RoutineId {
         self.inner.id

@@ -2,26 +2,32 @@ use std::error::Error;
 use std::time::Instant;
 
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::StackManager;
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 use super::workload::{admit, prepare_work, verify_execution_count};
 #[path = "measurement/support.rs"]
 mod support;
 use support::{Sample, lock_metrics_delta, percentile, process_usage, report_summary};
+#[path = "measurement/scaling.rs"]
+mod scaling;
+use scaling::{load_points, sample_count, worker_counts};
+
 const SAMPLE_COUNT: usize = 10;
+const SCALE_SAMPLE_COUNT: usize = 3;
 const WARMUP_TASKS: usize = 16;
-const WORKER_COUNTS: [usize; 3] = [1, 2, 4];
-const LOADS: [(usize, &str); 3] = [(32, "low"), (128, "medium"), (512, "high")];
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(rust_gmp_runtime::stack::StackConfig::new(32 * 1024)?)?;
-    for worker_count in WORKER_COUNTS {
-        for (task_count, load_name) in LOADS {
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let loads = load_points();
+    let sample_count = sample_count(SAMPLE_COUNT, SCALE_SAMPLE_COUNT);
+
+    for &(task_count, load_name) in &loads {
+        for worker_count in worker_counts(task_count)? {
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
             run_batch(&scheduler, &stacks, WARMUP_TASKS)?;
-            let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+            let mut samples = Vec::with_capacity(sample_count);
 
-            for sample_index in 0..SAMPLE_COUNT {
+            for sample_index in 0..sample_count {
                 let sample = measure_batch(&scheduler, &stacks, task_count)?;
                 println!(
                     "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{},steal:{} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
@@ -58,7 +64,7 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
 
 fn run_batch(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     task_count: usize,
 ) -> Result<(), Box<dyn Error>> {
     let prepared = prepare_work(scheduler, stacks, task_count)?;
@@ -77,7 +83,7 @@ fn run_batch(
 
 fn measure_batch(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     task_count: usize,
 ) -> Result<Sample, Box<dyn Error>> {
     let before = scheduler.metrics_snapshot()?;
@@ -107,7 +113,7 @@ fn measure_batch(
     let mut task_latencies = prepared
         .task_latencies_ns
         .lock()
-        .map_err(|_error| "task latency recorder poisoned")?
+        .map_err(|error| format!("task latency recorder poisoned: {error}"))?
         .clone();
     if task_latencies.len() != task_count {
         return Err(format!(

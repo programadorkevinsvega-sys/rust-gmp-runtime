@@ -2,7 +2,7 @@ use std::error::Error;
 
 use super::published;
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
@@ -10,7 +10,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     use std::sync::mpsc;
     use std::time::Duration;
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::super::Scheduler::new(2, 4, 4, 4)?);
     let runner_scheduler = Arc::clone(&scheduler);
     let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
@@ -56,7 +56,9 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     }
 
     scheduler.shutdown()?;
-    runner.join().map_err(|_| "blocking pump panicked")??;
+    runner.join().map_err(|payload| {
+        format!("blocking pump panicked: {}", super::panic_message(payload))
+    })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.dispatches.completed, 3);
     assert_eq!(snapshot.workers.wake_transitions, 3);
@@ -87,6 +89,8 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
 
     scheduler.shutdown()?;
     returned_rx.recv_timeout(Duration::from_secs(5))?;
-    runner.join().map_err(|_| "blocking pump panicked")??;
+    runner.join().map_err(|payload| {
+        format!("blocking pump panicked: {}", super::panic_message(payload))
+    })??;
     Ok(())
 }

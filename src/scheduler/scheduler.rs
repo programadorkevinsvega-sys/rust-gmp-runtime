@@ -14,6 +14,7 @@ use crate::runtime::MachineProcessorManager;
 use super::AdmissionQueues;
 
 mod admission;
+mod host;
 mod lifecycle;
 mod pump;
 mod selection;

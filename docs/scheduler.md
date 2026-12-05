@@ -26,13 +26,47 @@ observaciones independientes, no una transacción global atómica. El drenaje
 integral de Runtime no se declara implementado por F5.2. **En F5.4:** se está incorporando una suite de aceptación integral con modelo
 secuencial determinista y un benchmark reproducible de throughput/latencia.
 Las pruebas de F5.2/F5.3 son regresiones de subfase y no sustituyen la puerta
-final. El benchmark mide el Scheduler G-M-P; las mediciones históricas de
-Machine dispatch y allocator no se presentan como rendimiento del Scheduler. F5 no implementa yield, Waiting, suspensión/reanudación,
+final. El benchmark F5 prepara cada Routine y su stack mediante el backend de
+producción Go-inspired antes de admitirla; por eso `prepare_ns` y
+`end_to_end_ns` incluyen creación/adquisición del stack, mientras `submit_ns` y
+`dispatch_ns` separan las otras etapas instrumentadas. Es una medición
+end-to-end del flujo F5 con su backend real, no una medición aislada del coste
+interno del scheduler ni un sustituto de los benchmarks específicos del
+allocator. Las mediciones históricas de Machine dispatch y allocator no se
+presentan como rendimiento aislado del Scheduler. F5 no implementa yield, Waiting, suspensión/reanudación,
 wake-up de G, bloqueo cooperativo ni preemption; esos mecanismos corresponden
 a F6.
 
 Cambios de ownership, firmas de interfaces existentes o dirección de
 dependencias requieren revisión arquitectónica y ADR antes de tocar código.
+
+## Capacidad de workers y escalabilidad
+
+`Scheduler::new(workers, local_capacity, global_capacity, injection_capacity)` conserva el control explícito. `Scheduler::for_host(local_capacity, global_capacity, injection_capacity)` detecta
+`std::thread::available_parallelism()` y crea un Machine nativo por cada CPU
+lógico que reporte la plataforma como disponible. Es la detección estándar de
+Rust y no un límite fijo; las cuotas/afinidades especiales del entorno pueden
+no reflejarse por igual en todas las plataformas, por lo que `Scheduler::new`
+sigue disponible para fijar explícitamente el número de workers. `worker_count()`
+permite inspeccionar la topología resultante. No existe un límite global fijo
+de cuatro workers.
+
+Las capacidades de colas siguen siendo explícitas y configurables; no se
+confunden con un máximo de rutinas del runtime. Cuando una cola alcanza su
+capacidad, devuelve el WorkItem intacto para que el productor aplique
+backpressure, reintente o gestione overflow. Para cargas de alta cardinalidad,
+el productor debe dimensionar las colas según su presupuesto de memoria y no
+asumir que una cola acotada equivale a un límite de rutinas total. El Scheduler
+no reserva memoria de stacks ni cambia la política de Go-inspired.
+
+El benchmark `scheduler` barre potencias de dos hasta el paralelismo visible y
+añade el valor exacto del host; no prueba workers por encima del número de
+rutinas de cada carga. Para activar la matriz de cardinalidad se define
+`RUST_GMP_RUN_SCHEDULER_SCALE=1`: 1k, 10k, 100k, 500k y 1M rutinas, con
+tres muestras por celda. Esta matriz es opt-in porque el coste de stacks,
+metadatos y colas puede exceder la memoria/espacio virtual del runner. Deben
+registrarse el tamaño realmente completado y los fallos; no se declara soporte
+de un millón solo por compilar el benchmark o crear estructuras vacías.
 
 ## Responsabilidades y ownership
 

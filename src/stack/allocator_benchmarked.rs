@@ -56,6 +56,7 @@ impl StackManager {
         let manager = Self {
             inner: Arc::clone(&self.inner),
             two_phase_syscalls: self.two_phase_syscalls,
+            production_backend: Arc::clone(&self.production_backend),
             benchmark_metrics: Some(Arc::clone(&metrics)),
         };
         (manager, metrics)

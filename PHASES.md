@@ -443,23 +443,80 @@ de tocar código.
 
 ## Fase 6 — Yield, espera, wake-up y preemption
 
-**Objetivo:** permitir suspensión/reanudación administrada y evitar monopolización en los límites soportados.
+**Objetivo:** convertir la ejecución one-shot de F5 en ejecución stackful suspendible y reanudable, con cesión cooperativa, espera gestionada y límites de preemption explícitos. F6 reutiliza los estados, metadatos, leases y estructuras de planificación existentes; no reimplementa el Scheduler ni sus algoritmos de selección, colas, balanceo o Work Stealing.
 
-### 6.1. Yield y estado Waiting
-- Implementar `yield_now`, transición controlada de `Running` a `Runnable`, y `Waiting` con registro y reanudación.
-- Diseñar wake-up exactamente una vez, cancelación, carrera entre despertar y timeout y mantenimiento de la cola.
+**Punto de partida obligatorio de la auditoría del código:** en el estado auditado, `RoutineState` ya contiene `Runnable`, `Running`, `Waiting` y `Syscall`; `ExecutionPermit` ya expone transiciones como `yield_to_scheduler()`, `wait_for()` y `begin_syscall()`; `Routine::wake()` y `return_from_syscall()` cambian estado, pero no publican por sí mismos trabajo en el Scheduler. El backend de `src/context/switch.rs` realiza un cambio de contexto one-shot; `Routine::run_once()` rechaza contextos ya iniciados; el worker ejecuta un `DispatchTask` hasta completarlo y no tiene un ciclo de reanudación. `src/scheduler/preemption.rs` es actualmente un stub. Por tanto, esas APIs y estados son piezas reutilizables, no evidencia de suspensión/reanudación funcional.
 
-### 6.2. Bloqueo gestionado y llamadas externas
-- Hacer que las primitivas propias suspendan G y liberen P sin bloquear innecesariamente M.
-- Documentar que una función síncrona de `std` que bloquea no se suspende mágicamente; determinar estrategia específica de syscall, threads auxiliares o adaptadores.
-- Probar bloqueos, desbloqueos, operaciones durante shutdown y errores.
+**Reglas de alcance y ownership:**
+- El stack y el contexto de una G suspendida conservan dirección y ownership estables durante toda su vida. Reanudar significa restaurar el mismo contexto guardado; nunca copiar, mover ni reconstruir un stack activo.
+- Routine conserva el ownership del lease de stack. Scheduler solo publica/selecciona trabajo; Machine ejecuta y conserva el contexto nativo del worker; Processor coordina ejecución/colas. Ninguno de estos componentes adquiere políticas de allocator, cache, reclamación o liberación de stacks.
+- La suspensión debe ocurrir desde un punto válido del context switch, no mediante el retorno de una closure `FnOnce` ni mediante una transición de estado aislada.
+- No mantener locks de colas, metadatos, waiters ni recursos externos atravesando un yield/context switch. No ejecutar callbacks de usuario mientras se mantienen esos locks.
+- Preservar las rutas y algoritmos existentes de F5: local queue, injection/global queue, selección, Work Stealing y parking de M. El parking de M sigue siendo distinto de Waiting de G.
+- No introducir dependencias externas, syscalls crudas para crear threads, polling activo, sleeps artificiales ni afinidad artificial. Mantener Linux x86_64 y MSRV Rust 1.85.0 como plataforma/toolchain de aceptación actual.
+- No implementar aquí Mutex/RWMutex/Semaphore/WaitGroup/Condvar, canales ni select (F7); timers ni timeouts temporizados completos (F8); ni Netpoller/readiness (F9). F6 define los contratos de suspensión y handoff que esas fases consumirán.
+- Una llamada síncrona arbitraria de `std` no se vuelve suspendible automáticamente. El runtime solo puede gestionar operaciones que pasen por una API/adaptador explícito.
 
-### 6.3. Preemption progresiva
-- Primero implementar preemption cooperativa y puntos seguros con invariantes explícitas; probar fairness y latencia de cesión.
-- Analizar preemption asíncrona solo después, por plataforma/arquitectura, con riesgos y pruebas; no llamarla implementada hasta que realmente interrumpa en condiciones seguras.
-- Documentar operaciones que retrasan preemption; no usar `sleep` artificial.
+### 6.1. Yield, contexto reanudable y estado Waiting
 
-**Entregables:** rutinas suspendibles/reanudables, pruebas de fairness y documentación clara de límites de preemption.
+**Objetivo:** implementar la suspensión cooperativa real de una G y su retorno posterior al mismo contexto.
+
+- Diseñar y documentar el protocolo de contexto reanudable entre Routine, ExecutionPermit, Machine worker y Scheduler. Identificar explícitamente quién guarda/restaura registros, stack pointer, estado de ejecución y resultado de retorno.
+- Extender el backend de contexto existente con una operación de ida/vuelta reanudable (suspend/resume o contrato equivalente) que permita abandonar una G y continuar después desde la instrucción posterior al yield/espera. Mantener el backend one-shot si sigue siendo necesario para compatibilidad; no fingir reanudación reutilizando `run_once()`.
+- Integrar el cambio de contexto con el worker: al ceder una G, guardar su contexto, terminar la ocupación actual de la Machine por esa G y devolver el control al loop de ejecución; al seleccionarla de nuevo, restaurar el mismo contexto. Una G no puede estar simultáneamente en ejecución y en una cola.
+- Implementar `yield_now` con transición validada `Running -> Runnable`, publicación exactamente una vez y retorno eventual al mismo punto de ejecución. La API debe fallar de forma definida si se invoca fuera del contexto de una G gestionada.
+- Implementar `Waiting` como protocolo completo, no solo como cambio de enum: registro de la causa/espera, publicación de la condición de espera, suspensión del contexto y posterior reanudación.
+- Definir un protocolo sin wake-up perdido entre registro del waiter, comprobación de condición, transición a Waiting y señalización. La condición y el estado deben coordinarse mediante un orden de sincronización demostrable; cubrir la carrera en que el wake-up llega antes, durante o después de la suspensión.
+- Garantizar wake-up exactamente una vez y reclamación/publicación exactamente una vez. Resolver carreras entre múltiples despertadores, wake-up concurrente con cancelación, finalización y shutdown; las entradas obsoletas deben descartarse sin ejecutar una G terminada.
+- Distinguir wake-up lógico (cambiar la condición/estado) de enqueue efectivo (hacer la G visible al Scheduler). No dejar que `Routine::wake()` reporte éxito si la G no puede volver a ser ejecutable/publicada bajo el protocolo definido.
+- Definir la política para yield/wake cuando no hay P disponible, cuando el Scheduler está cerrando y cuando falla la publicación; ninguna transición puede dejar una G huérfana en Runnable o Waiting.
+- No implementar timeout basado en reloj en esta subfase: especificar el punto de integración y la carrera con expiración para F8, sin añadir un timer ad hoc.
+- Pruebas requeridas: reanudación del mismo contexto y stack; muchos ciclos yield/resume; yield con 1 y varios workers; migración de G entre Machines cuando el contrato TLS lo permita; wake antes/durante/después de suspensión; múltiples wake concurrentes; wake/cancel/shutdown concurrentes; ejecución exactamente una vez; ausencia de pérdida/duplicación; panic/finalización durante y después de reanudación; conservación/liberación del lease solo al terminar la G.
+- Validar registros preservados, alineación ABI, integridad del stack y retorno al scheduler en cada cambio. No permitir unwind arbitrario a través del Assembly/context switch; aplicar el contrato de panic establecido en F1/F3.
+
+**Entregables:** contexto stackful reanudable; integración real de yield y Waiting; protocolo de waiter/wake-up/publicación; pruebas de carreras y un informe de invariantes/ownership.
+
+**Puerta 6.1:** una G puede ceder y reanudarse repetidamente desde el mismo contexto; Waiting libera la Machine para otras G; no existen wake-ups perdidos/duplicados, ejecuciones dobles, stacks movidos ni leases liberados prematuramente. Build, pruebas pertinentes y revisión de `unsafe`/Assembly deben pasar.
+
+### 6.2. Bloqueo gestionado, handoff de P y llamadas externas
+
+**Objetivo:** permitir que una G espere mediante operaciones explícitamente gestionadas sin retener innecesariamente la capacidad de ejecución del runtime, y definir límites verificables para código bloqueante externo.
+
+- Implementar el contrato de bloqueo gestionado sobre el protocolo 6.1: una G pasa a Waiting/Syscall según la naturaleza de la operación, guarda su contexto y deja de ocupar la Machine mientras espera.
+- Definir el handoff de P cuando una Machine entra en una operación externa potencialmente bloqueante: cuándo el P queda disponible para otra Machine, cómo se reasocia, cómo vuelve la G y cómo se evita exceder el número/capacidad de workers. No crear una Machine/thread por cada operación.
+- Separar espera gestionada dentro del runtime de una syscall/función externa bloqueante. El estado `Syscall` existente no demuestra por sí solo handoff, recuperación de P ni reanudación.
+- Definir una API/guard/adaptador explícito para delimitar llamadas externas bloqueantes. No intentar detectar mágicamente si una closure arbitraria o una función síncrona de `std` bloqueará.
+- Para llamadas síncronas externas, documentar qué se ejecuta en el worker actual, qué requiere handoff/offload y qué no está soportado. La estrategia de I/O real basada en readiness/offload pertenece a F9; F6 no debe construir un Netpoller.
+- Mantener acotados los workers auxiliares si el diseño requiere alguno; definir límites, saturación, errores, cancelación y shutdown. No permitir crecimiento ilimitado ni bloquear todos los Ps por operaciones externas.
+- Definir el ciclo de vida de una operación pendiente: registro, entrada en bloqueo, resultado/error, señalización, retorno al scheduler, reanudación de G y liberación de recursos. Evitar que una finalización tardía despierte una G cancelada/terminada o acceda a su stack liberado.
+- Asegurar que locks internos y leases de stack no se retienen de forma accidental durante la espera externa. El lease de stack permanece propiedad de Routine hasta finalización; la Machine/P no son propietarios del stack.
+- No implementar en F6 primitivas públicas de sincronización, canales o select; F7 las implementará sobre el protocolo validado aquí. Proveer solo el mecanismo interno mínimo y las pruebas de contrato necesarias.
+- Pruebas requeridas: G esperando no ocupa M; P se libera y vuelve a asignarse; otras G progresan mientras una llamada externa está bloqueada; recuperación correcta tras éxito/error/panic; saturación del mecanismo auxiliar; cancelación y shutdown con operaciones pendientes; finalización tardía; ausencia de doble wake-up, pérdida de P, fuga de worker o acceso a stack terminado.
+- Medir el coste de handoff y el impacto en throughput/latencia con cargas comparables; registrar número de Machines/Processors activos, G bloqueadas, operaciones externas pendientes y tiempo de espera. No usar resultados de CI compartido como afirmaciones de rendimiento.
+
+**Entregables:** protocolo de bloqueo gestionado y handoff de P; contrato/documentación de llamadas externas; pruebas de progreso, saturación, error y shutdown; métricas de diagnóstico.
+
+**Puerta 6.2:** una espera gestionada no retiene M ni monopoliza P; el handoff/retorno es correcto y acotado; las llamadas externas tienen límites y comportamiento documentados; las pruebas de cancelación/shutdown y finalización tardía pasan. Las operaciones de I/O no implementadas quedan explícitamente diferidas a F9.
+
+### 6.3. Preemption progresiva y puntos seguros
+
+**Objetivo:** evitar que una G cooperativa monopolice indefinidamente un P dentro de los límites que puedan garantizarse de forma segura.
+
+- Implementar primero preemption cooperativa: definir puntos seguros explícitos, condiciones para ceder, estado observable y retorno al Scheduler. No confundir `yield_now` voluntario con preemption solicitada por el runtime.
+- Definir cómo se solicita una cesión, cómo se observa en una G en ejecución y cómo se garantiza que el punto seguro no interrumpa una sección crítica, una transición de ownership ni un context switch inconsistente.
+- Establecer política de fairness y límites medibles para código que alcanza puntos seguros; documentar que una G que ejecuta código sin puntos seguros puede retrasar la cesión.
+- No insertar checks en hot paths indiscriminadamente. Medir coste por punto seguro, latencia de cesión, distribución de tiempo por G y efecto en throughput antes de ampliar su frecuencia.
+- Probar competencia entre G CPU-bound y G runnable, con 1 y varios Ps; verificar progreso de tareas cortas, ausencia de starvation observable bajo el contrato declarado y respuesta a shutdown.
+- Analizar preemption asíncrona por separado, solo después de estabilizar la cooperativa. Antes de cualquier implementación, documentar ABI/señales/estado de registros, interrupción de código Rust, locks/allocators, red zones, stack alternativo, reentrancia, TLS, panic/unwind y riesgos de UB.
+- La preemption asíncrona no se considera implementada por usar señales, timers o flags. No interrumpir arbitrariamente una G en una sección no segura; no afirmar garantías que no estén probadas para Linux x86_64.
+- No usar `sleep` artificial, polling activo ni señales como sustituto de un protocolo de suspensión. No cambiar la política de colas/Work Stealing de F5 para simular fairness.
+- Pruebas requeridas: fairness y latencia de cesión cooperativa; G CPU-bound frente a G de baja latencia; puntos seguros en estados permitidos/prohibidos; solicitud simultánea con yield, Waiting, panic y shutdown; verificación de invariantes de contexto y ausencia de interrupción insegura.
+- Documentar explícitamente si la preemption asíncrona queda descartada, aplazada o limitada, con evidencia y criterio de reentrada; no es requisito para declarar implementada la preemption cooperativa.
+
+**Entregables:** puntos seguros y preemption cooperativa probada; benchmark de coste/latencia; análisis de viabilidad y decisión documentada sobre preemption asíncrona.
+
+**Puerta 6.3 / cierre de F6:** yield, suspensión/reanudación y bloqueo gestionado funcionan con pruebas concurrentes; una G bloqueada no ocupa M cuando usa primitivas gestionadas; no hay wake-up perdido/duplicado ni ejecución doble; la preemption cooperativa cumple el contrato y sus límites están documentados. La preemption asíncrona solo se incluye si cuenta con implementación y pruebas específicas; de lo contrario debe quedar declarada como no implementada. Completar informe F6 con archivos, comandos, resultados reales, rendimiento, memoria, revisión de `unsafe`, limitaciones y pendientes antes de iniciar F7.
+
 
 ## Fase 7 — Sincronización, canales y select
 

@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::queue::WorkItem;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::super::published;
 
 #[test]
 fn stale_routine_entry_is_consumed_without_running_its_payload() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
@@ -32,7 +32,7 @@ fn stale_routine_entry_is_consumed_without_running_its_payload() -> Result<(), B
 
 #[test]
 fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = Arc::new(super::super::super::Scheduler::new(2, 16, 16, 16)?);
     let executions = Arc::new(AtomicUsize::new(0));
     let mut publishers = Vec::new();
@@ -49,7 +49,14 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
     }
 
     for publisher in publishers {
-        assert!(publisher.join().map_err(|_| "publisher panicked")?.is_ok());
+        assert!(
+            publisher
+                .join()
+                .map_err(|payload| {
+                    format!("publisher panicked: {}", super::panic_message(payload))
+                })?
+                .is_ok()
+        );
     }
     assert_eq!(scheduler.run_until_idle(8)?, 8);
     for completion in completions {
@@ -61,7 +68,7 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
 
 #[test]
 fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 1, 1, 1)?;
     let processor = scheduler
         .processor_ids()
@@ -93,7 +100,7 @@ fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<d
 fn scheduler_pump_dispatches_concurrently_up_to_machine_capacity() -> Result<(), Box<dyn Error>> {
     use std::sync::Barrier;
 
-    let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let barrier = Arc::new(Barrier::new(2));
     let mut completions = Vec::new();

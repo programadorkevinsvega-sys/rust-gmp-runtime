@@ -7,7 +7,7 @@ use rust_gmp_runtime::processor::ProcessorId;
 use rust_gmp_runtime::queue::{WorkItem, WorkItemCompletionHandle};
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::StackManager;
+use rust_gmp_runtime::stack::StackBackend;
 
 pub(super) enum Admission {
     Local(ProcessorId),
@@ -24,7 +24,7 @@ pub(super) struct PreparedBatch {
 
 pub(super) fn prepare_work(
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     task_count: usize,
 ) -> Result<PreparedBatch, Box<dyn Error>> {
     let local_processor = scheduler
@@ -37,7 +37,7 @@ pub(super) fn prepare_work(
     let task_latencies_ns = Arc::new(Mutex::new(Vec::with_capacity(task_count)));
 
     for index in 0..task_count {
-        let routine = Routine::new(stacks, RoutineMetadata::new())?;
+        let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
         routine.publish()?;
         let observed = Arc::clone(&executions);
         let latencies = Arc::clone(&task_latencies_ns);

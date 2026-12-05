@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Pushes and pull_request events for the same branch share one cancellation group.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -30,7 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
       - name: Check forbidden patterns
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
         run: ./scripts/check-forbidden.sh
 
   architecture:
@@ -156,35 +161,41 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+          components: clippy
       - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
         run: cargo bench --bench allocator_tournament --features allocator-benchmark --no-run
+      - name: Compile the real VMA fragmentation benchmark
+        run: cargo bench --bench vma_fragmentation --features allocator-benchmark --no-run
+      - name: Lint the VMA fragmentation benchmark
+        run: cargo clippy --bench vma_fragmentation --features allocator-benchmark -- -D warnings
 
-  allocator-tournament-execution:
-    name: Allocator tournament execution
-    runs-on: ubuntu-latest
+  vma-fragmentation-benchmark:
+    name: VMA fragmentation measurements
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-      - name: Run complete allocator tournament
+      - name: Raise and record the runner VMA ceiling for the diagnostic matrix
+        run: |
+          set -euo pipefail
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee vma-fragmentation-raw.txt
+          sudo sysctl -w vm.max_map_count=4194304
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a vma-fragmentation-raw.txt
+      - name: Record host VMA limit and run three-repeat span matrix
         env:
-          RUST_GMP_RUN_ALLOCATOR_TOURNAMENT: "1"
+          RUST_GMP_VMA_SCALE_POINTS: 1000,10000,100000
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          set -o pipefail
-          {
-            echo "commit=${GIT_COMMIT}"
-            rustc -V
-            uname -a
-            lscpu
-            echo "vm.max_map_count=$(cat /proc/sys/vm/max_map_count)"
-            cargo bench --bench allocator_tournament --features allocator-benchmark
-          } 2>&1 | tee allocator-tournament-raw.txt
-      - name: Preserve raw allocator tournament results
+          set -euo pipefail
+          printf 'candidate_commit=%s\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
+          cargo bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
+      - name: Preserve raw VMA measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: allocator-tournament-${{ github.event.pull_request.head.sha || github.sha }}
-          path: allocator-tournament-raw.txt
+          name: vma-fragmentation-${{ github.event.pull_request.head.sha || github.sha }}
+          path: vma-fragmentation-raw.txt
           if-no-files-found: error
           retention-days: 90
+
