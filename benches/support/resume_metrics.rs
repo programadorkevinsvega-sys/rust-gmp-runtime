@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::machine::RoutineJoinHandle;
 use rust_gmp_runtime::scheduler::Scheduler;
@@ -96,6 +96,13 @@ pub fn measure_sample(
     }
     for completion in completions {
         completion.join()?;
+    }
+    let cleanup_started = Instant::now();
+    while manager.metrics()?.active_stacks != 0 {
+        if cleanup_started.elapsed() > Duration::from_secs(10) {
+            return Err("completed routines did not release their stack leases".into());
+        }
+        std::thread::yield_now();
     }
 
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
