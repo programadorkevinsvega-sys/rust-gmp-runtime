@@ -41,9 +41,11 @@ impl Scheduler {
             let lifecycle = notifier_lifecycle
                 .lock()
                 .map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
-            if lifecycle.closed {
-                return Err("scheduler is shut down".into());
-            }
+            // A wake racing with shutdown must still publish its id. Shutdown
+            // waits for active dispatches and drains both the waiting registry
+            // and continuation queue, so the routine is cancelled exactly once
+            // instead of being stranded in Runnable after a rejected notify.
+            let _is_closing = lifecycle.closed;
             notifier_sender
                 .send(id)
                 .map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
