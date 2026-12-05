@@ -108,15 +108,12 @@ impl Scheduler {
     pub(in crate::scheduler) fn process_wakeups(&self) -> Result<(), SchedulerError> {
         self.wake_pending
             .swap(false, std::sync::atomic::Ordering::AcqRel);
+        let receiver = self
+            .wake_receiver
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
         loop {
-            let id = {
-                let receiver = self
-                    .wake_receiver
-                    .lock()
-                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-                receiver.try_recv().ok()
-            };
-            let Some(id) = id else {
+            let Some(id) = receiver.try_recv().ok() else {
                 break;
             };
             let suspended = self.take_waiting_suspended(id);
