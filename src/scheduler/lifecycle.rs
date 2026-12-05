@@ -6,7 +6,7 @@ use crate::queue::{WorkItem, WorkItemError};
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Returns the total queued work across local, global and injection queues.
+    /// Returns the total queued work across local, global, injection and continuation queues.
     ///
     /// # Errors
     /// Returns an error if a queue or Processor lock is poisoned.
@@ -95,6 +95,7 @@ impl Scheduler {
                 local,
                 global,
                 injection,
+                continuations,
                 total,
             },
             selected,
