@@ -115,7 +115,7 @@ impl MachineProcessorManager {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: std::sync::mpsc::Sender<crate::machine::DispatchEvent>,
+        completion: std::sync::mpsc::SyncSender<crate::machine::DispatchEvent>,
     ) -> Result<(), MachineError> {
         self.machines
             .dispatch_continuation_to(machine_id, routine, permit, completion)
