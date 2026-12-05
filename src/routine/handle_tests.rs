@@ -31,6 +31,28 @@ fn context_lock_poisoning_is_reported() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn context_info_rejects_the_runnable_transition_window_until_transfer_finishes()
+-> Result<(), Box<dyn Error>> {
+    let manager = StackManager::new(StackConfig::new(4096)?)?;
+    let routine = Routine::new(&manager, RoutineMetadata::new())?;
+    routine.publish()?;
+    let permit = routine.try_start()?;
+    let transfer = routine.inner.begin_context_transfer()?;
+
+    // Model the interval after the transfer hook has made the routine Runnable
+    // but before the assembly switch has fully returned to the worker.
+    permit.yield_to_scheduler()?;
+    assert!(matches!(
+        routine.context_info(),
+        Err(RoutineError::ContextUnavailableWhileRunning)
+    ));
+
+    drop(transfer);
+    assert!(routine.context_info().is_ok());
+    Ok(())
+}
+
+#[test]
 fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error>> {
     use crate::routine::{RoutineCompletion, RoutineRunError, RoutineState};
 
