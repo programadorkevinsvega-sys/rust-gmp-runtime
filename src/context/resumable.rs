@@ -6,6 +6,11 @@ use super::switch::{BoxedEntry, ContextPanicPayload, SwitchFrame, abort_context}
 use std::marker::PhantomPinned;
 use std::pin::Pin;
 
+#[path = "resumable/transfer.rs"]
+mod transfer;
+pub(crate) use transfer::{Suspension, TransferControl, WaitReason as ContextWaitReason};
+pub(crate) use transfer::{wait_current, yield_current};
+
 /// Reusable continuation state for one stackful routine.
 ///
 /// Pin before the first resume; keep pinned until completion.
@@ -61,7 +66,7 @@ impl ResumableContext {
     ) -> Result<ResumeOutcome, ContextError> {
         // SAFETY: this compatibility entry point is used by context-level
         // tests and callers without a lifecycle owner.
-        unsafe { self.resume_with_permit(machine, scheduler, initial_stack_pointer, entry, std::ptr::null_mut()) }
+        unsafe { self.resume_with_control(machine, scheduler, initial_stack_pointer, entry, std::ptr::null_mut()) }
     }
 
     /// Resume while associating the worker-owned execution permit with this
@@ -70,13 +75,13 @@ impl ResumableContext {
     /// # Safety
     /// Same requirements as resume; a non-null permit must remain owned by the
     /// worker stack until this call returns.
-    pub(crate) unsafe fn resume_with_permit(
+    pub(crate) unsafe fn resume_with_control(
         self: Pin<&mut Self>,
         machine: &mut MachineContext,
         scheduler: &mut MachineContext,
         initial_stack_pointer: Option<usize>,
         entry: Option<BoxedEntry>,
-        permit: *mut crate::routine::ExecutionPermit,
+        control: *mut TransferControl,
     ) -> Result<ResumeOutcome, ContextError> {
         // SAFETY: Pin guarantees the frame address remains stable; the caller
         // guarantees the machine, scheduler and stack storage.
@@ -105,7 +110,7 @@ impl ResumableContext {
         this.frame.yielded = false;
 
         let frame_pointer = &mut this.frame as *mut SwitchFrame;
-        let guard = CurrentFrameGuard::install(frame_pointer, permit)?;
+        let guard = transfer::CurrentFrameGuard::install(frame_pointer, control)?;
 
         // SAFETY: Caller guarantees live, distinct contexts and exclusive ownership.
         unsafe { super::arch::x86_64::switch(scheduler, machine) };
@@ -132,81 +137,6 @@ impl ResumableContext {
             None => Err(ContextError::MissingResumeOutcome),
         }
     }
-}
-
-thread_local! {
-    static CURRENT_FRAME: std::cell::Cell<*mut SwitchFrame> =
-        const { std::cell::Cell::new(std::ptr::null_mut()) };
-    static CURRENT_PERMIT: std::cell::Cell<*mut crate::routine::ExecutionPermit> =
-        const { std::cell::Cell::new(std::ptr::null_mut()) };
-}
-
-struct CurrentFrameGuard(*mut SwitchFrame);
-
-impl CurrentFrameGuard {
-    fn install(frame: *mut SwitchFrame, permit: *mut crate::routine::ExecutionPermit) -> Result<Self, ContextError> {
-        CURRENT_FRAME.with(|current| {
-            if !current.get().is_null() { return Err(ContextError::NestedContextResume); }
-            current.set(frame);
-            CURRENT_PERMIT.with(|slot| slot.set(permit));
-            Ok(Self(frame))
-        })
-    }
-}
-
-impl Drop for CurrentFrameGuard {
-    fn drop(&mut self) {
-        CURRENT_FRAME.with(|current| {
-            if current.get() == self.0 {
-                current.set(std::ptr::null_mut());
-            } else {
-                abort_context("current routine frame changed during context transfer");
-            }
-        });
-        CURRENT_PERMIT.with(|current| current.set(std::ptr::null_mut()));
-    }
-}
-
-/// Transitions Running -> Runnable and switches to the current worker context.
-pub(crate) fn yield_current() -> Result<(), ContextError> {
-    suspend_current(None)
-}
-
-/// Transitions Running -> Waiting and suspends the current stackful routine.
-pub(crate) fn wait_current(reason: crate::routine::WaitReason) -> Result<(), ContextError> {
-    suspend_current(Some(reason))
-}
-
-fn suspend_current(wait_reason: Option<crate::routine::WaitReason>) -> Result<(), ContextError> {
-    let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
-    let permit_pointer = CURRENT_PERMIT.with(std::cell::Cell::get);
-    if frame_pointer.is_null() || permit_pointer.is_null() {
-        return Err(ContextError::NoCurrentRoutine);
-    }
-
-    // The worker retains the permit object; this transition disarms it before
-    // switching stacks, so its Drop cannot abandon the suspended routine.
-    if let Some(reason) = wait_reason {
-        // SAFETY: The active worker guard installed this live permit pointer.
-        unsafe { crate::routine::ExecutionPermit::wait_from_context(permit_pointer, reason) }
-            .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
-    } else {
-        // SAFETY: The active worker guard installed this live permit pointer.
-        unsafe { crate::routine::ExecutionPermit::yield_from_context(permit_pointer) }
-            .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
-    }
-
-    // SAFETY: The TLS guard owns the pinned frame for this transfer.
-    let frame = unsafe { &mut *frame_pointer };
-    if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
-        abort_context("invalid resumable frame during cooperative suspension");
-    }
-    frame.yielded = true;
-    // SAFETY: resume() installed live, distinct worker and routine contexts.
-    let routine = unsafe { &mut *frame.routine };
-    let scheduler = unsafe { &*frame.scheduler };
-    unsafe { super::arch::x86_64::switch(routine, scheduler) };
-    Ok(())
 }
 
 /// Invokes the type-erased entry stored in the pinned resumable frame.
