@@ -68,7 +68,9 @@ impl From<ContextError> for RoutineError {
             ContextError::InsufficientStack => Self::InsufficientContextStack,
             #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
             ContextError::UnsupportedArchitecture => Self::UnsupportedContextArchitecture,
-            other => Self::ContextTransfer { message: other.to_string() },
+            other => Self::ContextTransfer {
+                message: other.to_string(),
+            },
         }
     }
 }
