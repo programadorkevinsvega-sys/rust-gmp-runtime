@@ -164,6 +164,20 @@ impl Scheduler {
             }
         }
 
+        let pending_waiting = {
+            let mut waiting = self.waiting.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            waiting.drain().map(|(_, suspended)| suspended).collect::<Vec<_>>()
+        };
+        for suspended in pending_waiting {
+            let (routine, entry, completion) = suspended.item.into_dispatch_parts();
+            drop(entry); drop(suspended.sender); drop(suspended.join);
+            let message = match routine.cancel_waiting() {
+                Ok(()) => "scheduler shut down while routine was waiting".to_owned(),
+                Err(error) => format!("scheduler shut down while routine was waiting; cancellation failed: {error}"),
+            };
+            let _ = completion.send(Err(WorkItemError::Cancelled(message)));
+        }
+
         let pending_continuations = {
             let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             queue.ids.clear();
