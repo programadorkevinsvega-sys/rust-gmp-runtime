@@ -1,6 +1,8 @@
 use std::num::NonZeroUsize;
 
 use crate::context::machine::MachineContext;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+use crate::context::resumable::ResumableContext;
 use crate::stack::StackBounds;
 
 use super::error::RoutineError;
@@ -20,6 +22,8 @@ pub(crate) struct RoutineContext {
     pub(crate) saved_stack_pointer: Option<NonZeroUsize>,
     pub(crate) machine: MachineContext,
     pub(crate) started: bool,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) resumable: ResumableContext,
 }
 
 impl RoutineContext {
@@ -37,6 +41,8 @@ impl RoutineContext {
             saved_stack_pointer: None,
             machine: MachineContext::empty(),
             started: false,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            resumable: ResumableContext::new(),
         })
     }
 
