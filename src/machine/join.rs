@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::sync::mpsc::Receiver;
 
-use crate::routine::{RoutineId, RoutineRunError};
+use crate::routine::{Routine, RoutineId, RoutineRunError};
 
 use super::MachineId;
 
@@ -65,19 +65,27 @@ impl Error for RoutineJoinError {
     }
 }
 
+/// One scheduler-visible result from a worker dispatch slice. A yield is not
+/// terminal: ownership of the suspended Routine returns to the Scheduler.
+#[derive(Debug)]
+pub(crate) enum DispatchEvent {
+    Yielded(Routine),
+    Completed(Result<(), RoutineJoinError>),
+}
+
 /// Wait handle for one routine dispatched to a Machine worker.
 #[derive(Debug)]
 pub struct RoutineJoinHandle {
     machine_id: MachineId,
     routine_id: RoutineId,
-    completion: Receiver<Result<(), RoutineJoinError>>,
+    completion: Receiver<DispatchEvent>,
 }
 
 impl RoutineJoinHandle {
     pub(super) fn new(
         machine_id: MachineId,
         routine_id: RoutineId,
-        completion: Receiver<Result<(), RoutineJoinError>>,
+        completion: Receiver<DispatchEvent>,
     ) -> Self {
         Self {
             machine_id,
@@ -97,12 +105,20 @@ impl RoutineJoinHandle {
     ///
     /// Returns the routine's panic/runtime outcome, a worker failure, or an
     /// explicit completion-loss error if the worker exits unexpectedly.
+    pub(crate) fn recv_event(&self) -> Result<DispatchEvent, RoutineJoinError> {
+        self.completion.recv().map_err(|_| RoutineJoinError::CompletionLost {
+            machine_id: self.machine_id,
+            routine_id: self.routine_id,
+        })
+    }
+
     pub fn join(self) -> Result<(), RoutineJoinError> {
-        match self.completion.recv() {
-            Ok(result) => result,
-            Err(_) => Err(RoutineJoinError::CompletionLost {
+        match self.recv_event()? {
+            DispatchEvent::Completed(result) => result,
+            DispatchEvent::Yielded(_) => Err(RoutineJoinError::WorkerFailed {
                 machine_id: self.machine_id,
                 routine_id: self.routine_id,
+                message: "routine yielded; its continuation must be returned to Scheduler".into(),
             }),
         }
     }
