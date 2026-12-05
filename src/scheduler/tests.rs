@@ -243,8 +243,8 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
 
     let pump_scheduler = Arc::clone(&scheduler);
     let pump = std::thread::spawn(move || pump_scheduler.run_until_shutdown());
-    for _ in 0..100_000 {
-        if routine.state()? == RoutineState::Waiting { break; }
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while routine.state()? != RoutineState::Waiting && std::time::Instant::now() < deadline {
         std::thread::yield_now();
     }
     assert_eq!(routine.state()?, RoutineState::Waiting);
