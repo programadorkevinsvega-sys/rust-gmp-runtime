@@ -57,6 +57,7 @@ impl ResumableContext {
         scheduler: &mut MachineContext,
         initial_stack_pointer: Option<usize>,
         entry: Option<BoxedEntry>,
+        permit: *mut crate::routine::ExecutionPermit,
     ) -> Result<ResumeOutcome, ContextError> {
         // SAFETY: Pin guarantees the frame address remains stable; the caller
         // guarantees the machine, scheduler and stack storage.
@@ -85,7 +86,7 @@ impl ResumableContext {
         this.frame.yielded = false;
 
         let frame_pointer = &mut this.frame as *mut SwitchFrame;
-        let guard = CurrentFrameGuard::install(frame_pointer)?;
+        let guard = CurrentFrameGuard::install(frame_pointer, permit)?;
 
         // SAFETY: Caller guarantees live, distinct contexts and exclusive ownership.
         unsafe { super::arch::x86_64::switch(scheduler, machine) };
@@ -117,17 +118,18 @@ impl ResumableContext {
 thread_local! {
     static CURRENT_FRAME: std::cell::Cell<*mut SwitchFrame> =
         const { std::cell::Cell::new(std::ptr::null_mut()) };
+    static CURRENT_PERMIT: std::cell::Cell<*mut crate::routine::ExecutionPermit> =
+        const { std::cell::Cell::new(std::ptr::null_mut()) };
 }
 
 struct CurrentFrameGuard(*mut SwitchFrame);
 
 impl CurrentFrameGuard {
-    fn install(frame: *mut SwitchFrame) -> Result<Self, ContextError> {
+    fn install(frame: *mut SwitchFrame, permit: *mut crate::routine::ExecutionPermit) -> Result<Self, ContextError> {
         CURRENT_FRAME.with(|current| {
-            if !current.get().is_null() {
-                return Err(ContextError::NestedContextResume);
-            }
+            if !current.get().is_null() || permit.is_null() { return Err(ContextError::NestedContextResume); }
             current.set(frame);
+            CURRENT_PERMIT.with(|slot| slot.set(permit));
             Ok(Self(frame))
         })
     }
@@ -142,33 +144,30 @@ impl Drop for CurrentFrameGuard {
                 abort_context("current routine frame changed during context transfer");
             }
         });
+        CURRENT_PERMIT.with(|current| current.set(std::ptr::null_mut()));
     }
 }
 
-/// Yields to the worker after Routine/Scheduler have updated lifecycle and queues.
-/// # Errors
-/// Returns an error outside an active resumable routine.
-#[expect(
-    dead_code,
-    reason = "F6.1 scheduler requeue consumes this primitive in the continuation integration"
-)]
+/// Transitions Running -> Runnable and switches to the current worker context.
 pub(crate) fn yield_current() -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
-    if frame_pointer.is_null() {
-        return Err(ContextError::NoCurrentRoutine);
-    }
+    let permit_pointer = CURRENT_PERMIT.with(std::cell::Cell::get);
+    if frame_pointer.is_null() || permit_pointer.is_null() { return Err(ContextError::NoCurrentRoutine); }
 
-    // SAFETY: CurrentFrameGuard installed a live pointer to the pinned frame.
+    // The temporary mutable access ends before switching stacks. The worker
+    // retains ownership of the permit and its Drop observes active=false.
+    unsafe { crate::routine::ExecutionPermit::yield_from_context(permit_pointer) }
+        .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
+
+    // SAFETY: The TLS guard owns the pinned frame for this transfer.
     let frame = unsafe { &mut *frame_pointer };
     if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
-        return Err(ContextError::NoCurrentRoutine);
+        abort_context("invalid resumable frame during cooperative yield");
     }
     frame.yielded = true;
-    // SAFETY: resume() installed the current worker's live MachineContext pointer.
+    // SAFETY: resume() installed live, distinct worker and routine contexts.
     let routine = unsafe { &mut *frame.routine };
-    // SAFETY: resume() keeps the worker scheduler context live until this switch returns.
     let scheduler = unsafe { &*frame.scheduler };
-    // SAFETY: both contexts are valid, distinct and exclusively owned for this transfer.
     unsafe { super::arch::x86_64::switch(routine, scheduler) };
     Ok(())
 }
