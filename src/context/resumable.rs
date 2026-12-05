@@ -8,7 +8,7 @@ use std::pin::Pin;
 
 /// Reusable continuation state for one stackful routine.
 ///
-/// Pin before the first resume and keep pinned until completion.
+/// Pin before the first resume; keep pinned until completion.
 pub(crate) struct ResumableContext {
     frame: SwitchFrame,
     started: bool,
@@ -50,12 +50,10 @@ impl ResumableContext {
     }
 
     /// First call requires stack pointer and entry; later calls require neither.
-    /// No lock guard is held across this call; worker pointers are cleared on return.
     ///
     /// # Safety
     ///
-    /// Keep this context pinned, all storage live and stable, stacks non-overlapping,
-    /// and execution exclusive for the continuation's complete lifetime.
+    /// Keep storage pinned, live, stable, non-overlapping and exclusively owned.
     pub(crate) unsafe fn resume(
         self: Pin<&mut Self>,
         machine: &mut MachineContext,
@@ -156,11 +154,12 @@ impl Drop for CurrentFrameGuard {
 
 /// Suspends the currently executing resumable routine and returns to its worker.
 ///
-/// Routine/Scheduler must perform lifecycle transitions and publish the continuation.
+/// Routine/Scheduler perform lifecycle transitions and publish the continuation.
 ///
 /// # Errors
 ///
 /// Returns an error when called outside an active resumable routine.
+#[expect(dead_code, reason = "F6.1 scheduler requeue consumes this primitive in the continuation integration")]
 pub(crate) fn yield_current() -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
     if frame_pointer.is_null() {
