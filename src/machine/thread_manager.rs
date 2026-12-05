@@ -100,6 +100,21 @@ impl MachineManager {
         worker.dispatch(routine, permit, entry)
     }
 
+    pub(crate) fn dispatch_continuation_to(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+    ) -> Result<RoutineJoinHandle, MachineError> {
+        let worker = self.workers.get(machine_id.index())
+            .filter(|worker| worker.id == machine_id)
+            .ok_or(MachineError::UnknownMachine { machine_id })?;
+        if permit.routine_id() != routine.id() {
+            return Err(MachineError::Routine(crate::routine::RoutineError::ExecutionPermitMismatch));
+        }
+        worker.dispatch_continuation(routine, permit)
+    }
+
     /// Returns lifecycle snapshots in stable Machine ID order.
     ///
     /// # Errors
