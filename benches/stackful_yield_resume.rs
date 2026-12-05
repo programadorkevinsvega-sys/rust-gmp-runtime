@@ -4,12 +4,13 @@
 //! saved instruction pointer and stack of the same Routine.
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
+#[path = "support/resume_metrics.rs"]
+mod resume_metrics;
 
-use counting_allocator::ALLOCATION_CALLS;
+use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, percentile};
 use std::error::Error;
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
@@ -100,104 +101,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             scheduler.submit(item)?;
         }
 
-        // Count starts and resumed dispatches separately. Allocation and
-        // latency samples below include only continuations, not first entry.
-        ROUTINES_STARTED.store(0, Ordering::Relaxed);
-        ROUTINES_RESUMED.store(0, Ordering::Relaxed);
-        ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
-        let expected_dispatches = routines * (YIELDS_PER_ROUTINE + 1);
-        let total_resumes = routines * YIELDS_PER_ROUTINE;
-        let mut resume_latency_ns =
-            (sample == 0).then(|| Vec::with_capacity(total_resumes));
-        let mut resume_allocations =
-            (sample == 0).then(|| Vec::with_capacity(total_resumes));
-        let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
-        let started = Instant::now();
-        let mut initial_dispatches = 0;
-        let mut resumed_dispatches = 0;
-        let mut initial_allocation_calls = 0usize;
-        let mut resume_allocation_calls = 0usize;
-        let mut resume_elapsed_ns = 0u128;
-        for dispatch in 0..expected_dispatches {
-            let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
-            let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
-            let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
-            let dispatch_started = Instant::now();
-            let dispatched = scheduler.run_until_idle(1)?;
-            let latency = dispatch_started.elapsed().as_nanos();
-            let allocations = ALLOCATION_CALLS
-                .load(Ordering::Relaxed)
-                .saturating_sub(allocations_before);
-            if dispatched != 1 {
-                return Err(format!(
-                    "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
-                )
-                .into());
-            }
-            if ROUTINES_RESUMED.load(Ordering::Relaxed) > resumes_before {
-                resumed_dispatches += 1;
-                resume_elapsed_ns += latency;
-                resume_allocation_calls = resume_allocation_calls.saturating_add(allocations);
-                if let Some(latencies) = resume_latency_ns.as_mut() {
-                    latencies.push(latency);
-                }
-                if let Some(counts) = resume_allocations.as_mut() {
-                    counts.push(allocations as u128);
-                }
-            } else if ROUTINES_STARTED.load(Ordering::Relaxed) > starts_before {
-                initial_dispatches += 1;
-                initial_allocation_calls =
-                    initial_allocation_calls.saturating_add(allocations);
-            } else {
-                return Err(format!(
-                    "sample {sample}: dispatch {dispatch} was neither a start nor a resume"
-                )
-                .into());
-            }
-        }
-        let elapsed = started.elapsed();
-        let allocation_calls = ALLOCATION_CALLS
-            .load(Ordering::Relaxed)
-            .saturating_sub(allocation_baseline);
-        if initial_dispatches != routines
-            || resumed_dispatches != total_resumes
-            || ROUTINES_COMPLETED.load(Ordering::Relaxed) != routines
-            || allocation_calls != initial_allocation_calls + resume_allocation_calls
-        {
-            return Err(format!(
-                "sample {sample}: starts={initial_dispatches}/{routines} resumes={resumed_dispatches}/{total_resumes} completed={} allocator_calls={allocation_calls} classified={}",
-                ROUTINES_COMPLETED.load(Ordering::Relaxed),
-                initial_allocation_calls + resume_allocation_calls
-            )
-            .into());
-        }
-        for completion in completions {
-            completion.join()?;
-        }
-
-        let ns_per_resume_sample = resume_elapsed_ns / total_resumes as u128;
+        let ns_per_resume_sample = resume_metrics::measure_sample(
+            &scheduler,
+            &manager,
+            completions,
+            routines,
+            sample,
+            stack_allocation_baseline,
+        )?;
         ns_per_resume.push(ns_per_resume_sample);
-        let metrics = manager.metrics()?;
-        println!(
-            "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
-            elapsed.as_nanos(),
-            expected_dispatches,
-            initial_dispatches,
-            resumed_dispatches,
-            elapsed.as_nanos() / expected_dispatches as u128,
-            ns_per_resume_sample,
-            allocation_calls,
-            initial_allocation_calls,
-            resume_allocation_calls,
-            resume_allocation_calls as f64 / total_resumes as f64,
-            metrics
-                .allocations
-                .saturating_sub(stack_allocation_baseline),
-            metrics.active_stacks,
-            metrics.reserved_virtual_bytes,
-            metrics.accessible_virtual_bytes,
-            metrics.global_free_slots + metrics.local_free_slots,
-        );
 
         scheduler.shutdown()?;
         if let (Some(mut latencies), Some(mut allocations)) =
