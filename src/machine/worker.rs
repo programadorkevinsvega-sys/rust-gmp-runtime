@@ -1,6 +1,6 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
@@ -22,7 +22,7 @@ use dispatch::{DispatchTask, WorkerCommand, command_channel};
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
-    commands: Sender<WorkerCommand>,
+    commands: SyncSender<WorkerCommand>,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
