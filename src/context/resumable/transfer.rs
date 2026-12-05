@@ -30,8 +30,7 @@ impl TransferControl {
     #[allow(unsafe_code)]
     fn apply(&mut self, suspension: Suspension) -> Result<(), ContextError> {
         // SAFETY: The creator guarantees data remains valid for this resume.
-        unsafe { (self.suspend)(self.data, suspension) }
-            .map_err(ContextError::YieldTransition)
+        unsafe { (self.suspend)(self.data, suspension) }.map_err(ContextError::YieldTransition)
     }
 }
 
