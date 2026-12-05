@@ -22,8 +22,10 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        if self.continuation_is_queued(item.routine_id())? {
-            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
+            Ok(false) => {},
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = self.admission.admit_injection(item);
         if result.is_ok() {
@@ -50,8 +52,10 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        if self.continuation_is_queued(item.routine_id())? {
-            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
+            Ok(false) => {},
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = self.admission.admit_global(item);
         if result.is_ok() {
@@ -88,8 +92,10 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
-        if self.continuation_is_queued(item.routine_id())? {
-            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
+        match self.continuation_is_queued(item.routine_id()) {
+            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
+            Ok(false) => {},
+            Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = match self
             .processors
