@@ -170,3 +170,7 @@ fn wait<'a, T>(
         .wait(state)
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
+
+#[cfg(test)]
+#[path = "channel/tests.rs"]
+mod tests;
