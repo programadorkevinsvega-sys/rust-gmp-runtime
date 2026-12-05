@@ -309,7 +309,7 @@ impl Scheduler {
         Ok(())
     }
 
-    fn select_machine(&self) {
+    fn select_machine(&self) -> MachineId {
         let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         self.machine_ids[index]
     }
