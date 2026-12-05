@@ -75,7 +75,9 @@ impl DispatchTask {
     pub(super) fn yielded(mut self) {
         if let Some(completion) = self.completion.take() {
             if let Err(error) = completion.send(DispatchEvent::Yielded(self.routine.clone())) {
-                drop(error.0);
+                if let DispatchEvent::Yielded(routine) = error.0 {
+                    let _ = routine.discard();
+                }
             }
         }
         // The permit was disarmed by yield_from_context before the context switch.
