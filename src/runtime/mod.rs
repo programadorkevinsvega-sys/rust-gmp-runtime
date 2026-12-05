@@ -115,8 +115,9 @@ impl MachineProcessorManager {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-    ) -> Result<RoutineJoinHandle, MachineError> {
-        self.machines.dispatch_continuation_to(machine_id, routine, permit)
+        completion: std::sync::mpsc::Sender<crate::machine::DispatchEvent>,
+    ) -> Result<(), MachineError> {
+        self.machines.dispatch_continuation_to(machine_id, routine, permit, completion)
     }
 
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
