@@ -30,7 +30,7 @@ fn worker_loop(
     id: MachineId,
     bootstrap: &dyn MachineWorkerBootstrap,
     control: &WorkerControl,
-    commands: std::sync::mpsc::Receiver<WorkerCommand>,
+    commands: ReusableReceiver<WorkerCommand>,
 ) -> Result<(), MachineError> {
     register_current_machine(id)?;
     // The lease is acquired and dropped on this native thread. It is not
