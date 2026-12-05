@@ -25,6 +25,8 @@ pub(crate) enum ContextError {
     NoCurrentRoutine,
     /// A worker attempted to enter a nested resumable context.
     NestedContextResume,
+    /// The active execution permit could not be transitioned for a yield.
+    YieldTransition(String),
 }
 
 impl fmt::Display for ContextError {
@@ -61,6 +63,7 @@ impl fmt::Display for ContextError {
             Self::NestedContextResume => {
                 formatter.write_str("a worker cannot enter a nested resumable context")
             }
+            Self::YieldTransition(message) => write!(formatter, "cooperative yield failed: {message}"),
         }
     }
 }
