@@ -113,20 +113,7 @@ impl Scheduler {
                 return None;
             }
         };
-        let wake_sender = self.wake_sender.clone();
-        let lifecycle = Arc::clone(&self.lifecycle);
-        let work_available = Arc::clone(&self.work_available);
-        let wake_pending = Arc::clone(&self.wake_pending);
-        let notifier = crate::routine::WakeNotifier::new(move |id| {
-            let lifecycle = lifecycle.lock().map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
-            if lifecycle.closed { return Err("scheduler is shut down".into()); }
-            wake_sender.send(id).map_err(|_| "scheduler wake channel is closed".to_owned())?;
-            wake_pending.store(true, std::sync::atomic::Ordering::Release);
-            work_available.notify_one();
-            drop(lifecycle);
-            Ok(())
-        });
-        if let Err(error) = routine.install_wake_notifier(notifier) {
+        if let Err(error) = routine.install_wake_notifier(Arc::clone(&self.wake_notifier)) {
             self.stats.failed();
             drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                 "routine {} could not register scheduler wakeup: {error}",
