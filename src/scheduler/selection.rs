@@ -3,7 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
-use crate::machine::join::DispatchEvent;
+use crate::machine::DispatchEvent;
 use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
