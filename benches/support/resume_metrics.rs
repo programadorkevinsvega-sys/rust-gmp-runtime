@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use rust_gmp_runtime::machine::RoutineJoinHandle;
+use rust_gmp_runtime::queue::WorkItemCompletionHandle;
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
@@ -21,7 +21,7 @@ pub fn percentile(sorted: &[u128], percentile: usize) -> u128 {
 pub fn measure_sample(
     scheduler: &Scheduler,
     manager: &GoInspiredStackManager,
-    completions: Vec<RoutineJoinHandle>,
+    completions: Vec<WorkItemCompletionHandle>,
     routines: usize,
     sample: usize,
     yields_per_routine: usize,
