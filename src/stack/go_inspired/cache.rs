@@ -88,7 +88,10 @@ impl ProcessorStackCache {
     ///
     /// Returns an error if the global pool is poisoned or accounting overflows.
     pub fn flush_cache(&mut self) -> Result<usize, StackError> {
-        match self.flush_cache_inner() {
+        match self.flush_cache_inner().and_then(|flushed| {
+            self.inner.trim()?;
+            Ok(flushed)
+        }) {
             Ok(flushed) => Ok(flushed),
             Err(error) => Err(record_failure(&self.inner.metrics, error, false)),
         }
@@ -108,11 +111,6 @@ impl ProcessorStackCache {
             .return_global(&mut self.slots, local_free_state(), &self.inner.metrics)?;
         super::metrics::AtomicMetrics::subtract(&self.inner.metrics.local_free_slots, count)?;
         super::metrics::AtomicMetrics::add(&self.inner.metrics.cache_releases, count)?;
-        // Once a thread relinquishes its local cache, make empty spans reclaimable
-        // immediately instead of retaining every historical stack reservation until
-        // an application explicitly invokes trim(). Active and other-thread-cached
-        // spans remain protected by the span ownership and slot-state checks.
-        self.inner.trim()?;
         usize::try_from(count).map_err(|source| StackError::IntegerConversion {
             operation: "flushed Processor stack cache count",
             source,
@@ -182,6 +180,12 @@ impl Drop for ProcessorStackCache {
             let error = record_failure(&self.inner.metrics, error, false);
             eprintln!("fatal: failed to clear Processor stack cache: {error}");
             std::process::abort();
+        }
+        // Reclamation is opportunistic during thread teardown: failure to trim
+        // leaves safe reusable spans in the pool and must not abort the process.
+        if let Err(error) = self.inner.trim() {
+            let error = record_failure(&self.inner.metrics, error, false);
+            eprintln!("warning: failed to trim empty Processor stack spans: {error}");
         }
     }
 }
