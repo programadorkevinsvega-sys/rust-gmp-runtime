@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 
-use crate::machine::MachineProcessorManager;
+use crate::runtime::MachineProcessorManager;
 use crate::metrics::SchedulerStats;
-use crate::processor::{ProcessorError, ProcessorPool};
+use crate::processor::ProcessorPool;
 use crate::queue::QueueError;
 use crate::routine::RoutineId;
 
