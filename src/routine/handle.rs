@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc::Sender, Arc, Condvar, Mutex};
 
 use super::context_storage::RoutineContext;
 use super::error::RoutineError;
@@ -26,6 +26,7 @@ pub(crate) struct RoutineInner {
     pub(super) stack: Mutex<StackLease>,
     pub(crate) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
+    pub(super) wake_notifier: Mutex<Option<(Sender<RoutineId>, Arc<Condvar>)>>,
 }
 
 #[path = "handle/production.rs"]
@@ -99,7 +100,39 @@ impl Routine {
     /// Returns an error if the lifecycle lock is poisoned or the routine is not
     /// in `Waiting`.
     pub fn wake(&self) -> Result<(), RoutineError> {
-        self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)
+        self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)?;
+        let notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
+            message: format!("routine wake notifier lock poisoned: {error}"),
+        })?;
+        if let Some((sender, condition)) = notifier.as_ref() {
+            sender.send(self.id()).map_err(|_| RoutineError::ContextTransfer {
+                message: "scheduler wake channel is closed".into(),
+            })?;
+            condition.notify_one();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn install_wake_notifier(
+        &self,
+        sender: Sender<RoutineId>,
+        condition: Arc<Condvar>,
+    ) -> Result<(), RoutineError> {
+        let mut notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
+            message: format!("routine wake notifier lock poisoned: {error}"),
+        })?;
+        *notifier = Some((sender, condition));
+        Ok(())
+    }
+
+    pub(crate) fn cancel_waiting(&self) -> Result<(), RoutineError> {
+        let mut lifecycle = self.inner.lock_lifecycle()?;
+        lifecycle.transition_from(
+            RoutineState::Waiting,
+            RoutineState::Dead,
+            Some(RoutineCompletion::Abandoned),
+            None,
+        )
     }
 
     /// Returns a routine from a managed blocking system call to the runnable set.
