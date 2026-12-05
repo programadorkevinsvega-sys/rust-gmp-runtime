@@ -14,12 +14,12 @@ mod wake;
 pub use context_storage::RoutineContextInfo;
 pub use error::{RoutineError, RoutinePanicPayload, RoutineRunError};
 pub use handle::Routine;
-pub(crate) use wake::WakeNotifier;
 pub use id::{RoutineId, RoutineIdError};
 pub use metadata::RoutineMetadata;
 pub use permit::ExecutionPermit;
 pub use scheduling::{BlockingReason, RoutineBlockingInfo, RoutineSchedulingInfo, WaitReason};
 pub use state::{RoutineCompletion, RoutineState};
+pub(crate) use wake::WakeNotifier;
 
 /// Result of one worker dispatch slice for a stackful routine.
 #[derive(Debug)]
