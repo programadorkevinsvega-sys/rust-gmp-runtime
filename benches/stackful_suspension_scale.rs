@@ -38,7 +38,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         Err(std::env::VarError::NotPresent) => DEFAULT_SCALES.to_vec(),
         Err(error) => return Err(Box::new(error)),
     };
-    if scales.is_empty() || scales.iter().any(|count| *count == 0 || *count > MAX_ROUTINES) {
+    if scales.is_empty()
+        || scales
+            .iter()
+            .any(|count| *count == 0 || *count > MAX_ROUTINES)
+    {
         return Err(format!("each scale must be between 1 and {MAX_ROUTINES}").into());
     }
     let stack_bytes = std::env::var("RUST_GMP_SUSPENDED_STACK_BYTES")
