@@ -6,7 +6,6 @@ use crate::runtime::MachineProcessorManager;
 use crate::metrics::SchedulerStats;
 use crate::processor::ProcessorPool;
 use crate::queue::QueueError;
-use crate::routine::RoutineId;
 
 use super::{AdmissionQueues, ContinuationQueue, Lifecycle, Scheduler, SchedulerError};
 
