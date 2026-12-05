@@ -114,7 +114,13 @@ impl Routine {
                 permit.complete_after_panic()?;
                 Err(super::super::RoutineRunError::Panicked(payload))
             }
-            ResumeOutcome::Yielded => Ok(super::super::RoutineDispatchOutcome::Yielded)
+            ResumeOutcome::Yielded => match self.state()? {
+                RoutineState::Waiting => Ok(super::super::RoutineDispatchOutcome::Waiting),
+                RoutineState::Runnable => Ok(super::super::RoutineDispatchOutcome::Yielded),
+                state => Err(RoutineError::ContextTransfer {
+                    message: format!("suspended routine returned in unexpected state {state:?}"),
+                }.into()),
+            }
         }
     }
 
