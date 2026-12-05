@@ -19,6 +19,15 @@ pub use permit::ExecutionPermit;
 pub use scheduling::{BlockingReason, RoutineBlockingInfo, RoutineSchedulingInfo, WaitReason};
 pub use state::{RoutineCompletion, RoutineState};
 
+/// Result of one worker dispatch slice for a stackful routine.
+#[derive(Debug)]
+pub(crate) enum RoutineDispatchOutcome {
+    /// The continuation yielded and requires another permit before resuming.
+    Yielded,
+    /// The routine reached its terminal return.
+    Completed,
+}
+
 #[cfg(test)]
 #[path = "backend_conformance_tests.rs"]
 mod backend_conformance_tests;
