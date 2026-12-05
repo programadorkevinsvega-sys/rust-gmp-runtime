@@ -1,5 +1,5 @@
-use std::panic::UnwindSafe;
 use crate::machine::ReusableSender;
+use std::panic::UnwindSafe;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
