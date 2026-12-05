@@ -10,7 +10,7 @@ mod resume_metrics;
 use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, percentile};
 use std::error::Error;
 use std::hint::black_box;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
@@ -23,15 +23,6 @@ const MAX_ROUTINES: usize = 100_000;
 const YIELDS_PER_ROUTINE: usize = 32;
 const STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
-
-static ROUTINES_STARTED: AtomicUsize = AtomicUsize::new(0);
-static ROUTINES_RESUMED: AtomicUsize = AtomicUsize::new(0);
-static ROUTINES_COMPLETED: AtomicUsize = AtomicUsize::new(0);
-
-fn percentile(sorted: &[u128], percentile: usize) -> u128 {
-    let rank = sorted.len().saturating_mul(percentile).div_ceil(100);
-    sorted[rank.saturating_sub(1)]
-}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
@@ -113,24 +104,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         ns_per_resume.push(ns_per_resume_sample);
 
         scheduler.shutdown()?;
-        if let (Some(mut latencies), Some(mut allocations)) =
-            (resume_latency_ns, resume_allocations)
-        {
-            latencies.sort_unstable();
-            allocations.sort_unstable();
-            let p50 = percentile(&latencies, 50);
-            let p95 = percentile(&latencies, 95);
-            let p99 = percentile(&latencies, 99);
-            let max_observed = latencies[latencies.len() - 1];
-            let alloc_p50 = percentile(&allocations, 50);
-            let alloc_p95 = percentile(&allocations, 95);
-            let alloc_p99 = percentile(&allocations, 99);
-            let alloc_max = allocations[allocations.len() - 1];
-            println!(
-                "stackful_yield_resume_resume_distribution sample={sample} count={} latency_unit=dispatch_ns percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_latency_observed={max_observed} allocation_calls_p50={alloc_p50} allocation_calls_p95={alloc_p95} allocation_calls_p99={alloc_p99} allocation_calls_max={alloc_max}",
-                latencies.len()
-            );
-        }
     }
 
     ns_per_resume.sort_unstable();
