@@ -127,10 +127,9 @@ impl Inner {
         if let Err(original) = AtomicMetrics::add(&self.metrics.releases, 1) {
             return Err(rollback_release(self, original, false));
         }
-        let mut slots = vec![token.clone()];
         if let Err(original) = self
             .pool
-            .return_global(&mut slots, prior_state, &self.metrics)
+            .return_one(token.clone(), prior_state, &self.metrics)
         {
             return Err(rollback_release(self, original, true));
         }
