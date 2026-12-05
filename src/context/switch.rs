@@ -20,12 +20,10 @@ pub(crate) struct SwitchFrame {
     pub(crate) boxed_entry: Option<BoxedEntry>,
 }
 
-// SAFETY: A frame is only transferred between workers while its owning
-// ResumableContext is suspended. resume() installs fresh worker-local pointers
-// before entering the routine and clears both pointers before returning. The
-// frame is pinned for its entire initialized lifetime, so the trampoline's
-// saved frame address and boxed-entry slot remain stable across migration.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+// SAFETY: A frame moves between workers only while suspended. resume() installs
+// fresh worker pointers and clears them before return; pinning preserves the
+// trampoline frame address and boxed-entry slot across migration.
 unsafe impl Send for SwitchFrame {}
 
 /// Runs an entry on a prepared machine context. Lifecycle and stack ownership
