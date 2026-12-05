@@ -23,13 +23,14 @@ pub fn measure_sample(
     completions: Vec<RoutineJoinHandle>,
     routines: usize,
     sample: usize,
+    yields_per_routine: usize,
     stack_allocation_baseline: u64,
 ) -> Result<u128, Box<dyn Error>> {
     ROUTINES_STARTED.store(0, Ordering::Relaxed);
     ROUTINES_RESUMED.store(0, Ordering::Relaxed);
     ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
-    let expected_dispatches = routines * 33;
-    let total_resumes = routines * 32;
+    let expected_dispatches = routines * (yields_per_routine + 1);
+    let total_resumes = routines * yields_per_routine;
     let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let mut resume_allocations = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
