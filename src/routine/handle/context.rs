@@ -66,7 +66,6 @@ impl Routine {
         }
     }
 
-
     #[allow(unsafe_code)]
     fn run_once_inner<F>(
         &self,
