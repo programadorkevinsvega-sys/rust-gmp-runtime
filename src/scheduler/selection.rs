@@ -99,9 +99,11 @@ impl Scheduler {
         self.stats.attempted(machine_id.index());
         let (routine, entry, completion) = item.into_dispatch_parts();
         let routine_id = routine.id();
+        let is_continuation = entry.is_none();
         let permit = match routine.try_start() {
             Ok(permit) => permit,
             Err(error) => {
+                if is_continuation { self.release_continuation_claim(routine_id); }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not be claimed: {error}",
@@ -110,6 +112,7 @@ impl Scheduler {
                 return None;
             }
         };
+        if is_continuation { self.release_continuation_claim(routine_id); }
         let dispatched = match self.runtime.lock() {
             Ok(runtime) => match entry {
                 Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
@@ -169,6 +172,11 @@ impl Scheduler {
 
     fn enqueue_continuation(&self, item: WorkItem) -> Result<(), WorkItem> {
         let id = item.routine_id();
+        let _lifecycle = match self.lifecycle.lock() {
+            Ok(lifecycle) => lifecycle,
+            Err(error) => { drop(error.into_inner()); return Err(item); }
+        };
+        if _lifecycle.closed { return Err(item); }
         let mut queue = match self.continuations.lock() {
             Ok(queue) => queue,
             Err(error) => { drop(error.into_inner()); return Err(item); }
@@ -181,9 +189,12 @@ impl Scheduler {
     fn take_continuation(&self) -> Result<Option<WorkItem>, SchedulerError> {
         let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
         let Some(item) = queue.items.pop_front() else { return Ok(None); };
-        queue.ids.remove(&item.routine_id());
         Ok(Some(item))
     }
+    fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
+        if let Ok(mut queue) = self.continuations.lock() { queue.ids.remove(&id); }
+    }
+
     fn select_machine(&self) -> MachineId {
         let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         self.machine_ids[index]
