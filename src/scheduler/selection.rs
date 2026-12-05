@@ -1,7 +1,7 @@
 //! Queue selection, bounded stealing, and one-shot dispatch policy.
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineId, RoutineJoinHandle};
 use crate::metrics::QueueSource;
@@ -107,7 +107,9 @@ impl Scheduler {
         let permit = match routine.try_start() {
             Ok(permit) => permit,
             Err(error) => {
-                if is_continuation { self.release_continuation_claim(routine_id); }
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not be claimed: {error}",
@@ -170,6 +172,4 @@ impl Scheduler {
             }
         }
     }
-
-
 }
