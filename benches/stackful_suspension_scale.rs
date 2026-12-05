@@ -129,21 +129,45 @@ fn main() -> Result<(), Box<dyn Error>> {
             .count();
         drop(routines);
         scheduler.shutdown()?;
+        // Worker TLS cache destructors run as the workers exit. Capture the
+        // allocator's fully idle footprint before applying its configured
+        // warm-span retention policy.
         let after_shutdown = manager.metrics()?;
         let (rss_after_kib, vmsize_after_kib) = process_memory_kib();
+        let trim_started = Instant::now();
+        let trimmed_spans = manager.trim()?;
+        let trim_elapsed = trim_started.elapsed();
+        let after_trim = manager.metrics()?;
+        let (rss_trimmed_kib, vmsize_trimmed_kib) = process_memory_kib();
+        let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
+        let after_pressure_trim = manager.metrics()?;
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} retained_virtual_bytes_after_completion={} retained_free_slots_after_completion={} rss_after_kib={rss_after_kib:?} vmsize_after_kib={vmsize_after_kib:?}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_trim={} free_slots_before_trim={} rss_before_trim_kib={rss_after_kib:?} vmsize_before_trim_kib={vmsize_after_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
             after_shutdown.active_stacks,
             after_shutdown.reserved_virtual_bytes,
             after_shutdown.global_free_slots + after_shutdown.local_free_slots,
+            trimmed_spans,
+            trim_elapsed.as_nanos(),
+            after_trim.reserved_virtual_bytes,
+            after_trim.global_free_slots + after_trim.local_free_slots,
+            pressure_trimmed_spans,
+            after_pressure_trim.reserved_virtual_bytes,
+            after_pressure_trim.global_free_slots + after_pressure_trim.local_free_slots,
         );
-        if resumed_dispatches != count || after_shutdown.active_stacks != 0 {
-            return Err(
-                format!("scale {count}: incomplete resume or leaked active stack lease").into(),
-            );
+        if resumed_dispatches != count
+            || after_shutdown.active_stacks != 0
+            || after_trim.active_stacks != 0
+            || after_pressure_trim.reserved_virtual_bytes != 0
+            || after_pressure_trim.global_free_slots != 0
+            || after_pressure_trim.local_free_slots != 0
+        {
+            return Err(format!(
+                "scale {count}: incomplete resume, leaked active stack lease, or failed stack reclamation"
+            )
+            .into());
         }
     }
     Ok(())
