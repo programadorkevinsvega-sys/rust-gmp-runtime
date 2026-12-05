@@ -29,26 +29,41 @@ impl Scheduler {
         }
 
         let pending_waiting = {
-            let mut waiting = self.waiting.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            waiting.drain().map(|(_, suspended)| suspended).collect::<Vec<_>>()
+            let mut waiting = self
+                .waiting
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            waiting
+                .drain()
+                .map(|(_, suspended)| suspended)
+                .collect::<Vec<_>>()
         };
         for suspended in pending_waiting {
             let (routine, entry, completion) = suspended.item.into_dispatch_parts();
-            drop(entry); drop(suspended.sender); drop(suspended.join);
+            drop(entry);
+            drop(suspended.sender);
+            drop(suspended.join);
             let message = match routine.cancel_waiting() {
                 Ok(()) => "scheduler shut down while routine was waiting".to_owned(),
-                Err(error) => format!("scheduler shut down while routine was waiting; cancellation failed: {error}"),
+                Err(error) => format!(
+                    "scheduler shut down while routine was waiting; cancellation failed: {error}"
+                ),
             };
             drop(completion.send(Err(WorkItemError::Cancelled(message))));
         }
 
         let pending_continuations = {
-            let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            let mut queue = self
+                .continuations
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             queue.ids.clear();
             queue.channels.clear();
             queue.items.drain(..).collect::<Vec<_>>()
         };
-        for item in pending_continuations { cancel_pending_item(item); }
+        for item in pending_continuations {
+            cancel_pending_item(item);
+        }
 
         for processor in self.processors.iter() {
             loop {
@@ -69,7 +84,6 @@ impl Scheduler {
         }
     }
 }
-
 
 fn cancel_pending_item(item: WorkItem) {
     let (routine, entry, completion) = item.into_dispatch_parts();
