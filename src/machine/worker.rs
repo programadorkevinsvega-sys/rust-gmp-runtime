@@ -1,5 +1,5 @@
 use std::panic::UnwindSafe;
-use std::sync::mpsc::SyncSender;
+use crate::machine::ReusableSender;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
@@ -22,7 +22,7 @@ use dispatch::{DispatchTask, WorkerCommand, command_channel};
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
-    commands: SyncSender<WorkerCommand>,
+    commands: ReusableSender<WorkerCommand>,
     command_gate: RwLock<()>,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
@@ -117,7 +117,7 @@ impl Worker {
         &self,
         routine: crate::routine::Routine,
         permit: crate::routine::ExecutionPermit,
-        completion: std::sync::mpsc::SyncSender<super::join::DispatchEvent>,
+        completion: ReusableSender<crate::machine::DispatchEvent>,
     ) -> Result<(), MachineError> {
         let _gate = self
             .command_gate
