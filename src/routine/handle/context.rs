@@ -95,7 +95,8 @@ impl Routine {
         let resumable_storage = unsafe { &mut *resumable_pointer };
         // SAFETY: The storage address remains stable for the routine lifetime.
         let resumable = unsafe { Pin::new_unchecked(resumable_storage) };
-        // SAFETY: This worker holds the sole execution permit and live scheduler context.
+        // SAFETY: The worker holds the sole permit; both context objects and the transfer hook
+        // remain pinned and live until the resumable transfer returns.
         let mut transfer_control = permit.context_transfer_control();
         let outcome = unsafe { resumable.resume_with_control(machine, &mut scheduler, initial_sp, entry, &mut transfer_control) }
             .map_err(RoutineError::from)?;
@@ -118,9 +119,11 @@ impl Routine {
             ResumeOutcome::Yielded => match self.state()? {
                 RoutineState::Waiting => Ok(super::super::RoutineDispatchOutcome::Waiting),
                 RoutineState::Runnable => Ok(super::super::RoutineDispatchOutcome::Yielded),
-                state => Err(RoutineError::ContextTransfer {
-                    message: format!("suspended routine returned in unexpected state {state:?}"),
-                }.into()),
+                state @ (RoutineState::Created | RoutineState::Running | RoutineState::Syscall | RoutineState::Dead) => {
+                    Err(RoutineError::ContextTransfer {
+                        message: format!("suspended routine returned in unexpected state {state:?}"),
+                    }.into())
+                },
             }
         }
     }
