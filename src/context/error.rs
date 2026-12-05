@@ -63,7 +63,9 @@ impl fmt::Display for ContextError {
             Self::NestedContextResume => {
                 formatter.write_str("a worker cannot enter a nested resumable context")
             }
-            Self::YieldTransition(message) => write!(formatter, "cooperative yield failed: {message}"),
+            Self::YieldTransition(message) => {
+                write!(formatter, "cooperative yield failed: {message}")
+            }
         }
     }
 }
