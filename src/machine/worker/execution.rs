@@ -149,6 +149,7 @@ mod tests {
         execute_task(task, MachineId::new(0), &control, thread::current().id(), Some(MachineId::new(0)))?;
         match join.recv_event()? {
             DispatchEvent::Yielded(suspended, _sender) => assert_eq!(suspended.id(), routine.id()),
+            DispatchEvent::Waiting(_, _) => return Err("yield was reported as waiting".into()),
             DispatchEvent::Completed(_) => return Err("yield was reported as terminal completion".into()),
         }
         assert_eq!(executions.load(Ordering::SeqCst), 1);
