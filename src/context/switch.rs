@@ -105,7 +105,7 @@ where
 /// pointers and entry slot must remain valid and exclusively owned for the
 /// complete transfer back to the scheduler.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
+pub(super) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
     // SAFETY: The initial context stores the address of the live frame on the
     // suspended scheduler stack or in the pinned routine context.
     let (invoke_entry, entry_data) = unsafe {
