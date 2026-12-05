@@ -13,6 +13,7 @@ pub use bootstrap::{MachineWorkerBootstrap, MachineWorkerLease};
 pub use error::MachineError;
 pub use identity::MachineId;
 pub use join::{RoutineJoinError, RoutineJoinHandle};
+pub(crate) use join::DispatchEvent;
 pub use representation::{MachineSnapshot, MachineState};
 pub use thread_manager::MachineManager;
 
