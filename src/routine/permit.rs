@@ -87,7 +87,7 @@ impl ExecutionPermit {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         { crate::context::resumable::wait_current(context_wait_reason(reason)).map_err(RoutineError::from) }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        { let _ = reason; Err(RoutineError::UnsupportedContextArchitecture) }
+        { drop(reason); Err(RoutineError::UnsupportedContextArchitecture) }
     }
 
     /// Suspends the routine while a runtime-managed operation is pending.
