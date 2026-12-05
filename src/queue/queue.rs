@@ -3,24 +3,14 @@ use crate::routine::{RoutineId, RoutineState};
 use std::collections::{HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use super::metrics::QueueLockMetrics;
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Instant;
 #[derive(Debug, Default)]
 struct QueueInner {
     items: VecDeque<WorkItem>,
     ids: HashSet<RoutineId>,
-}
-/// Cumulative synchronization measurements for one queue.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct QueueLockMetrics {
-    /// Number of successful lock acquisitions.
-    pub acquisitions: u64,
-    /// Number of acquisitions that found the mutex already held.
-    pub contended_acquisitions: u64,
-    /// Total time spent waiting after a contended try-lock.
-    pub wait_ns_total: u64,
-    /// Longest observed wait after a contended try-lock since queue creation.
-    pub wait_ns_max: u64,
 }
 /// Bounded FIFO queue with duplicate protection and ownership-preserving rejection.
 #[derive(Debug)]
