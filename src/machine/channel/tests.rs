@@ -39,7 +39,9 @@ fn dropping_receiver_releases_self_referential_messages_outside_the_lock() {
 
     let (sender, receiver) = bounded_channel::<SelfReferential>(1);
     sender
-        .send(SelfReferential { _sender: sender.clone() })
+        .send(SelfReferential {
+            _sender: sender.clone(),
+        })
         .expect("enqueue sender clone");
     drop(receiver);
 }
