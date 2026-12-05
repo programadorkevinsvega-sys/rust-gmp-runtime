@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{Routine, WakeNotifier};
 use super::super::error::RoutineError;
-use super::super::state::RoutineState;
+use super::super::state::{RoutineCompletion, RoutineState};
 
 impl Routine {
     /// Makes a waiting routine eligible after its operation completes.
