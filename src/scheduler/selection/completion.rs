@@ -1,7 +1,6 @@
 use crate::machine::{DispatchEvent, RoutineJoinError, RoutineJoinHandle};
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 use crate::routine::RoutineState;
-
 use super::super::Scheduler;
 
 impl Scheduler {
