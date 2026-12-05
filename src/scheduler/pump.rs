@@ -87,6 +87,10 @@ impl Scheduler {
             let lifecycle = self.lifecycle.lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             if lifecycle.closed { return Ok(()); }
+            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire) {
+                drop(lifecycle);
+                continue;
+            }
             if self.queued_len()? == 0 {
                 let lifecycle = self.work_available.wait(lifecycle)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
