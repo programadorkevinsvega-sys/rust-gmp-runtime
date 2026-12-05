@@ -1,6 +1,7 @@
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 
+use crate::machine::ReusableSender;
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineWorkerBootstrap;
@@ -105,7 +106,7 @@ impl MachineManager {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: std::sync::mpsc::SyncSender<super::join::DispatchEvent>,
+        completion: ReusableSender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
         let worker = self
             .workers
