@@ -102,7 +102,7 @@ impl Routine {
         )
         .map_err(RoutineError::from)?;
 
-        if self.inner.lock_context()?.started {
+        if self.has_started()? {
             return Err(RoutineError::ContextAlreadyStarted.into());
         }
         let permit = match supplied_permit {
