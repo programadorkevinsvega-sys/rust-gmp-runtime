@@ -8,6 +8,11 @@ impl ExecutionPermit {
     /// Suspends the currently executing stackful routine until it is awakened.
     ///
     /// Call from the routine's own stack, just like yield_current.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no active resumable context or the lifecycle
+    /// cannot transition to Waiting.
     pub fn wait_current(reason: WaitReason) -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         { crate::context::resumable::wait_current(context_wait_reason(reason)).map_err(RoutineError::from) }
