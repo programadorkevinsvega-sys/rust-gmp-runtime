@@ -94,3 +94,25 @@ fn both_stack_backends_share_the_same_routine_execution_contract() -> Result<(),
     }
     Ok(())
 }
+
+
+#[test]
+fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>> {
+    use crate::routine::{WaitReason, WakeNotifier};
+    use std::sync::Arc;
+
+    let manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let routine = Routine::new(&manager, RoutineMetadata::new())?;
+    routine.publish()?;
+    routine
+        .try_start()?
+        .wait_for(WaitReason::External)?;
+
+    routine.install_wake_notifier(Arc::new(WakeNotifier::new(|_| {
+        Err("simulated scheduler publication failure".to_owned())
+    })))?;
+
+    assert!(routine.wake().is_err());
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Waiting);
+    Ok(())
+}
