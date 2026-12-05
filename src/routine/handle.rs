@@ -34,6 +34,7 @@ pub(crate) struct RoutineInner {
 
 #[path = "handle/production.rs"]
 mod production;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "handle/resumable.rs"]
 mod resumable;
 
