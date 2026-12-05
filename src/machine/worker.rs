@@ -1,6 +1,6 @@
 use std::panic::UnwindSafe;
-use std::sync::{Arc, RwLock};
 use std::sync::mpsc::SyncSender;
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
