@@ -89,6 +89,40 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 }
 
 #[test]
+fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers() -> Result<(), Box<dyn Error>> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use crate::routine::ExecutionPermit;
+
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let scheduler = super::Scheduler::new(2, 8, 8, 8)?;
+    let routine = published(&stacks)?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&executions);
+    let mut item = WorkItem::new(routine.clone(), move || {
+        for _ in 0..4 {
+            observed.fetch_add(1, Ordering::SeqCst);
+            if observed.load(Ordering::SeqCst) < 4 {
+                ExecutionPermit::yield_current().expect("cooperative scheduler yield");
+            }
+        }
+    });
+    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    scheduler.submit(item)?;
+
+    assert_eq!(scheduler.run_until_idle(8)?, 4);
+    assert!(completion.join().is_ok());
+    assert_eq!(executions.load(Ordering::SeqCst), 4);
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    let metrics = scheduler.metrics_snapshot()?;
+    assert_eq!(metrics.queues.continuations, 0);
+    assert_eq!(metrics.dispatches.attempted, 4);
+    assert!(metrics.selected.continuations >= 3);
+    assert!(metrics.dispatches_by_machine.iter().filter(|count| **count > 0).count() >= 2);
+    scheduler.shutdown()?;
+    Ok(())
+}
+#[test]
 fn scheduler_for_host_uses_reported_parallelism() -> Result<(), Box<dyn Error>> {
     let expected_workers = std::thread::available_parallelism()?.get();
     let scheduler = super::Scheduler::for_host(1, 1, 1)?;
