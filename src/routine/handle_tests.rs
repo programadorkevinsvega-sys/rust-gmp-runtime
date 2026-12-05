@@ -109,7 +109,9 @@ fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>
         Err("simulated scheduler publication failure".to_owned())
     })))?;
 
+    let scheduling_before = routine.scheduling_info()?;
     assert!(routine.wake().is_err());
     assert_eq!(routine.state()?, crate::routine::RoutineState::Waiting);
+    assert_eq!(routine.scheduling_info()?, scheduling_before);
     Ok(())
 }
