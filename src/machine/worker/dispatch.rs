@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
 use super::super::identity::MachineId;
-use super::super::join::RoutineJoinError;
+use super::super::join::{DispatchEvent, RoutineJoinError};
 
 pub(super) enum WorkerCommand {
     Run(DispatchTask),
@@ -16,7 +16,7 @@ pub(super) struct DispatchTask {
     pub(super) routine: Routine,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
-    completion: Option<Sender<Result<(), RoutineJoinError>>>,
+    completion: Option<Sender<DispatchEvent>>,
 }
 
 impl DispatchTask {
@@ -29,6 +29,23 @@ impl DispatchTask {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
+        Self::new_with_entry(machine_id, routine, permit, Some(Box::new(entry)))
+    }
+
+    pub(super) fn new_continuation(
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+    ) -> (Self, crate::machine::RoutineJoinHandle) {
+        Self::new_with_entry(machine_id, routine, permit, None)
+    }
+
+    fn new_with_entry(
+        machine_id: MachineId,
+        routine: Routine,
+        permit: ExecutionPermit,
+        entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
+    ) -> (Self, crate::machine::RoutineJoinHandle) {
         let (completion, receiver) = mpsc::channel();
         let routine_id = routine.id();
         (
@@ -36,7 +53,7 @@ impl DispatchTask {
                 machine_id,
                 routine,
                 permit: Some(permit),
-                entry: Some(Box::new(entry)),
+                entry,
                 completion: Some(completion),
             },
             crate::machine::RoutineJoinHandle::new(machine_id, routine_id, receiver),
@@ -55,13 +72,23 @@ impl DispatchTask {
         self.send_completion(outcome);
     }
 
+    pub(super) fn yielded(mut self) {
+        if let Some(completion) = self.completion.take() {
+            if let Err(error) = completion.send(DispatchEvent::Yielded(self.routine.clone())) {
+                drop(error.0);
+            }
+        }
+        // The permit was disarmed by yield_from_context before the context switch.
+        drop(self.permit.take());
+    }
+
     pub(super) fn fail(mut self, machine_id: MachineId, message: String) {
         self.fail_if_pending(machine_id, message);
     }
 
     fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
         if let Some(completion) = self.completion.take() {
-            if let Err(error) = completion.send(outcome) {
+            if let Err(error) = completion.send(DispatchEvent::Completed(outcome)) {
                 drop(error.0);
             }
         }
