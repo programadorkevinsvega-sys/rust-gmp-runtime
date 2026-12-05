@@ -135,7 +135,7 @@ impl Scheduler {
         let queued = self
             .continuations
             .lock()
-            .map(|queue| queue.ids.contains(&id))
+            .map(|queue| queue.entries.get(&id).is_some_and(|entry| entry.queued))
             .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
         if queued {
             return Ok(true);
