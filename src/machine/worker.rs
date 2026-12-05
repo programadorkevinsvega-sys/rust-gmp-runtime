@@ -104,14 +104,19 @@ impl Worker {
         completion: std::sync::mpsc::Sender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
         let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
-        self.commands.send(WorkerCommand::Run(task)).map_err(|error| {
-            let message = match &error.0 {
-                WorkerCommand::Run(_) => "worker command channel is closed",
-                WorkerCommand::Stop => "worker returned an unexpected stop command",
-            };
-            drop(error);
-            MachineError::WorkerChannelClosed { machine_id: self.id, message: message.into() }
-        })
+        self.commands
+            .send(WorkerCommand::Run(task))
+            .map_err(|error| {
+                let message = match &error.0 {
+                    WorkerCommand::Run(_) => "worker command channel is closed",
+                    WorkerCommand::Stop => "worker returned an unexpected stop command",
+                };
+                drop(error);
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: message.into(),
+                }
+            })
     }
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
         let Some(join) = self.join.take() else {
@@ -121,7 +126,9 @@ impl Worker {
             Ok(result) => result,
             Err(payload) => {
                 drop(payload);
-                Err(MachineError::WorkerPanicked { machine_id: self.id })
+                Err(MachineError::WorkerPanicked {
+                    machine_id: self.id,
+                })
             }
         }
     }
