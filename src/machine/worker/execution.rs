@@ -67,7 +67,8 @@ fn execute_task(
     let execution = execute_routine(&mut task, machine_id, control);
     control.mark_idle(thread_id, tls_machine_id)?;
     match execution {
-        Ok(Ok(())) => task.complete(Ok(())),
+        Ok(Ok(RoutineDispatchOutcome::Completed)) => task.complete(Ok(())),
+        Ok(Ok(RoutineDispatchOutcome::Yielded)) => task.yielded(),
         Ok(Err(error)) => task.complete(Err(RoutineJoinError::Execution(error))),
         Err(error) => {
             task.fail(machine_id, error.to_string());
@@ -81,7 +82,7 @@ fn execute_routine(
     task: &mut DispatchTask,
     machine_id: MachineId,
     control: &WorkerControl,
-) -> Result<Result<(), RoutineRunError>, MachineError> {
+) -> Result<Result<RoutineDispatchOutcome, RoutineRunError>, MachineError> {
     let routine = task.routine.clone();
     let mut permit = task
         .take_permit()
@@ -93,20 +94,10 @@ fn execute_routine(
             ),
         })?;
     control.mark_running(routine.id())?;
-    let mut entry = task.take_entry();
-    loop {
-        match routine.run_once_with_permit(entry.take(), permit) {
-            Ok(RoutineDispatchOutcome::Completed) => return Ok(Ok(())),
-            Ok(RoutineDispatchOutcome::Yielded) => {
-                // The stack and consumed FnOnce live in Routine's pinned context.
-                // Each resume must acquire a new exclusive execution capability.
-                permit = routine.try_start().map_err(|error| MachineError::WorkerFailed {
-                    machine_id,
-                    message: format!("routine {} could not reacquire permit after yield: {error}", routine.id().get()),
-                })?;
-            }
-            Err(error) => return Ok(Err(error)),
-        }
+    let entry = task.take_entry();
+    match routine.run_once_with_permit(entry, permit) {
+        Ok(outcome) => Ok(Ok(outcome)),
+        Err(error) => Ok(Err(error)),
     }
 }
 
