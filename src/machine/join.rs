@@ -107,9 +107,12 @@ impl RoutineJoinHandle {
     /// Returns the routine's panic/runtime outcome, a worker failure, or an
     /// explicit completion-loss error if the worker exits unexpectedly.
     pub(crate) fn recv_event(&self) -> Result<DispatchEvent, RoutineJoinError> {
-        self.completion.recv().map_err(|_| RoutineJoinError::CompletionLost {
+        self.completion.recv().map_err(|error| {
+            drop(error);
+            RoutineJoinError::CompletionLost {
             machine_id: self.machine_id,
             routine_id: self.routine_id,
+            }
         })
     }
 
