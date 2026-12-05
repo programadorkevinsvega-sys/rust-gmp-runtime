@@ -39,13 +39,19 @@ fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
                 std::panic::panic_any("panic after stackful continuation resume");
             }
         });
-        completions.push((should_panic, item.take_completion_handle().ok_or("missing completion")?));
+        completions.push((
+            should_panic,
+            item.take_completion_handle().ok_or("missing completion")?,
+        ));
         scheduler.submit(item)?;
         routines.push(routine);
     }
 
     let expected_dispatches = ROUTINES * (YIELDS + 1);
-    assert_eq!(scheduler.run_until_idle(expected_dispatches)?, expected_dispatches);
+    assert_eq!(
+        scheduler.run_until_idle(expected_dispatches)?,
+        expected_dispatches
+    );
 
     let mut panicked = 0;
     let mut completed = 0;
@@ -62,12 +68,18 @@ fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
     assert_eq!(panicked, ROUTINES / PANIC_EVERY);
     assert_eq!(completed, ROUTINES - ROUTINES / PANIC_EVERY);
     assert_eq!(executions.load(Ordering::Relaxed), expected_dispatches);
-    assert!(routines.iter().all(|routine| routine.state().ok() == Some(RoutineState::Dead)));
-    assert!(routines
-        .iter()
-        .filter(|routine| routine.completion().ok() == Some(Some(RoutineCompletion::Panicked)))
-        .count()
-        == panicked);
+    assert!(
+        routines
+            .iter()
+            .all(|routine| routine.state().ok() == Some(RoutineState::Dead))
+    );
+    assert!(
+        routines
+            .iter()
+            .filter(|routine| routine.completion().ok() == Some(Some(RoutineCompletion::Panicked)))
+            .count()
+            == panicked
+    );
     assert_eq!(scheduler.queued_len()?, 0);
     scheduler.shutdown()?;
     Ok(())
