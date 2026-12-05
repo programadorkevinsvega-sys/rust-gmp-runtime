@@ -86,4 +86,3 @@ impl WorkItemCompletionHandle {
             .unwrap_or(Err(WorkItemError::CompletionLost))
     }
 }
-
