@@ -191,7 +191,7 @@ impl Scheduler {
 }
 
 fn cancel_pending_item(item: WorkItem) {
-    let (routine, entry, completion) = item.into_parts();
+    let (routine, entry, completion) = item.into_dispatch_parts();
     drop(entry);
     let message = match routine.discard() {
         Ok(()) => "scheduler shut down before dispatch".to_owned(),
