@@ -64,28 +64,35 @@ oxido_test_call_preserving_registers:
     .type oxido_test_switch_abi_probe,@function
 oxido_test_switch_abi_probe:
     sub rsp, 8
+    lea rcx, [rsp - 136]
     movabs rax, 0x6a09e667f3bcc909
-    mov [rsp - 128], rax
-    movabs rax, 0xbb67ae8584caa73b
-    mov [rsp - 120], rax
+    mov r8d, 16
+15:
+    mov [rcx], rax
+    add rcx, 8
+    dec r8d
+    jnz 15b
     std
     call oxido_context_switch
     pushfq
-    pop rax
-    xor edx, edx
-    test rax, 0x400
-    jnz 13f
-    or edx, 2
-13:
+    pop rdx
+    xor r9d, r9d
+    test rdx, 0x400
+    jnz 16f
+    or r9d, 2
+16:
+    lea rcx, [rsp - 136]
     movabs rax, 0x6a09e667f3bcc909
-    cmp [rsp - 128], rax
-    jne 14f
-    movabs rax, 0xbb67ae8584caa73b
-    cmp [rsp - 120], rax
-    jne 14f
-    or edx, 1
-14:
-    mov eax, edx
+    mov r8d, 16
+17:
+    cmp [rcx], rax
+    jne 18f
+    add rcx, 8
+    dec r8d
+    jnz 17b
+    or r9d, 1
+18:
+    mov eax, r9d
     cld
     add rsp, 8
     ret
