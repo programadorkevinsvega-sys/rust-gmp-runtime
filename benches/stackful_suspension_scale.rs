@@ -3,6 +3,9 @@ use std::error::Error;
 use std::fs;
 use std::time::Instant;
 
+#[path = "support/stack_idle.rs"]
+mod stack_idle;
+
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
@@ -141,13 +144,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         drop(routines);
         // Completion events are published before DispatchTask drops its final
         // Routine clone; wait for those worker-side lease drops before sampling.
-        let cleanup_started = Instant::now();
-        while manager.metrics()?.active_stacks != 0 {
-            if cleanup_started.elapsed() > std::time::Duration::from_secs(10) {
-                return Err(format!("scale {count}: completed routines retained active stack leases").into());
-            }
-            std::thread::yield_now();
-        }
+        stack_idle::wait_for_no_active_stacks(&manager, "suspension scale")?;
         // Capture the idle allocator while worker-local caches still exist.
         let after_completion = manager.metrics()?;
         let (rss_completion_kib, vmsize_completion_kib) = process_memory_kib();
