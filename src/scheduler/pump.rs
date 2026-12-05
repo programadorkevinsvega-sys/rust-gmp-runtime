@@ -84,17 +84,25 @@ impl Scheduler {
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
         loop {
             self.process_wakeups()?;
-            let lifecycle = self.lifecycle.lock()
+            let lifecycle = self
+                .lifecycle
+                .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            if lifecycle.closed { return Ok(()); }
+            if lifecycle.closed {
+                return Ok(());
+            }
             if self.wake_pending.load(std::sync::atomic::Ordering::Acquire) {
                 drop(lifecycle);
                 continue;
             }
             if self.queued_len()? == 0 {
-                let lifecycle = self.work_available.wait(lifecycle)
+                let lifecycle = self
+                    .work_available
+                    .wait(lifecycle)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-                if lifecycle.closed { return Ok(()); }
+                if lifecycle.closed {
+                    return Ok(());
+                }
                 drop(lifecycle);
                 continue;
             }
