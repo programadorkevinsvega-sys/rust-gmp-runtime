@@ -46,13 +46,16 @@ impl Scheduler {
                                 return;
                             }
                         };
-                        if waiting.contains_key(&id) {
-                            drop(waiting);
-                            self.fail_suspended(item, sender, join, "duplicate suspended routine registration");
-                            self.stats.failed();
-                        } else {
-                            waiting.insert(id, super::super::SuspendedContinuation { item, sender, join });
-                            drop(waiting);
+                        match waiting.entry(id) {
+                            std::collections::hash_map::Entry::Occupied(entry) => {
+                                drop(entry);
+                                drop(waiting);
+                                self.fail_suspended(item, sender, join, "duplicate suspended routine registration");
+                                self.stats.failed();
+                            }
+                            std::collections::hash_map::Entry::Vacant(entry) => {
+                                entry.insert(super::super::SuspendedContinuation { item, sender, join });
+                                drop(waiting);
 
                             // A wake can race between the state check above and
                             // registry insertion. Reconcile after publication so
