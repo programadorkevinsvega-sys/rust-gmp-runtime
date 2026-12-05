@@ -76,8 +76,7 @@ fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<()
 }
 
 #[test]
-fn resumable_switch_restores_x87_and_mxcsr_after_real_yield_resume()
--> Result<(), Box<dyn Error>> {
+fn resumable_switch_restores_x87_and_mxcsr_after_real_yield_resume() -> Result<(), Box<dyn Error>> {
     use super::abi_test_support::FpControlGuard;
     use std::sync::atomic::AtomicUsize;
 
