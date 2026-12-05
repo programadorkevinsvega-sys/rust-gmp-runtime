@@ -59,9 +59,44 @@ oxido_test_call_preserving_registers:
     pop rbx
     ret
     .size oxido_test_call_preserving_registers, .-oxido_test_call_preserving_registers
+
+    .globl oxido_test_switch_abi_probe
+    .type oxido_test_switch_abi_probe,@function
+oxido_test_switch_abi_probe:
+    sub rsp, 8
+    movabs rax, 0x6a09e667f3bcc909
+    mov [rsp - 128], rax
+    movabs rax, 0xbb67ae8584caa73b
+    mov [rsp - 120], rax
+    std
+    call oxido_context_switch
+    pushfq
+    pop rax
+    xor edx, edx
+    test rax, 0x400
+    jnz 13f
+    or edx, 2
+13:
+    movabs rax, 0x6a09e667f3bcc909
+    cmp [rsp - 128], rax
+    jne 14f
+    movabs rax, 0xbb67ae8584caa73b
+    cmp [rsp - 120], rax
+    jne 14f
+    or edx, 1
+14:
+    mov eax, edx
+    cld
+    add rsp, 8
+    ret
+    .size oxido_test_switch_abi_probe, .-oxido_test_switch_abi_probe
     "#
 );
 
 unsafe extern "C" {
     pub(super) fn oxido_test_call_preserving_registers(callback: extern "C" fn()) -> u32;
+    pub(super) fn oxido_test_switch_abi_probe(
+        from: *mut super::machine::MachineContext,
+        to: *const super::machine::MachineContext,
+    ) -> u32;
 }
