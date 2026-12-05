@@ -90,10 +90,6 @@ impl Routine {
         };
         let initial_sp = (!started).then_some(initial_sp);
 
-        // SAFETY: RoutineInner is Arc-stable; the permit retains it; context
-        // inspection rejects Running while the lock is released; this worker
-        // owns the permit exclusively. The pinned continuation and machine
-        // remain in the same RoutineInner allocation across every resume.
         // SAFETY: The permit retains the stable RoutineInner allocation.
         let machine = unsafe { &mut *machine_pointer };
         // SAFETY: RoutineContext is pinned by its containing Arc allocation.
@@ -151,21 +147,22 @@ impl Routine {
         )
         .map_err(RoutineError::from)?;
 
-        let (machine_pointer, permit) = {
+        if self.inner.lock_context()?.started {
+            return Err(RoutineError::ContextAlreadyStarted.into());
+        }
+        let permit = match supplied_permit {
+            Some(permit) => permit,
+            None => self.try_start()?,
+        };
+        let machine_pointer = {
             let mut context = self.inner.lock_context()?;
             if context.started {
                 return Err(RoutineError::ContextAlreadyStarted.into());
             }
-            let permit = match supplied_permit {
-                Some(permit) => permit,
-                None => self.try_start()?,
-            };
             context.started = true;
-            (&mut context.machine as *mut crate::context::machine::MachineContext, permit)
+            &mut context.machine as *mut crate::context::machine::MachineContext
         };
 
-        // SAFETY: The RoutineInner Arc and permit keep the machine context and
-        // stack alive; the routine is Running and this is its sole execution.
         // SAFETY: The permit retains the stable RoutineInner allocation.
         let machine = unsafe { &mut *machine_pointer };
         // SAFETY: The worker owns the permit and the stack remains live.
