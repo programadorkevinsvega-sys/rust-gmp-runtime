@@ -134,6 +134,7 @@ impl Scheduler {
             None
         };
         if is_continuation && continuation_channel.is_none() {
+            self.release_continuation_claim(routine_id);
             self.stats.failed();
             drop(completion.send(Err(WorkItemError::WorkerFailed(
                 "yielded continuation lost its persistent dispatch channel".into(),
@@ -158,6 +159,9 @@ impl Scheduler {
                 }
             },
             Err(error) => {
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "runtime manager lock poisoned: {error}"
@@ -168,6 +172,9 @@ impl Scheduler {
         match dispatched {
             Ok(join) => Some((completion, join)),
             Err(error) => {
+                if is_continuation {
+                    self.release_continuation_claim(routine_id);
+                }
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
                 None
