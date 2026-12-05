@@ -24,7 +24,10 @@ fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() {
     let blocked = std::thread::spawn(move || sender.send(2));
 
     drop(receiver);
-    let error = blocked.join().expect("sender thread").expect_err("closed receiver");
+    let error = blocked
+        .join()
+        .expect("sender thread")
+        .expect_err("closed receiver");
     assert_eq!(error.0, 2);
 }
 
