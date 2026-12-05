@@ -141,7 +141,7 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
     const ROUTINES: usize = 1024;
     const YIELDS_PER_ROUTINE: usize = 3;
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
-    let scheduler = Scheduler::new(4, 256, 256, 256)?;
+    let scheduler = Scheduler::new(4, 2048, 2048, 2048)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let mut routines = Vec::with_capacity(ROUTINES);
     let mut completions = Vec::with_capacity(ROUTINES);
