@@ -66,7 +66,15 @@ impl ResumableContext {
     ) -> Result<ResumeOutcome, ContextError> {
         // SAFETY: this compatibility entry point is used by context-level
         // tests and callers without a lifecycle owner.
-        unsafe { self.resume_with_control(machine, scheduler, initial_stack_pointer, entry, std::ptr::null_mut()) }
+        unsafe {
+            self.resume_with_control(
+                machine,
+                scheduler,
+                initial_stack_pointer,
+                entry,
+                std::ptr::null_mut(),
+            )
+        }
     }
 
     /// Resume while associating the worker-owned execution permit with this
