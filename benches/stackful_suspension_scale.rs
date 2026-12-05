@@ -139,13 +139,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             .filter(|dispatches| **dispatches > 0)
             .count();
         drop(routines);
+        // Capture the idle allocator while worker-local caches still exist.
+        let after_completion = manager.metrics()?;
+        let (rss_completion_kib, vmsize_completion_kib) = process_memory_kib();
         scheduler.shutdown()?;
-        // The last Routine clones are dropped on this thread, so their leases
-        // return to this thread's backend cache. Flush it before measuring the
-        // globally reclaimable idle footprint.
+        // Worker TLS destructors and this thread's explicit flush apply the
+        // configured warm-span retention policy before the pressure trim.
         let flushed_local_slots = backend.flush_current_thread_cache()?;
         let after_shutdown = manager.metrics()?;
-        let (rss_after_kib, vmsize_after_kib) = process_memory_kib();
+        let (rss_after_shutdown_kib, vmsize_after_shutdown_kib) = process_memory_kib();
         let trim_started = Instant::now();
         let trimmed_spans = manager.trim()?;
         let trim_elapsed = trim_started.elapsed();
@@ -154,14 +156,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
         let after_pressure_trim = manager.metrics()?;
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_trim={} free_slots_before_trim={} flushed_local_slots={} rss_before_trim_kib={rss_after_kib:?} vmsize_before_trim_kib={vmsize_after_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} rss_before_worker_teardown_kib={rss_completion_kib:?} vmsize_before_worker_teardown_kib={vmsize_completion_kib:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} rss_after_worker_shutdown_kib={rss_after_shutdown_kib:?} vmsize_after_worker_shutdown_kib={vmsize_after_shutdown_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
+            after_completion.active_stacks,
+            after_completion.reserved_virtual_bytes,
+            after_completion.global_free_slots + after_completion.local_free_slots,
+            flushed_local_slots,
             after_shutdown.active_stacks,
             after_shutdown.reserved_virtual_bytes,
             after_shutdown.global_free_slots + after_shutdown.local_free_slots,
-            flushed_local_slots,
             trimmed_spans,
             trim_elapsed.as_nanos(),
             after_trim.reserved_virtual_bytes,
@@ -171,6 +176,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             after_pressure_trim.global_free_slots + after_pressure_trim.local_free_slots,
         );
         if resumed_dispatches != count
+            || after_completion.active_stacks != 0
             || after_shutdown.active_stacks != 0
             || after_trim.active_stacks != 0
             || after_pressure_trim.reserved_virtual_bytes != 0
