@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fmt;
-use std::sync::mpsc::{Receiver, SyncSender};
-
+use crate::machine::{ReusableReceiver, ReusableSender};
 use crate::routine::{Routine, RoutineId, RoutineRunError};
 
 use super::MachineId;
@@ -69,7 +68,7 @@ impl Error for RoutineJoinError {
 /// terminal: ownership of the suspended Routine returns to the Scheduler.
 #[derive(Debug)]
 pub(crate) enum DispatchEvent {
-    Yielded(Routine, SyncSender<DispatchEvent>),
+    Yielded(Routine, ReusableSender<DispatchEvent>),
     Waiting(Routine, SyncSender<DispatchEvent>),
     Completed(Result<(), RoutineJoinError>),
 }
@@ -79,14 +78,14 @@ pub(crate) enum DispatchEvent {
 pub struct RoutineJoinHandle {
     machine_id: MachineId,
     routine_id: RoutineId,
-    completion: Receiver<DispatchEvent>,
+    completion: ReusableReceiver<DispatchEvent>,
 }
 
 impl RoutineJoinHandle {
     pub(super) fn new(
         machine_id: MachineId,
         routine_id: RoutineId,
-        completion: Receiver<DispatchEvent>,
+        completion: ReusableReceiver<DispatchEvent>,
     ) -> Self {
         Self {
             machine_id,
