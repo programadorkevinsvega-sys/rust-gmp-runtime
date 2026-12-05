@@ -38,7 +38,7 @@ impl Routine {
     pub(crate) fn run_once_with_permit(
         &self,
         entry: WorkerEntry,
-        mut permit: super::super::ExecutionPermit,
+        permit: super::super::ExecutionPermit,
     ) -> Result<(), super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
@@ -56,7 +56,7 @@ impl Routine {
     fn run_resumable_with_permit(
         &self,
         entry: WorkerEntry,
-        permit: super::super::ExecutionPermit,
+        mut permit: super::super::ExecutionPermit,
     ) -> Result<(), super::super::RoutineRunError> {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
         use std::pin::Pin;
