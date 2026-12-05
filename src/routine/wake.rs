@@ -1,3 +1,7 @@
+use std::sync::Arc;
+
+use super::id::RoutineId;
+
 pub(crate) struct WakeNotifier {
     callback: Arc<dyn Fn(RoutineId) -> Result<(), String> + Send + Sync>,
 }
