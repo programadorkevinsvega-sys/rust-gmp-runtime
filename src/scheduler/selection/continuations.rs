@@ -1,7 +1,7 @@
 use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
-use super::super::{Scheduler, SchedulerError};
+use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
 
 impl Scheduler {
 
@@ -48,6 +48,19 @@ impl Scheduler {
         queue.channels.remove(&id)
     }
 
+    pub(super) fn take_waiting_suspended(&self, id: crate::routine::RoutineId) -> Option<SuspendedContinuation> {
+        match self.waiting.lock() {
+            Ok(mut waiting) => waiting.remove(&id),
+            Err(error) => {
+                let mut waiting = error.into_inner();
+                let suspended = waiting.remove(&id);
+                drop(waiting);
+                self.stats.failed();
+                suspended
+            }
+        }
+    }
+
     pub(super) fn fail_suspended(&self, item: WorkItem, sender: std::sync::mpsc::Sender<DispatchEvent>, join: RoutineJoinHandle, message: &str) {
         let (routine, entry, completion) = item.into_dispatch_parts();
         drop(entry); drop(sender); drop(join);
@@ -67,9 +80,7 @@ impl Scheduler {
                 receiver.try_recv().ok()
             };
             let Some(id) = id else { break; };
-            let suspended = self.waiting.lock()
-                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-                .remove(&id);
+            let suspended = self.take_waiting_suspended(id);
             if let Some(suspended) = suspended {
                 if let Err((item, sender, join)) = self.enqueue_continuation(
                     suspended.item, suspended.sender, suspended.join,
