@@ -110,7 +110,12 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers() -
     let completion = item.take_completion_handle().ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
-    assert_eq!(scheduler.run_until_idle(8)?, 4);
+    assert!(scheduler.dispatch_one()?);
+    let duplicate = WorkItem::new(routine.clone(), || {});
+    let rejected = scheduler.submit(duplicate).unwrap_err();
+    assert!(matches!(rejected.error(), QueueError::DuplicateRoutine(_) | QueueError::RoutineAlreadyStarted(_)));
+
+    assert_eq!(scheduler.run_until_idle(8)?, 3);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 4);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
