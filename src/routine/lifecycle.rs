@@ -155,7 +155,7 @@ impl RoutineInner {
         }
     }
 
-    pub(crate) fn lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
+    pub(super) fn lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
         match self.context.lock() {
             Ok(context) => Ok(context),
             Err(error) => Err(RoutineError::ContextLockPoisoned {
@@ -164,7 +164,7 @@ impl RoutineInner {
         }
     }
 
-    pub(crate) fn try_lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
+    pub(super) fn try_lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
         match self.context.try_lock() {
             Ok(context) => Ok(context),
             Err(TryLockError::WouldBlock) => Err(RoutineError::ContextUnavailableWhileRunning),
