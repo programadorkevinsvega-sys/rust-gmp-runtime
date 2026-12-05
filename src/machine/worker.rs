@@ -119,9 +119,10 @@ impl Worker {
         };
         match join.join() {
             Ok(result) => result,
-            Err(_) => Err(MachineError::WorkerPanicked {
-                machine_id: self.id,
-            }),
+            Err(payload) => {
+                drop(payload);
+                Err(MachineError::WorkerPanicked { machine_id: self.id })
+            }
         }
     }
 
