@@ -6,6 +6,8 @@ mod error;
 pub(crate) use error::ContextError;
 pub(crate) mod machine;
 pub(crate) mod switch;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) mod resumable;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub(crate) mod arch;
@@ -19,3 +21,7 @@ mod abi_test_support;
 
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod abi_tests;
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+#[path = "resumable_tests.rs"]
+mod resumable_tests;
