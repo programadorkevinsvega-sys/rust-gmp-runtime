@@ -5,7 +5,6 @@ use std::sync::{mpsc, Arc, Condvar, Mutex};
 use crate::runtime::MachineProcessorManager;
 use crate::metrics::SchedulerStats;
 use crate::processor::ProcessorPool;
-use crate::queue::QueueError;
 
 use super::{AdmissionQueues, ContinuationQueue, Lifecycle, Scheduler, SchedulerError};
 
