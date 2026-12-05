@@ -140,7 +140,13 @@ impl Scheduler {
             Ok(runtime) => match entry {
                 Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
                 None => {
-                    let (sender, join) = continuation_channel.expect("checked above");
+                    let Some((sender, join)) = continuation_channel else {
+                        self.stats.failed();
+                        drop(completion.send(Err(WorkItemError::WorkerFailed(
+                            "yielded continuation lost its persistent dispatch channel".into(),
+                        ))));
+                        return None;
+                    };
                     match runtime.dispatch_continuation_to(machine_id, routine, permit, sender) {
                         Ok(()) => Ok(join),
                         Err(error) => Err(error),
