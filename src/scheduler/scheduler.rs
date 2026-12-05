@@ -1,12 +1,15 @@
 //! Bounded scheduler dispatch over the established Machine-Processor topology.
 
+use crate::queue::WorkItem;
+use crate::routine::RoutineId;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{mpsc::{Receiver, Sender}, Arc, Condvar, Mutex};
-use std::collections::{HashMap, HashSet, VecDeque};
-use crate::routine::RoutineId;
-use crate::queue::WorkItem;
+use std::sync::{
+    Arc, Condvar, Mutex,
+    mpsc::{Receiver, Sender},
+};
 
 use crate::machine::{DispatchEvent, MachineError, MachineId, RoutineJoinHandle};
 use crate::metrics::SchedulerStats;
