@@ -161,12 +161,7 @@ pub fn measure_sample(
         metrics.global_free_slots + metrics.local_free_slots,
     );
 
-    if let (
-        Some(mut latencies),
-        Some(mut allocations),
-        Some(mut nonterminal),
-        Some(mut terminal),
-    ) = (
+    if let (Some(mut latencies), Some(mut allocations), Some(mut nonterminal), Some(mut terminal)) = (
         resume_latency_ns,
         resume_allocations,
         nonterminal_allocations,
