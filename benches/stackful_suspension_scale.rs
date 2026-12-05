@@ -8,7 +8,7 @@ use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitR
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
 
-const STACK_BYTES: usize = 64 * 1024;
+const DEFAULT_STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
 const DEFAULT_SCALES: &[usize] = &[1_000, 10_000, 50_000];
 
@@ -37,18 +37,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         Err(std::env::VarError::NotPresent) => DEFAULT_SCALES.to_vec(),
         Err(error) => return Err(Box::new(error)),
     };
-    if scales.is_empty() || scales.iter().any(|count| *count == 0 || *count > 100_000) {
-        return Err("each scale must be between 1 and 100000".into());
+    if scales.is_empty() || scales.iter().any(|count| *count == 0 || *count > MAX_ROUTINES) {
+        return Err(format!("each scale must be between 1 and {MAX_ROUTINES}").into());
+    }
+    let stack_bytes = std::env::var("RUST_GMP_SUSPENDED_STACK_BYTES")
+        .map(|value| value.parse::<usize>())
+        .unwrap_or(Ok(DEFAULT_STACK_BYTES))?;
+    if stack_bytes == 0 {
+        return Err("suspended stack size must be greater than zero".into());
     }
 
     println!(
-        "stackful_suspension_scale arch={} os={} workers={WORKERS} stack_bytes={STACK_BYTES} scales={scales:?}",
+        "stackful_suspension_scale arch={} os={} workers={WORKERS} stack_bytes={stack_bytes} scales={scales:?}",
         std::env::consts::ARCH,
         std::env::consts::OS
     );
 
     for count in scales {
-        let manager = GoInspiredStackManager::new(StackConfig::new(STACK_BYTES)?)?;
+        let manager = GoInspiredStackManager::new(StackConfig::new(stack_bytes)?)?;
         let backend = StackBackend::GoInspired(manager.clone());
         let scheduler = Scheduler::new(
             WORKERS,
