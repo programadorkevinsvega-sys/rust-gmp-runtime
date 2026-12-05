@@ -16,9 +16,10 @@ impl Scheduler {
             .injection_len()
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
+        let continuations = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?.items.len();
         self.processors
             .iter()
-            .try_fold(injection.saturating_add(global), |total, processor| {
+            .try_fold(injection.saturating_add(global).saturating_add(continuations), |total, processor| {
                 let local = processor
                     .local_queue_len()
                     .map_err(SchedulerError::Processor)?;
@@ -41,7 +42,8 @@ impl Scheduler {
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
         let mut local = Vec::with_capacity(self.processors.len());
-        let mut total = injection.saturating_add(global);
+        let continuations = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?.items.len();
+        let mut total = injection.saturating_add(global).saturating_add(continuations);
         for processor in self.processors.iter() {
             let depth = processor
                 .local_queue_len()
@@ -160,6 +162,13 @@ impl Scheduler {
                 }
             }
         }
+
+        let pending_continuations = {
+            let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            queue.ids.clear();
+            queue.items.drain(..).collect::<Vec<_>>()
+        };
+        for item in pending_continuations { cancel_pending_item(item); }
 
         for processor in self.processors.iter() {
             loop {
