@@ -29,10 +29,11 @@ impl Scheduler {
 
         let _active = self.begin_dispatch()?;
         let concurrency_limit = self.machine_ids.len();
+        // Keep one reusable in-flight buffer per native pump thread.
         PUMP_JOINS.with(|buffer| {
             let mut joins = std::mem::take(&mut *buffer.borrow_mut());
             if joins.capacity() < concurrency_limit {
-                joins.reserve(concurrency_limit - joins.capacity());
+                joins.reserve(concurrency_limit);
             }
             let result = self.run_until_idle_with_buffer(max_dispatches, &mut joins);
             *buffer.borrow_mut() = joins;
