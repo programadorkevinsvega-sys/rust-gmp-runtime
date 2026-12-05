@@ -1,0 +1,106 @@
+use super::super::error::ContextError;
+use super::super::machine::MachineContext;
+use super::super::switch::{SwitchFrame, abort_context};
+
+#[derive(Clone, Copy)]
+pub(crate) enum WaitReason {
+    Synchronization,
+    Io,
+    Timer,
+    External,
+}
+
+pub(crate) enum Suspension {
+    Yield,
+    Wait(WaitReason),
+}
+
+pub(crate) struct TransferControl {
+    data: *mut (),
+    suspend: unsafe fn(*mut (), Suspension) -> Result<(), String>,
+}
+
+impl TransferControl {
+    pub(crate) fn new(
+        data: *mut (),
+        suspend: unsafe fn(*mut (), Suspension) -> Result<(), String>,
+    ) -> Self {
+        Self { data, suspend }
+    }
+
+    fn apply(&mut self, suspension: Suspension) -> Result<(), ContextError> {
+        // SAFETY: The creator guarantees data remains valid for this resume.
+        unsafe { (self.suspend)(self.data, suspension) }
+            .map_err(ContextError::YieldTransition)
+    }
+}
+
+thread_local! {
+    static CURRENT_FRAME: std::cell::Cell<*mut SwitchFrame> =
+        const { std::cell::Cell::new(std::ptr::null_mut()) };
+    static CURRENT_CONTROL: std::cell::Cell<*mut TransferControl> =
+        const { std::cell::Cell::new(std::ptr::null_mut()) };
+}
+
+pub(super) struct CurrentFrameGuard(*mut SwitchFrame);
+
+impl CurrentFrameGuard {
+    pub(super) fn install(
+        frame: *mut SwitchFrame,
+        control: *mut TransferControl,
+    ) -> Result<Self, ContextError> {
+        CURRENT_FRAME.with(|current| {
+            if !current.get().is_null() {
+                return Err(ContextError::NestedContextResume);
+            }
+            current.set(frame);
+            CURRENT_CONTROL.with(|slot| slot.set(control));
+            Ok(Self(frame))
+        })
+    }
+}
+
+impl Drop for CurrentFrameGuard {
+    fn drop(&mut self) {
+        CURRENT_FRAME.with(|current| {
+            if current.get() == self.0 {
+                current.set(std::ptr::null_mut());
+            } else {
+                abort_context("current routine frame changed during context transfer");
+            }
+        });
+        CURRENT_CONTROL.with(|current| current.set(std::ptr::null_mut()));
+    }
+}
+
+pub(crate) fn yield_current() -> Result<(), ContextError> {
+    suspend_current(Suspension::Yield)
+}
+
+pub(crate) fn wait_current(reason: WaitReason) -> Result<(), ContextError> {
+    suspend_current(Suspension::Wait(reason))
+}
+
+fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
+    let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
+    let control_pointer = CURRENT_CONTROL.with(std::cell::Cell::get);
+    if frame_pointer.is_null() || control_pointer.is_null() {
+        return Err(ContextError::NoCurrentRoutine);
+    }
+
+    // Disarm the worker-owned capability before returning control to Scheduler.
+    // The type-erased hook keeps Context independent from Routine and Stack.
+    unsafe { &mut *control_pointer }.apply(suspension)?;
+
+    // SAFETY: The TLS guard owns the pinned frame for this transfer.
+    let frame = unsafe { &mut *frame_pointer };
+    if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
+        abort_context("invalid resumable frame during cooperative suspension");
+    }
+    frame.yielded = true;
+    // SAFETY: resume() installed live, distinct worker and routine contexts.
+    let routine = unsafe { &mut *frame.routine };
+    let scheduler = unsafe { &*frame.scheduler };
+    unsafe { super::super::arch::x86_64::switch(routine, scheduler) };
+    Ok(())
+}
