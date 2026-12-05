@@ -54,7 +54,9 @@ fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<()
 
     // SAFETY: sequential resume of the same exclusively owned continuation.
     let third = unsafe {
-        context.as_mut().resume(&mut machine, &mut scheduler, None, None)?
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, None, None)?
     };
     assert!(matches!(third, ResumeOutcome::Completed(Ok(()))));
     assert_eq!(progress.load(Ordering::Acquire), 3);
