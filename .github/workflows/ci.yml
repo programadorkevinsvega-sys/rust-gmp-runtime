@@ -184,6 +184,7 @@ jobs:
           RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
           RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
           RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
+          RUST_GMP_TRACE_ALLOCATIONS: "1"
         run: |
           set -euo pipefail
           {
