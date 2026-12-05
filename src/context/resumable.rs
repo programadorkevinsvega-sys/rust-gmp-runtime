@@ -25,7 +25,6 @@ pub(crate) enum ResumeOutcome {
 }
 
 impl ResumableContext {
-    /// Creates an uninitialized continuation. Pin before the first resume.
     pub(crate) const fn new() -> Self {
         Self {
             frame: SwitchFrame {
@@ -49,7 +48,6 @@ impl ResumableContext {
         self.started
     }
 
-    /// First call requires stack pointer and entry; later calls require neither.
     ///
     /// # Safety
     ///
