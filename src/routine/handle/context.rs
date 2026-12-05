@@ -47,14 +47,14 @@ impl Routine {
         &self,
         entry: Option<WorkerEntry>,
         permit: super::super::ExecutionPermit,
-    ) -> Result<super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
+    ) -> Result<super::super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
             self.run_resumable_with_permit(entry, permit)
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         {
-            self.run_once_inner(entry.ok_or(RoutineError::ContextAlreadyStarted)?, Some(permit)).map(|()| super::RoutineDispatchOutcome::Completed)
+            self.run_once_inner(entry.ok_or(RoutineError::ContextAlreadyStarted)?, Some(permit)).map(|()| super::super::RoutineDispatchOutcome::Completed)
         }
     }
 
@@ -65,7 +65,7 @@ impl Routine {
         &self,
         entry: Option<WorkerEntry>,
         mut permit: super::super::ExecutionPermit,
-    ) -> Result<super::RoutineDispatchOutcome, super::super::RoutineRunError> {
+    ) -> Result<super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
         use std::pin::Pin;
 
@@ -108,13 +108,13 @@ impl Routine {
         match outcome {
             ResumeOutcome::Completed(Ok(())) => {
                 permit.complete()?;
-                Ok(super::RoutineDispatchOutcome::Completed)
+                Ok(super::super::RoutineDispatchOutcome::Completed)
             }
             ResumeOutcome::Completed(Err(payload)) => {
                 permit.complete_after_panic()?;
                 Err(super::super::RoutineRunError::Panicked(payload))
             }
-            ResumeOutcome::Yielded => Ok(super::RoutineDispatchOutcome::Yielded)
+            ResumeOutcome::Yielded => Ok(super::super::RoutineDispatchOutcome::Yielded)
         }
     }
 
