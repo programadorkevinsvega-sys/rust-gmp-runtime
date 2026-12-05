@@ -16,15 +16,23 @@ impl Scheduler {
             .injection_len()
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        let continuations = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?.items.len();
-        self.processors
-            .iter()
-            .try_fold(injection.saturating_add(global).saturating_add(continuations), |total, processor| {
+        let continuations = self
+            .continuations
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .items
+            .len();
+        self.processors.iter().try_fold(
+            injection
+                .saturating_add(global)
+                .saturating_add(continuations),
+            |total, processor| {
                 let local = processor
                     .local_queue_len()
                     .map_err(SchedulerError::Processor)?;
                 Ok(total.saturating_add(local))
-            })
+            },
+        )
     }
 
     /// Returns cumulative scheduler counters and a point-in-time queue/worker snapshot.
@@ -42,8 +50,15 @@ impl Scheduler {
             .map_err(SchedulerError::Queue)?;
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
         let mut local = Vec::with_capacity(self.processors.len());
-        let continuations = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?.items.len();
-        let mut total = injection.saturating_add(global).saturating_add(continuations);
+        let continuations = self
+            .continuations
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .items
+            .len();
+        let mut total = injection
+            .saturating_add(global)
+            .saturating_add(continuations);
         for processor in self.processors.iter() {
             let depth = processor
                 .local_queue_len()
@@ -138,5 +153,4 @@ impl Scheduler {
             .map_err(SchedulerError::Machine);
         drain_result.and(shutdown_result)
     }
-
 }
