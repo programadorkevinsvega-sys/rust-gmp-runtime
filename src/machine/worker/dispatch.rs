@@ -6,6 +6,8 @@ use crate::routine::{ExecutionPermit, Routine, RoutineState};
 use super::super::identity::MachineId;
 use super::super::join::{DispatchEvent, RoutineJoinError};
 
+const COMMAND_QUEUE_CAPACITY: usize = 64;
+
 pub(super) enum WorkerCommand {
     Run(DispatchTask),
     Stop,
@@ -161,10 +163,10 @@ impl Drop for DispatchTask {
 }
 
 pub(super) fn command_channel() -> (SyncSender<WorkerCommand>, Receiver<WorkerCommand>) {
-    // A worker executes one command at a time; one queued command is enough
-    // for handoff, and bounded storage reuses its buffer instead of allocating
-    // a linked-list node for every resume.
-    mpsc::sync_channel(1)
+    // This is a bounded backlog, not a routine-count limit: senders block
+    // under pressure, and the scheduler retains work in its own queues. The
+    // buffer is allocated once and reused instead of allocating per command.
+    mpsc::sync_channel(COMMAND_QUEUE_CAPACITY)
 }
 
 #[cfg(test)]
