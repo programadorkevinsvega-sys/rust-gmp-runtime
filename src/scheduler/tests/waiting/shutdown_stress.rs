@@ -1,10 +1,15 @@
+use std::error::Error;
+
+use crate::queue::WorkItem;
+use crate::routine::{ExecutionPermit, RoutineMetadata, RoutineState, WaitReason};
+use crate::stack::{StackBackend, StackConfig};
+
+use super::super::super::Scheduler;
+
 #[test]
 fn shutdown_cancels_one_thousand_live_stackful_waiters_without_leaks()
 -> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
-    use crate::routine::{ExecutionPermit, RoutineMetadata, RoutineState, WaitReason};
-    use crate::stack::StackBackend;
-    use std::sync::Arc;
 
     const WAITERS: usize = 1_000;
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
