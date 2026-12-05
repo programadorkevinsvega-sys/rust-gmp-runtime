@@ -4,6 +4,9 @@ use std::error::Error;
 use std::fmt;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Condvar, Mutex};
+use std::collections::{HashSet, VecDeque};
+use crate::routine::RoutineId;
+use crate::queue::WorkItem;
 
 use crate::machine::{MachineError, MachineId};
 use crate::metrics::SchedulerStats;
@@ -84,6 +87,13 @@ pub struct Scheduler {
     idle: Condvar,
     work_available: Condvar,
     stats: SchedulerStats,
+    continuations: Mutex<ContinuationQueue>,
+}
+
+#[derive(Debug, Default)]
+struct ContinuationQueue {
+    items: VecDeque<WorkItem>,
+    ids: HashSet<RoutineId>,
 }
 
 struct ActiveDispatch<'scheduler> {
@@ -134,6 +144,7 @@ impl Scheduler {
             idle: Condvar::new(),
             work_available: Condvar::new(),
             stats: SchedulerStats::new(worker_count),
+            continuations: Mutex::new(ContinuationQueue::default()),
         })
     }
 
