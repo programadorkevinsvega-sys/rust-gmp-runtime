@@ -2,7 +2,10 @@
 //!
 //! Unlike context_switching, each measured dispatch after the first resumes the
 //! saved instruction pointer and stack of the same Routine.
-#![expect(unsafe_code, reason = "the benchmark counts allocator calls via the GlobalAlloc contract")]
+#![expect(
+    unsafe_code,
+    reason = "the benchmark counts allocator calls via the GlobalAlloc contract"
+)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::error::Error;
@@ -153,7 +156,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             ns_per_resume_sample,
             allocation_calls,
             allocation_calls as f64 / total_resumes as f64,
-            metrics.allocations.saturating_sub(stack_allocation_baseline),
+            metrics
+                .allocations
+                .saturating_sub(stack_allocation_baseline),
             metrics.active_stacks,
             metrics.reserved_virtual_bytes,
             metrics.accessible_virtual_bytes,
