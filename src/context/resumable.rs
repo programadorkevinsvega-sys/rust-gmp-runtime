@@ -66,13 +66,11 @@ impl ResumableContext {
         }
 
         if !this.started {
-            let stack_pointer =
-                initial_stack_pointer.ok_or(ContextError::MissingInitialContext)?;
+            let stack_pointer = initial_stack_pointer.ok_or(ContextError::MissingInitialContext)?;
             let entry = entry.ok_or(ContextError::MissingInitialEntry)?;
             this.frame.boxed_entry = Some(entry);
             this.frame.invoke_entry = invoke_boxed_entry;
-            this.frame.entry_data =
-                (&mut this.frame.boxed_entry as *mut Option<BoxedEntry>).cast();
+            this.frame.entry_data = (&mut this.frame.boxed_entry as *mut Option<BoxedEntry>).cast();
             this.frame.outcome = None;
             this.frame.yielded = false;
             this.frame.routine = machine;
@@ -150,7 +148,10 @@ impl Drop for CurrentFrameGuard {
 /// Yields to the worker after Routine/Scheduler have updated lifecycle and queues.
 /// # Errors
 /// Returns an error outside an active resumable routine.
-#[expect(dead_code, reason = "F6.1 scheduler requeue consumes this primitive in the continuation integration")]
+#[expect(
+    dead_code,
+    reason = "F6.1 scheduler requeue consumes this primitive in the continuation integration"
+)]
 pub(crate) fn yield_current() -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
     if frame_pointer.is_null() {
