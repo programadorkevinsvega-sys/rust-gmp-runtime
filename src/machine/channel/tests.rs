@@ -1,0 +1,29 @@
+use super::{RecvError, bounded_channel};
+
+#[test]
+fn bounded_channel_preserves_fifo_and_drains_after_sender_drop() {
+    let (sender, receiver) = bounded_channel(2);
+    sender.send(1).expect("first send");
+    sender.send(2).expect("second send");
+    let blocked_sender = sender.clone();
+    let blocked = std::thread::spawn(move || blocked_sender.send(3));
+
+    assert_eq!(receiver.recv().expect("first receive"), 1);
+    assert_eq!(receiver.recv().expect("second receive"), 2);
+    blocked.join().expect("sender thread").expect("third send");
+    assert_eq!(receiver.recv().expect("third receive"), 3);
+
+    drop(sender);
+    assert!(matches!(receiver.recv(), Err(RecvError)));
+}
+
+#[test]
+fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() {
+    let (sender, receiver) = bounded_channel(1);
+    sender.send(1).expect("fill queue");
+    let blocked = std::thread::spawn(move || sender.send(2));
+
+    drop(receiver);
+    let error = blocked.join().expect("sender thread").expect_err("closed receiver");
+    assert_eq!(error.0, 2);
+}
