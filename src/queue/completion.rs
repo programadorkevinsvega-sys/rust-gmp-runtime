@@ -62,8 +62,8 @@ impl WorkCompletionSender {
 /// Wait handle for the result associated with a WorkItem.
 #[derive(Debug)]
 pub struct WorkItemCompletionHandle {
-    routine_id: RoutineId,
-    receiver: Receiver<WorkItemResult>,
+    pub(super) routine_id: RoutineId,
+    pub(super) receiver: Receiver<WorkItemResult>,
 }
 impl WorkItemCompletionHandle {
     /// Returns the identity of the routine associated with this result.
