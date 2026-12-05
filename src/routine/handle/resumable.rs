@@ -18,6 +18,9 @@ impl Routine {
             return Err(RoutineError::ExecutionPermitMismatch.into());
         }
         let bounds = self.stack_bounds()?;
+        // Exclude context observers across the lifecycle transition, assembly
+        // switch, and saved-stack-pointer publication. No mutex is held on either stack.
+        let _context_transfer = self.inner.begin_context_transfer()?;
         let initial_sp = crate::context::machine::MachineContext::initial_stack_pointer(
             bounds.usable_start,
             bounds.usable_end,
