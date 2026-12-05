@@ -50,9 +50,8 @@ impl Routine {
         }
     }
 
-    // The RoutineInner Arc fixes the address of both context fields. The
-    // ExecutionPermit keeps that allocation alive while the context lock is
-    // released, and Running prevents public context inspection during transfer.
+    // The RoutineInner Arc fixes both context addresses; the permit keeps it alive.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[allow(unsafe_code)]
     fn run_resumable_with_permit<F>(
         &self,
