@@ -1,8 +1,8 @@
+use crate::routine::{Routine, RoutineId, RoutineRunError};
 use std::error::Error;
 use std::fmt;
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
-use crate::routine::{Routine, RoutineId, RoutineRunError};
 /// Thread-safe, one-shot entry payload carried by a WorkItem.
 pub type WorkEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
 /// Result delivered to the completion handle associated with a work item.
@@ -170,10 +170,7 @@ impl WorkItem {
 
     /// Creates a queue item for a suspended continuation. The original FnOnce
     /// has already been consumed; its stack and instruction pointer live in Routine.
-    pub(crate) fn from_continuation(
-        routine: Routine,
-        completion: WorkCompletionSender,
-    ) -> Self {
+    pub(crate) fn from_continuation(routine: Routine, completion: WorkCompletionSender) -> Self {
         Self {
             routine,
             entry: None,
@@ -185,9 +182,7 @@ impl WorkItem {
 
     /// Splits either an initial item or a yielded continuation without
     /// fabricating or re-executing an entry closure.
-    pub(crate) fn into_dispatch_parts(
-        self,
-    ) -> (Routine, Option<WorkEntry>, WorkCompletionSender) {
+    pub(crate) fn into_dispatch_parts(self) -> (Routine, Option<WorkEntry>, WorkCompletionSender) {
         (
             self.routine,
             self.entry,
