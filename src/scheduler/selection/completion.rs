@@ -166,22 +166,5 @@ impl Scheduler {
         }
     }
 
-    fn publish_awakened(
-        &self,
-        item: WorkItem,
-        sender: std::sync::mpsc::Sender<DispatchEvent>,
-        join: RoutineJoinHandle,
-    ) {
-        if let Err((item, sender, join)) = self.enqueue_continuation(item, sender, join) {
-            self.fail_suspended(
-                item,
-                sender,
-                join,
-                "awakened continuation could not be queued",
-            );
-            self.stats.failed();
-        } else {
-            self.work_available.notify_one();
-        }
-    }
+
 }
