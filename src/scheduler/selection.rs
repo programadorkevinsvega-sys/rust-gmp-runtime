@@ -2,8 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
-use crate::machine::DispatchEvent;
+use crate::machine::{DispatchEvent, MachineId, RoutineJoinError, RoutineJoinHandle};
 use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
@@ -112,11 +111,28 @@ impl Scheduler {
                 return None;
             }
         };
-        if is_continuation { self.release_continuation_claim(routine_id); }
+        let continuation_channel = if is_continuation {
+            self.take_continuation_channel(routine_id)
+        } else {
+            None
+        };
+        if is_continuation && continuation_channel.is_none() {
+            self.stats.failed();
+            drop(completion.send(Err(WorkItemError::WorkerFailed(
+                "yielded continuation lost its persistent dispatch channel".into(),
+            ))));
+            return None;
+        }
         let dispatched = match self.runtime.lock() {
             Ok(runtime) => match entry {
                 Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
-                None => runtime.dispatch_continuation_to(machine_id, routine, permit),
+                None => {
+                    let (sender, join) = continuation_channel.expect("checked above");
+                    match runtime.dispatch_continuation_to(machine_id, routine, permit, sender) {
+                        Ok(()) => Ok(join),
+                        Err(error) => Err(error),
+                    }
+                }
             },
             Err(error) => {
                 self.stats.failed();
@@ -142,10 +158,12 @@ impl Scheduler {
         join: RoutineJoinHandle,
     ) {
         match join.recv_event() {
-            Ok(DispatchEvent::Yielded(routine)) => {
+            Ok(DispatchEvent::Yielded(routine, sender)) => {
                 let continuation = WorkItem::from_continuation(routine, completion);
-                if let Err(item) = self.enqueue_continuation(continuation) {
+                if let Err((item, sender, join)) = self.enqueue_continuation(continuation, sender, join) {
                     let (routine, entry, completion) = item.into_dispatch_parts();
+                    drop(sender);
+                    drop(join);
                     drop(entry);
                     let detail = match routine.discard() {
                         Ok(()) => "continuation could not be republished (duplicate or scheduler shutdown)".to_owned(),
@@ -173,18 +191,24 @@ impl Scheduler {
         }
     }
 
-    fn enqueue_continuation(&self, item: WorkItem) -> Result<(), WorkItem> {
+    fn enqueue_continuation(
+        &self,
+        item: WorkItem,
+        sender: std::sync::mpsc::Sender<DispatchEvent>,
+        join: RoutineJoinHandle,
+    ) -> Result<(), (WorkItem, std::sync::mpsc::Sender<DispatchEvent>, RoutineJoinHandle)> {
         let id = item.routine_id();
         let _lifecycle = match self.lifecycle.lock() {
             Ok(lifecycle) => lifecycle,
-            Err(error) => { drop(error.into_inner()); return Err(item); }
+            Err(error) => { drop(error.into_inner()); return Err((item, sender, join)); }
         };
-        if _lifecycle.closed { return Err(item); }
+        if _lifecycle.closed { return Err((item, sender, join)); }
         let mut queue = match self.continuations.lock() {
             Ok(queue) => queue,
-            Err(error) => { drop(error.into_inner()); return Err(item); }
+            Err(error) => { drop(error.into_inner()); return Err((item, sender, join)); }
         };
-        if !queue.ids.insert(id) { return Err(item); }
+        if !queue.ids.insert(id) { return Err((item, sender, join)); }
+        queue.channels.insert(id, (sender, join));
         queue.items.push_back(item);
         Ok(())
     }
@@ -195,7 +219,19 @@ impl Scheduler {
         Ok(Some(item))
     }
     fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
-        if let Ok(mut queue) = self.continuations.lock() { queue.ids.remove(&id); }
+        if let Ok(mut queue) = self.continuations.lock() {
+            queue.ids.remove(&id);
+            queue.channels.remove(&id);
+        }
+    }
+
+    fn take_continuation_channel(
+        &self,
+        id: crate::routine::RoutineId,
+    ) -> Option<(std::sync::mpsc::Sender<DispatchEvent>, RoutineJoinHandle)> {
+        let mut queue = self.continuations.lock().ok()?;
+        queue.ids.remove(&id);
+        queue.channels.remove(&id)
     }
 
     fn select_machine(&self) -> MachineId {
