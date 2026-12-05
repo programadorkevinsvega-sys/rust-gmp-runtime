@@ -40,7 +40,7 @@ fn overflow_returns_original_item_payload_and_completion() -> Result<(), Box<dyn
     let rejected = queue.try_push(candidate).unwrap_err();
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
     let recovered = rejected.into_item();
-    let (routine, entry, completion) = recovered.into_parts();
+    let (routine, entry, completion) = recovered.into_parts()?;
     assert_eq!(routine.state()?, crate::routine::RoutineState::Runnable);
     entry();
     completion.send(Ok(()))?;
