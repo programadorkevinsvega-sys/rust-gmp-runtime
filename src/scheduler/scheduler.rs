@@ -156,7 +156,7 @@ impl Scheduler {
         let wake_notifier = Arc::new(crate::routine::WakeNotifier::new(move |id| {
             let lifecycle = notifier_lifecycle.lock().map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
             if lifecycle.closed { return Err("scheduler is shut down".into()); }
-            notifier_sender.send(id).map_err(|_| "scheduler wake channel is closed".to_owned())?;
+            notifier_sender.send(id).map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
             notifier_pending.store(true, std::sync::atomic::Ordering::Release);
             notifier_condition.notify_one();
             drop(lifecycle);
