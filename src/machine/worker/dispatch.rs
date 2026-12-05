@@ -79,6 +79,21 @@ impl DispatchTask {
         self.send_completion(outcome);
     }
 
+    pub(super) fn waiting(mut self) {
+        if let Some(completion) = self.completion.take() {
+            let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
+            if let Err(error) = completion.send(event) {
+                if let DispatchEvent::Waiting(routine, sender) = error.0 {
+                    if let Err(error) = routine.cancel_waiting() {
+                        eprintln!("failed to cancel orphaned waiting routine {}: {error}", routine.id().get());
+                    }
+                    drop(sender);
+                }
+            }
+        }
+        drop(self.permit.take());
+    }
+
     pub(super) fn yielded(mut self) {
         if let Some(completion) = self.completion.take() {
             let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
