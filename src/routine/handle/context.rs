@@ -38,7 +38,7 @@ impl Routine {
     pub(crate) fn run_once_with_permit(
         &self,
         entry: WorkerEntry,
-        permit: super::super::ExecutionPermit,
+        mut permit: super::super::ExecutionPermit,
     ) -> Result<(), super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
@@ -88,7 +88,7 @@ impl Routine {
         // SAFETY: The storage address remains stable for the routine lifetime.
         let resumable = unsafe { Pin::new_unchecked(resumable_storage) };
         // SAFETY: This worker holds the sole execution permit and live scheduler context.
-        let outcome = unsafe { resumable.resume(machine, &mut scheduler, initial_sp, entry) }
+        let outcome = unsafe { resumable.resume(machine, &mut scheduler, initial_sp, entry, &mut permit) }
             .map_err(RoutineError::from)?;
 
         // SAFETY: The permit still owns the stable RoutineInner allocation.
@@ -106,15 +106,7 @@ impl Routine {
                 permit.complete_after_panic()?;
                 Err(super::super::RoutineRunError::Panicked(payload))
             }
-            ResumeOutcome::Yielded => {
-                drop(permit);
-                Err(RoutineError::ContextTransfer {
-                    message:
-                        "yield reached the worker before scheduler continuation handoff was enabled"
-                            .into(),
-                }
-                .into())
-            }
+            ResumeOutcome::Yielded => Ok(())
         }
     }
 
