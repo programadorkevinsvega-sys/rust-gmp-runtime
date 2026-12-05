@@ -90,7 +90,7 @@ impl WorkItemCompletionHandle {
 /// an ExecutionPermit from Routine before handing this item to Machine.
 pub struct WorkItem {
     routine: Routine,
-    entry: WorkEntry,
+    entry: Option<WorkEntry>,
     completion_sender: Sender<WorkItemResult>,
     completion_receiver: Option<Receiver<WorkItemResult>>,
     legacy_routine_only: bool,
@@ -104,7 +104,7 @@ impl WorkItem {
         let (completion_sender, completion_receiver) = mpsc::channel();
         Self {
             routine,
-            entry: Box::new(entry),
+            entry: Some(Box::new(entry)),
             completion_sender,
             completion_receiver: Some(completion_receiver),
             legacy_routine_only: false,
@@ -157,6 +157,30 @@ impl WorkItem {
 
     /// Splits the item into its routine, entry payload, and completion sender.
     pub fn into_parts(self) -> (Routine, WorkEntry, WorkCompletionSender) {
+        let (routine, entry, completion) = self.into_dispatch_parts();
+        (routine, entry.expect("initial WorkItem always carries its FnOnce payload"), completion)
+    }
+
+    /// Creates a queue item for a suspended continuation. The original FnOnce
+    /// has already been consumed; its stack and instruction pointer live in Routine.
+    pub(crate) fn from_continuation(
+        routine: Routine,
+        completion: WorkCompletionSender,
+    ) -> Self {
+        Self {
+            routine,
+            entry: None,
+            completion_sender: completion.0,
+            completion_receiver: None,
+            legacy_routine_only: false,
+        }
+    }
+
+    /// Splits either an initial item or a yielded continuation without
+    /// fabricating or re-executing an entry closure.
+    pub(crate) fn into_dispatch_parts(
+        self,
+    ) -> (Routine, Option<WorkEntry>, WorkCompletionSender) {
         (
             self.routine,
             self.entry,
