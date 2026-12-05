@@ -101,7 +101,7 @@ impl Worker {
         &self,
         routine: crate::routine::Routine,
         permit: crate::routine::ExecutionPermit,
-        completion: std::sync::mpsc::Sender<super::join::DispatchEvent>,
+        completion: std::sync::mpsc::SyncSender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
         let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
         self.commands
