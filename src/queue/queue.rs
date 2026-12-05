@@ -74,9 +74,19 @@ impl WorkQueue {
             ));
         }
         match item.routine().has_started() {
-            Ok(true) => return Err(RejectedWorkItem::new(QueueError::RoutineAlreadyStarted(id), item)),
-            Ok(false) => {},
-            Err(error) => return Err(RejectedWorkItem::new(QueueError::Routine(error.to_string()), item)),
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::RoutineAlreadyStarted(id),
+                    item,
+                ));
+            }
+            Ok(false) => {}
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::Routine(error.to_string()),
+                    item,
+                ));
+            }
         }
         let mut inner = match self.lock_inner() {
             Ok(inner) => inner,
