@@ -170,6 +170,9 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
 #[path = "waiting/stress.rs"]
 mod stress;
 
+#[path = "waiting/migration.rs"]
+mod migration;
+
 #[path = "waiting/shutdown_stress.rs"]
 mod shutdown_stress;
 
