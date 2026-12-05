@@ -101,8 +101,9 @@ impl Worker {
         &self,
         routine: crate::routine::Routine,
         permit: crate::routine::ExecutionPermit,
-    ) -> Result<crate::machine::RoutineJoinHandle, MachineError> {
-        let (task, handle) = DispatchTask::new_continuation(self.id, routine, permit);
+        completion: std::sync::mpsc::Sender<super::join::DispatchEvent>,
+    ) -> Result<(), MachineError> {
+        let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
         self.commands.send(WorkerCommand::Run(task)).map_err(|error| {
             let message = match &error.0 {
                 WorkerCommand::Run(_) => "worker command channel is closed",
@@ -110,10 +111,8 @@ impl Worker {
             };
             drop(error);
             MachineError::WorkerChannelClosed { machine_id: self.id, message: message.into() }
-        })?;
-        Ok(handle)
+        })
     }
-
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
         let Some(join) = self.join.take() else {
             return Ok(());
