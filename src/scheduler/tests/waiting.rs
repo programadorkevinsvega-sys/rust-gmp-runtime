@@ -172,3 +172,6 @@ mod stress;
 
 #[path = "waiting/shutdown_stress.rs"]
 mod shutdown_stress;
+
+#[path = "waiting/resumable_panic_stress.rs"]
+mod resumable_panic_stress;
