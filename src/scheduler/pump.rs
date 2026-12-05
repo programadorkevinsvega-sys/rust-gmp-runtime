@@ -2,8 +2,14 @@
 
 use crate::machine::RoutineJoinHandle;
 use crate::queue::WorkCompletionSender;
+use std::cell::RefCell;
 
 use super::{Scheduler, SchedulerError};
+
+thread_local! {
+    static PUMP_JOINS: RefCell<Vec<(WorkCompletionSender, RoutineJoinHandle)>> =
+        const { RefCell::new(Vec::new()) };
+}
 
 impl Scheduler {
     /// Runs the scheduler selection/dispatch loop until runnable queues are empty or the
@@ -23,12 +29,24 @@ impl Scheduler {
 
         let _active = self.begin_dispatch()?;
         let concurrency_limit = self.machine_ids.len();
+        PUMP_JOINS.with(|buffer| {
+            let mut joins = std::mem::take(&mut *buffer.borrow_mut());
+            if joins.capacity() < concurrency_limit {
+                joins.reserve(concurrency_limit - joins.capacity());
+            }
+            let result = self.run_until_idle_with_buffer(max_dispatches, &mut joins);
+            *buffer.borrow_mut() = joins;
+            result
+        })
+    }
+
+    fn run_until_idle_with_buffer(
+        &self,
+        max_dispatches: usize,
+        joins: &mut Vec<(WorkCompletionSender, RoutineJoinHandle)>,
+    ) -> Result<usize, SchedulerError> {
+        let concurrency_limit = self.machine_ids.len();
         let mut dispatched = 0;
-        // Reuse the in-flight dispatch buffer across pump batches. Recreating
-        // this Vec for every batch adds allocator traffic proportional to the
-        // number of yield/resume cycles rather than the worker count.
-        let mut joins: Vec<(WorkCompletionSender, RoutineJoinHandle)> =
-            Vec::with_capacity(concurrency_limit);
 
         while dispatched < max_dispatches {
             let mut exhausted = false;
