@@ -1,5 +1,5 @@
-use super::*;
 use super::context::WorkerEntry;
+use super::*;
 use std::num::NonZeroUsize;
 
 impl Routine {
@@ -88,7 +88,7 @@ impl Routine {
                     message: format!("suspended routine returned in unexpected state {state:?}"),
                 }
                 .into()),
-            },
+            },,
         }
     }
 }
