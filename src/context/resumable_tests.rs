@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::machine::MachineContext;
-use super::switch::{BoxedEntry, ResumableContext, ResumeOutcome};
+use super::resumable::{ResumableContext, ResumeOutcome};
+use super::switch::BoxedEntry;
 
 #[test]
 fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<(), Box<dyn Error>> {
