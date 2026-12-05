@@ -9,8 +9,11 @@ use super::published;
 
 #[test]
 fn scheduler_suspends_and_wakes_a_stackful_routine() -> Result<(), Box<dyn Error>> {
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     use crate::routine::{ExecutionPermit, WaitReason};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(2, 8, 8, 8)?;
@@ -23,7 +26,9 @@ fn scheduler_suspends_and_wakes_a_stackful_routine() -> Result<(), Box<dyn Error
             .expect("routine must suspend until wake");
         observed.fetch_add(1, Ordering::SeqCst);
     });
-    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
     assert!(scheduler.dispatch_one()?);
@@ -32,7 +37,10 @@ fn scheduler_suspends_and_wakes_a_stackful_routine() -> Result<(), Box<dyn Error
     assert_eq!(scheduler.queued_len()?, 0);
 
     routine.wake()?;
-    assert!(routine.wake().is_err(), "a second wake must not publish twice");
+    assert!(
+        routine.wake().is_err(),
+        "a second wake must not publish twice"
+    );
     assert!(scheduler.dispatch_one()?);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 2);
@@ -43,8 +51,11 @@ fn scheduler_suspends_and_wakes_a_stackful_routine() -> Result<(), Box<dyn Error
 
 #[test]
 fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>> {
-    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     use crate::routine::{ExecutionPermit, WaitReason};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(2, 8, 8, 8)?;
@@ -54,11 +65,15 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
         loop {
             match wake_target.state() {
                 Ok(crate::routine::RoutineState::Waiting) => {
-                    wake_target.wake().expect("wake racing with scheduler registration");
+                    wake_target
+                        .wake()
+                        .expect("wake racing with scheduler registration");
                     break;
                 }
                 Ok(crate::routine::RoutineState::Dead) => panic!("routine terminated before wait"),
-                Err(error) => panic!("routine state unavailable while racing wait registration: {error}"),
+                Err(error) => {
+                    panic!("routine state unavailable while racing wait registration: {error}")
+                }
                 _ => std::thread::yield_now(),
             }
         }
@@ -69,11 +84,15 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
         ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
         observed.fetch_add(1, Ordering::SeqCst);
     });
-    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
     assert!(scheduler.dispatch_one()?);
-    waker.join().map_err(|error| format!("waker thread panicked: {error:?}"))?;
+    waker
+        .join()
+        .map_err(|error| format!("waker thread panicked: {error:?}"))?;
     assert!(scheduler.dispatch_one()?);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
@@ -82,11 +101,11 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
     Ok(())
 }
 
-
 #[test]
-fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion() -> Result<(), Box<dyn Error>> {
-    use crate::routine::{ExecutionPermit, WaitReason, RoutineState};
+fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion()
+-> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
+    use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(1, 4, 4, 4)?;
@@ -94,23 +113,27 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion() -> Resu
     let mut item = WorkItem::new(routine.clone(), || {
         ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
     });
-    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
     assert!(scheduler.dispatch_one()?);
     assert_eq!(routine.state()?, RoutineState::Waiting);
 
     scheduler.shutdown()?;
-    assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
+    assert!(matches!(
+        completion.join(),
+        Err(WorkItemError::Cancelled(_))
+    ));
     assert_eq!(routine.state()?, RoutineState::Dead);
     Ok(())
 }
 
-
 #[test]
 fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), Box<dyn Error>> {
-    use std::sync::{mpsc, Arc};
+    use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
+    use std::sync::{Arc, mpsc};
     use std::time::Duration;
-    use crate::routine::{ExecutionPermit, WaitReason, RoutineState};
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Arc::new(Scheduler::new(2, 8, 8, 8)?);
@@ -118,7 +141,9 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
     let mut item = WorkItem::new(routine.clone(), || {
         ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
     });
-    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
     let pump_scheduler = Arc::clone(&scheduler);
@@ -138,6 +163,7 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
     assert_eq!(routine.state()?, RoutineState::Dead);
 
     scheduler.shutdown()?;
-    pump.join().map_err(|error| format!("scheduler pump panicked: {error:?}"))??;
+    pump.join()
+        .map_err(|error| format!("scheduler pump panicked: {error:?}"))??;
     Ok(())
 }
