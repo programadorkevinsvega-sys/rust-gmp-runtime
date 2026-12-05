@@ -172,11 +172,18 @@ jobs:
         run: |
           cargo bench --bench stackful_yield_resume --no-run
           cargo bench --bench stackful_suspension_scale --no-run
+      - name: Raise and record the runner VMA ceiling for one-million-stack validation
+        run: |
+          set -euo pipefail
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          sudo sysctl -w vm.max_map_count=4194304
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
       - name: Measure actual yield-resume and suspended routine cardinality
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
-          RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000"
+          RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
+          RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
         run: |
           set -euo pipefail
           {
