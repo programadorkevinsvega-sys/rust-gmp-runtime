@@ -58,6 +58,11 @@ impl WorkQueue {
     /// identity, capacity overflow, lifecycle inspection failure, or poisoned lock.
     pub fn try_push(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
         let id = item.routine_id();
+        match item.routine().has_started() {
+            Ok(true) => return Err(RejectedWorkItem::new(QueueError::RoutineAlreadyStarted(id), item)),
+            Ok(false) => {},
+            Err(error) => return Err(RejectedWorkItem::new(QueueError::Routine(error.to_string()), item)),
+        }
         let state = match item.routine().state() {
             Ok(state) => state,
             Err(error) => {
