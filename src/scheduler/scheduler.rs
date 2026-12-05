@@ -92,6 +92,7 @@ pub struct Scheduler {
     wake_sender: Sender<RoutineId>,
     wake_receiver: Mutex<Receiver<RoutineId>>,
     wake_pending: Arc<AtomicBool>,
+    wake_notifier: Arc<crate::routine::WakeNotifier>,
     waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
 }
 
@@ -146,6 +147,22 @@ impl Scheduler {
             .map_err(SchedulerError::Machine)?;
         let machine_ids = runtime.machine_ids().collect();
         let (wake_sender, wake_receiver) = mpsc::channel();
+        let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
+        let work_available = Arc::new(Condvar::new());
+        let wake_pending = Arc::new(AtomicBool::new(false));
+        let notifier_lifecycle = Arc::clone(&lifecycle);
+        let notifier_condition = Arc::clone(&work_available);
+        let notifier_pending = Arc::clone(&wake_pending);
+        let notifier_sender = wake_sender.clone();
+        let wake_notifier = Arc::new(crate::routine::WakeNotifier::new(move |id| {
+            let lifecycle = notifier_lifecycle.lock().map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
+            if lifecycle.closed { return Err("scheduler is shut down".into()); }
+            notifier_sender.send(id).map_err(|_| "scheduler wake channel is closed".to_owned())?;
+            notifier_pending.store(true, std::sync::atomic::Ordering::Release);
+            notifier_condition.notify_one();
+            drop(lifecycle);
+            Ok(())
+        }));
         Ok(Self {
             admission,
             processors,
@@ -154,14 +171,15 @@ impl Scheduler {
             next_machine: AtomicUsize::new(0),
             next_processor: AtomicUsize::new(0),
             next_source: AtomicUsize::new(0),
-            lifecycle: Arc::new(Mutex::new(Lifecycle::default())),
+            lifecycle,
             idle: Condvar::new(),
-            work_available: Arc::new(Condvar::new()),
+            work_available,
             stats: SchedulerStats::new(worker_count),
             continuations: Mutex::new(ContinuationQueue::default()),
             wake_sender,
             wake_receiver: Mutex::new(wake_receiver),
-            wake_pending: Arc::new(AtomicBool::new(false)),
+            wake_pending,
+            wake_notifier,
             waiting: Mutex::new(HashMap::new()),
         })
     }
