@@ -1,5 +1,5 @@
 use std::panic::UnwindSafe;
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
 
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
@@ -18,7 +18,7 @@ pub(super) struct DispatchTask {
     pub(super) routine: Routine,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
-    completion: Option<SyncSender<DispatchEvent>>,
+    completion: Option<ReusableSender<DispatchEvent>>,
 }
 
 impl DispatchTask {
@@ -38,7 +38,7 @@ impl DispatchTask {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: SyncSender<DispatchEvent>,
+        completion: ReusableSender<DispatchEvent>,
     ) -> Self {
         Self {
             machine_id,
@@ -55,7 +55,7 @@ impl DispatchTask {
         permit: ExecutionPermit,
         entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
     ) -> (Self, crate::machine::RoutineJoinHandle) {
-        let (completion, receiver) = mpsc::sync_channel(1);
+        let (completion, receiver) = bounded_channel(1);
         let routine_id = routine.id();
         (
             Self {
@@ -162,11 +162,11 @@ impl Drop for DispatchTask {
     }
 }
 
-pub(super) fn command_channel() -> (SyncSender<WorkerCommand>, Receiver<WorkerCommand>) {
+pub(super) fn command_channel() -> (ReusableSender<WorkerCommand>, ReusableReceiver<WorkerCommand>) {
     // This is a bounded backlog, not a routine-count limit: senders block
     // under pressure, and the scheduler retains work in its own queues. The
     // buffer is allocated once and reused instead of allocating per command.
-    mpsc::sync_channel(COMMAND_QUEUE_CAPACITY)
+    bounded_channel(COMMAND_QUEUE_CAPACITY)
 }
 
 #[cfg(test)]
