@@ -83,21 +83,18 @@ impl Scheduler {
     /// synchronization fails.
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
         loop {
-            let mut lifecycle = self
-                .lifecycle
-                .lock()
+            self.process_wakeups()?;
+            let lifecycle = self.lifecycle.lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            while !lifecycle.closed && self.queued_len()? == 0 {
-                lifecycle = self
-                    .work_available
-                    .wait(lifecycle)
+            if lifecycle.closed { return Ok(()); }
+            if self.queued_len()? == 0 {
+                let lifecycle = self.work_available.wait(lifecycle)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            }
-            if lifecycle.closed {
-                return Ok(());
+                if lifecycle.closed { return Ok(()); }
+                drop(lifecycle);
+                continue;
             }
             drop(lifecycle);
-
             match self.run_until_idle(usize::MAX) {
                 Ok(_) => {}
                 Err(SchedulerError::Shutdown) => return Ok(()),
