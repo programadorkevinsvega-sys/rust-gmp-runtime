@@ -22,6 +22,9 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
+        if self.continuation_is_queued(item.routine_id())? {
+            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
+        }
         let result = self.admission.admit_injection(item);
         if result.is_ok() {
             self.work_available.notify_one();
@@ -46,6 +49,9 @@ impl Scheduler {
         };
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
+        }
+        if self.continuation_is_queued(item.routine_id())? {
+            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
         }
         let result = self.admission.admit_global(item);
         if result.is_ok() {
@@ -82,6 +88,9 @@ impl Scheduler {
         if lifecycle.closed {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
+        if self.continuation_is_queued(item.routine_id())? {
+            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item));
+        }
         let result = match self
             .processors
             .iter()
@@ -97,5 +106,13 @@ impl Scheduler {
             self.work_available.notify_one();
         }
         result
+    }
+}
+
+impl Scheduler {
+    fn continuation_is_queued(&self, id: crate::routine::RoutineId) -> Result<bool, QueueError> {
+        self.continuations.lock()
+            .map(|queue| queue.ids.contains(&id))
+            .map_err(|error| QueueError::LockPoisoned(error.to_string()))
     }
 }
