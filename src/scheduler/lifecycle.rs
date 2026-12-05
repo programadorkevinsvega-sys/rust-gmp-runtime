@@ -175,7 +175,7 @@ impl Scheduler {
                 Ok(()) => "scheduler shut down while routine was waiting".to_owned(),
                 Err(error) => format!("scheduler shut down while routine was waiting; cancellation failed: {error}"),
             };
-            let _ = completion.send(Err(WorkItemError::Cancelled(message)));
+            drop(completion.send(Err(WorkItemError::Cancelled(message))));
         }
 
         let pending_continuations = {
