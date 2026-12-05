@@ -287,3 +287,62 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation()
     assert_eq!(scheduler.queued_len()?, 0);
     Ok(())
 }
+
+#[test]
+fn scheduler_stress_runs_many_routines_with_independent_continuations()
+-> Result<(), Box<dyn Error>> {
+    use crate::routine::ExecutionPermit;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    const ROUTINES: usize = 128;
+    const YIELDS_PER_ROUTINE: usize = 3;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let scheduler = Scheduler::new(4, 256, 256, 256)?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let mut routines = Vec::with_capacity(ROUTINES);
+    let mut completions = Vec::with_capacity(ROUTINES);
+
+    for _ in 0..ROUTINES {
+        let routine = published(&stacks)?;
+        let observed = Arc::clone(&executions);
+        let mut item = WorkItem::new(routine.clone(), move || {
+            for _ in 0..YIELDS_PER_ROUTINE {
+                observed.fetch_add(1, Ordering::Relaxed);
+                ExecutionPermit::yield_current().expect("routine continuation yield");
+            }
+            observed.fetch_add(1, Ordering::Relaxed);
+        });
+        completions.push(
+            item.take_completion_handle()
+                .ok_or("routine completion handle missing")?,
+        );
+        scheduler.submit(item)?;
+        routines.push(routine);
+    }
+
+    assert_eq!(
+        scheduler.run_until_idle(ROUTINES * (YIELDS_PER_ROUTINE + 1))?,
+        ROUTINES * (YIELDS_PER_ROUTINE + 1)
+    );
+    for completion in completions {
+        assert!(completion.join().is_ok());
+    }
+    assert_eq!(
+        executions.load(Ordering::Relaxed),
+        ROUTINES * (YIELDS_PER_ROUTINE + 1)
+    );
+    for routine in routines {
+        assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    }
+    let metrics = scheduler.metrics_snapshot()?;
+    assert_eq!(
+        metrics.dispatches.attempted,
+        ROUTINES * (YIELDS_PER_ROUTINE + 1)
+    );
+    assert_eq!(metrics.queues.continuations, 0);
+    scheduler.shutdown()?;
+    Ok(())
+}
