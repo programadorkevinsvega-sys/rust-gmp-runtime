@@ -223,6 +223,27 @@ impl Scheduler {
                             self.stats.failed();
                         } else {
                             waiting.insert(id, super::SuspendedContinuation { item, sender, join });
+                            drop(waiting);
+
+                            // A wake can race between the state check above and
+                            // registry insertion. Reconcile after publication so
+                            // consuming its channel notification early cannot lose it.
+                            if matches!(routine.state(), Ok(crate::routine::RoutineState::Runnable)) {
+                                let suspended = self.waiting.lock()
+                                    .map_err(|error| error.to_string())
+                                    .ok()
+                                    .and_then(|mut waiting| waiting.remove(&id));
+                                if let Some(suspended) = suspended {
+                                    if let Err((item, sender, join)) = self.enqueue_continuation(
+                                        suspended.item, suspended.sender, suspended.join,
+                                    ) {
+                                        self.fail_suspended(item, sender, join, "raced wake could not be published");
+                                        self.stats.failed();
+                                    } else {
+                                        self.work_available.notify_one();
+                                    }
+                                }
+                            }
                         }
                     }
                     Ok(state) => {
