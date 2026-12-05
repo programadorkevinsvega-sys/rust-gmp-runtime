@@ -127,12 +127,11 @@ impl Routine {
 
     pub(crate) fn cancel_waiting(&self) -> Result<(), RoutineError> {
         let mut lifecycle = self.inner.lock_lifecycle()?;
-        lifecycle.transition_from(
-            RoutineState::Waiting,
-            RoutineState::Dead,
-            Some(RoutineCompletion::Abandoned),
-            None,
-        )
+        let current = lifecycle.state();
+        if !matches!(current, RoutineState::Waiting | RoutineState::Runnable) {
+            return Err(RoutineError::InvalidTransition { current, requested: RoutineState::Dead });
+        }
+        lifecycle.transition(RoutineState::Dead, Some(RoutineCompletion::Abandoned), None)
     }
 
     /// Returns a routine from a managed blocking system call to the runnable set.
