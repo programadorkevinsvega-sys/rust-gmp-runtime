@@ -4,11 +4,11 @@ use std::error::Error;
 use std::fmt;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Condvar, Mutex};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use crate::routine::RoutineId;
 use crate::queue::WorkItem;
 
-use crate::machine::{MachineError, MachineId};
+use crate::machine::{DispatchEvent, MachineError, MachineId, RoutineJoinHandle};
 use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
@@ -95,6 +95,7 @@ pub struct Scheduler {
 struct ContinuationQueue {
     items: VecDeque<WorkItem>,
     ids: HashSet<RoutineId>,
+    channels: HashMap<RoutineId, (std::sync::mpsc::Sender<DispatchEvent>, RoutineJoinHandle)>,
 }
 
 struct ActiveDispatch<'scheduler> {
