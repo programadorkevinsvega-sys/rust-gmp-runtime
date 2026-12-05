@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 
-use crate::runtime::MachineProcessorManager;
 use crate::metrics::SchedulerStats;
 use crate::processor::ProcessorPool;
+use crate::runtime::MachineProcessorManager;
 
 use super::{AdmissionQueues, ContinuationQueue, Lifecycle, Scheduler, SchedulerError};
 
@@ -38,9 +38,15 @@ impl Scheduler {
         let notifier_pending = Arc::clone(&wake_pending);
         let notifier_sender = wake_sender.clone();
         let wake_notifier = Arc::new(crate::routine::WakeNotifier::new(move |id| {
-            let lifecycle = notifier_lifecycle.lock().map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
-            if lifecycle.closed { return Err("scheduler is shut down".into()); }
-            notifier_sender.send(id).map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
+            let lifecycle = notifier_lifecycle
+                .lock()
+                .map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
+            if lifecycle.closed {
+                return Err("scheduler is shut down".into());
+            }
+            notifier_sender
+                .send(id)
+                .map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
             notifier_pending.store(true, std::sync::atomic::Ordering::Release);
             notifier_condition.notify_one();
             drop(lifecycle);
@@ -65,6 +71,4 @@ impl Scheduler {
             waiting: Mutex::new(HashMap::new()),
         })
     }
-
-
 }
