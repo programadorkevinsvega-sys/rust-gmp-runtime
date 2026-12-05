@@ -118,8 +118,7 @@ fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
         // SAFETY: The active frame owns both nonaliasing contexts until resume.
         let preserved = unsafe {
             crate::context::abi_resumable_test_support::oxido_test_switch_abi_probe(
-                routine,
-                scheduler,
+                routine, scheduler,
             )
         };
         if preserved != 0b11 {
@@ -128,6 +127,8 @@ fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
     }
     #[cfg(not(test))]
     // SAFETY: Both contexts are distinct, initialized, and owned by this active frame.
-    unsafe { super::super::arch::x86_64::switch(routine, scheduler) };
+    unsafe {
+        super::super::arch::x86_64::switch(routine, scheduler)
+    };
     Ok(())
 }
