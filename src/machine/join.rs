@@ -70,6 +70,7 @@ impl Error for RoutineJoinError {
 #[derive(Debug)]
 pub(crate) enum DispatchEvent {
     Yielded(Routine, Sender<DispatchEvent>),
+    Waiting(Routine, Sender<DispatchEvent>),
     Completed(Result<(), RoutineJoinError>),
 }
 
@@ -119,7 +120,7 @@ impl RoutineJoinHandle {
     pub fn join(self) -> Result<(), RoutineJoinError> {
         match self.recv_event()? {
             DispatchEvent::Completed(result) => result,
-            DispatchEvent::Yielded(routine, sender) => {
+            DispatchEvent::Yielded(routine, sender) | DispatchEvent::Waiting(routine, sender) => {
                 drop(sender);
                 let message = match routine.discard() {
                     Ok(()) => "routine yielded outside Scheduler-managed dispatch".to_owned(),
