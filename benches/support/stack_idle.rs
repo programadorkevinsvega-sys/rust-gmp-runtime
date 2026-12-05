@@ -10,7 +10,9 @@ pub fn wait_for_no_active_stacks(
     let started = Instant::now();
     while manager.metrics()?.active_stacks != 0 {
         if started.elapsed() > Duration::from_secs(10) {
-            return Err(format!("{context}: completed routines retained active stack leases").into());
+            return Err(
+                format!("{context}: completed routines retained active stack leases").into(),
+            );
         }
         std::thread::yield_now();
     }
