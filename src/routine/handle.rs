@@ -49,7 +49,7 @@ pub(crate) struct RoutineInner {
     pub(super) stack: Mutex<StackLease>,
     pub(crate) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
-    pub(super) wake_notifier: Mutex<Option<WakeNotifier>>,
+    pub(super) wake_notifier: Mutex<Option<Arc<WakeNotifier>>>,
 }
 
 #[path = "handle/production.rs"]
@@ -135,7 +135,7 @@ impl Routine {
 
     pub(crate) fn install_wake_notifier(
         &self,
-        wake_notifier: WakeNotifier,
+        wake_notifier: Arc<WakeNotifier>,
     ) -> Result<(), RoutineError> {
         let mut slot = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
             message: format!("routine wake notifier lock poisoned: {error}"),
