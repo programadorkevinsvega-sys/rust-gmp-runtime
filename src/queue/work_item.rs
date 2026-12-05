@@ -3,7 +3,9 @@ use std::fmt;
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use super::completion::{WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult};
+use super::completion::{
+    WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult,
+};
 /// Thread-safe, one-shot entry payload carried by a WorkItem.
 pub type WorkEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
 /// A routine, its one-shot execution payload, and its completion channel.
