@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Pushes and pull_request events for the same branch share one cancellation group.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request runs independent: both events are emitted for PR branches.
+  # Only supersede an older run from the same event on the same branch.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
