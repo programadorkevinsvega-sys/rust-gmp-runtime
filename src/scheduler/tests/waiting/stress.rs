@@ -187,4 +187,3 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
     scheduler.shutdown()?;
     Ok(())
 }
-
