@@ -13,6 +13,7 @@ mod state;
 pub use context_storage::RoutineContextInfo;
 pub use error::{RoutineError, RoutinePanicPayload, RoutineRunError};
 pub use handle::Routine;
+pub(crate) use handle::WakeNotifier;
 pub use id::{RoutineId, RoutineIdError};
 pub use metadata::RoutineMetadata;
 pub use permit::ExecutionPermit;
