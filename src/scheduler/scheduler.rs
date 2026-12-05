@@ -69,11 +69,12 @@ struct Lifecycle {
 }
 
 /// Scheduler coordinating bounded admission, local queues, exclusive Routine claims,
-/// bounded stealing, and one-shot Machine dispatch.
+/// bounded stealing, and resumable Machine dispatch.
 ///
 /// Routine remains the sole lifecycle authority. The scheduler never holds its
-/// lifecycle or queue locks while claiming a Routine, dispatching to Machine,
-/// or waiting for execution to complete.
+/// lifecycle or queue locks while claiming a Routine or dispatching to Machine.
+/// A worker returns after each execution slice; Scheduler republishes yielded
+/// continuations and only resolves the original completion sender at termination.
 #[derive(Debug)]
 pub struct Scheduler {
     admission: AdmissionQueues,
@@ -148,7 +149,9 @@ impl Scheduler {
         })
     }
 
-    /// Selects one item, claims its Routine, dispatches it, and waits for its outcome.
+    /// Selects one item, claims its Routine, and dispatches one execution slice.
+    /// A yielded continuation is republished before this method returns; the
+    /// original completion handle remains pending until terminal completion.
     ///
     /// Selection rotates its first-choice source across local, injection, global,
     /// and stealing paths. Each steal inspects every other Processor at most once
