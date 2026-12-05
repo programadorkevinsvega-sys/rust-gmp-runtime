@@ -22,6 +22,14 @@ impl Routine {
         Ok(info)
     }
 
+    pub(crate) fn has_started(&self) -> Result<bool, RoutineError> {
+        let context = self.inner.lock_context()?;
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        { Ok(context.started || context.resumable.is_started()) }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        { Ok(context.started) }
+    }
+
     /// Executes one published routine entry on its owned stack.
     ///
     /// Panics are caught on the routine stack and returned with their payload.
