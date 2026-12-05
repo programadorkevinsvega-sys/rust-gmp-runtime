@@ -81,6 +81,27 @@ fn main() -> Result<(), Box<dyn Error>> {
             routines.saturating_add(8),
         )?;
 
+        // Warm the same scheduler, worker stacks, allocator and continuation path.
+        let warm_routine = Routine::new_production(&backend, RoutineMetadata::new())?;
+        warm_routine.publish()?;
+        let mut warm_item = WorkItem::new(warm_routine.clone(), || {
+            for _ in 0..2 {
+                if ExecutionPermit::yield_current().is_err() {
+                    std::process::abort();
+                }
+            }
+        });
+        let warm_completion = warm_item
+            .take_completion_handle()
+            .ok_or("missing warm-up completion handle")?;
+        scheduler.submit(warm_item)?;
+        if scheduler.run_until_idle(3)? != 3 {
+            return Err("stackful warm-up did not complete three dispatches".into());
+        }
+        warm_completion.join()?;
+        drop(warm_routine);
+        let stack_allocation_baseline = manager.metrics()?.allocations;
+
         let mut completions = Vec::with_capacity(routines);
         for _ in 0..routines {
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
@@ -132,7 +153,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             ns_per_resume_sample,
             allocation_calls,
             allocation_calls as f64 / total_resumes as f64,
-            metrics.allocations,
+            metrics.allocations.saturating_sub(stack_allocation_baseline),
             metrics.active_stacks,
             metrics.reserved_virtual_bytes,
             metrics.accessible_virtual_bytes,
