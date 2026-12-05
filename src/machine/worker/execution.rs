@@ -69,6 +69,7 @@ fn execute_task(
     match execution {
         Ok(Ok(RoutineDispatchOutcome::Completed)) => task.complete(Ok(())),
         Ok(Ok(RoutineDispatchOutcome::Yielded)) => task.yielded(),
+        Ok(Ok(RoutineDispatchOutcome::Waiting)) => task.waiting(),
         Ok(Err(error)) => task.complete(Err(RoutineJoinError::Execution(error))),
         Err(error) => {
             task.fail(machine_id, error.to_string());
