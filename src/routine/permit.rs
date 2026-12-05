@@ -30,6 +30,11 @@ impl ExecutionPermit {
 
     /// Cooperatively yields the currently executing resumable routine.
     /// The active worker permit is transitioned before control is transferred.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when called outside a resumable context or when the
+    /// routine lifecycle cannot transition to Runnable.
     pub fn yield_current() -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         { crate::context::resumable::yield_current().map_err(RoutineError::from) }
@@ -39,6 +44,10 @@ impl ExecutionPermit {
 
     /// Yields the routine back to Runnable. Outside a resumable context this
     /// preserves the lifecycle-only behavior used by scheduler bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lifecycle lock is poisoned or the routine is not Running.
     pub fn yield_to_scheduler(self) -> Result<(), RoutineError> {
         self.transition(RoutineState::Runnable, None, None)
     }
