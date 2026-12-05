@@ -10,6 +10,7 @@ impl Scheduler {
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
     ) {
+        let routine_id = join.routine_id();
         match join.recv_event() {
             Ok(DispatchEvent::Yielded(routine, sender)) => {
                 let continuation = WorkItem::from_continuation(routine, completion);
@@ -17,6 +18,7 @@ impl Scheduler {
                     self.enqueue_continuation(continuation, sender, join)
                 {
                     let (routine, entry, completion) = item.into_dispatch_parts();
+                    self.release_continuation_claim(routine.id());
                     drop(sender);
                     drop(join);
                     drop(entry);
@@ -37,6 +39,7 @@ impl Scheduler {
             }
             Ok(DispatchEvent::Waiting(routine, sender)) => {
                 let id = routine.id();
+                self.release_continuation_claim(id);
                 let item = WorkItem::from_continuation(routine.clone(), completion);
                 match routine.state() {
                     Ok(RoutineState::Runnable) => {
@@ -140,6 +143,7 @@ impl Scheduler {
                 }
             }
             Ok(DispatchEvent::Completed(result)) => {
+                self.release_continuation_claim(routine_id);
                 let outcome = match result {
                     Ok(()) => Ok(()),
                     Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
@@ -156,6 +160,7 @@ impl Scheduler {
                 drop(completion.send(outcome));
             }
             Err(error) => {
+                self.release_continuation_claim(routine_id);
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
             }
