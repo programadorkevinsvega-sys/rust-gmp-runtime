@@ -88,7 +88,7 @@ impl Routine {
         // SAFETY: The storage address remains stable for the routine lifetime.
         let resumable = unsafe { Pin::new_unchecked(resumable_storage) };
         // SAFETY: This worker holds the sole execution permit and live scheduler context.
-        let outcome = unsafe { resumable.resume(machine, &mut scheduler, initial_sp, entry, &mut permit) }
+        let outcome = unsafe { resumable.resume_with_permit(machine, &mut scheduler, initial_sp, entry, &mut permit) }
             .map_err(RoutineError::from)?;
 
         // SAFETY: The permit still owns the stable RoutineInner allocation.
