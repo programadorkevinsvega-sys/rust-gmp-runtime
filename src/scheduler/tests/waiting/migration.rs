@@ -3,7 +3,7 @@ use std::error::Error;
 use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
 
-use super::super::super::super::Scheduler;
+use super::super::super::Scheduler;
 use super::super::published;
 
 #[test]
