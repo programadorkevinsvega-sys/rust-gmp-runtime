@@ -17,10 +17,13 @@ struct Shared<T> {
     not_full: Condvar,
 }
 
+/// Multi-producer sender backed by a preallocated bounded queue. Sends block
+/// when full; queue growth and per-message heap nodes are never used.
 pub(crate) struct ReusableSender<T> {
     shared: Arc<Shared<T>>,
 }
 
+/// Single-consumer receiver paired with a reusable bounded sender.
 pub(crate) struct ReusableReceiver<T> {
     shared: Arc<Shared<T>>,
 }
@@ -30,6 +33,7 @@ pub(crate) struct SendError<T>(pub T);
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecvError;
 
+/// Creates a bounded channel whose message storage is allocated up front.
 pub(crate) fn bounded_channel<T>(capacity: usize) -> (ReusableSender<T>, ReusableReceiver<T>) {
     assert!(capacity > 0, "bounded channel capacity must be nonzero");
     let shared = Arc::new(Shared {
