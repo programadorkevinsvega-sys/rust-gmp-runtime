@@ -40,49 +40,42 @@ impl ExecutionPermit {
         self.transition(RoutineState::Runnable, None, None)
     }
 
-    /// Transition the worker-owned permit without carrying a Rust borrow over
-    /// the context switch. The pointer is valid only during the active resume.
+    /// Creates the opaque suspension hook used during this worker-owned resume.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[allow(unsafe_code)]
-    pub(crate) unsafe fn yield_from_context(permit: *mut Self) -> Result<(), RoutineError> {
-        // SAFETY: The resumable TLS guard installs this live worker-stack pointer.
-        let permit = unsafe { permit.as_mut() }.ok_or_else(|| RoutineError::ContextTransfer {
-            message: "active execution permit is unavailable".into(),
-        })?;
-        if !permit.active {
-            return Err(RoutineError::ContextTransfer {
-                message: "execution permit has already been yielded".into(),
-            });
-        }
-        let mut lifecycle = permit.inner.lock_lifecycle()?;
-        lifecycle.transition_from(RoutineState::Running, RoutineState::Runnable, None, None)?;
-        permit.active = false;
-        Ok(())
+    pub(crate) fn context_transfer_control(&mut self) -> crate::context::resumable::TransferControl {
+        crate::context::resumable::TransferControl::new(
+            (self as *mut Self).cast(),
+            Self::suspend_from_context,
+        )
     }
 
-    /// Disarms the worker permit while atomically recording a wait reason.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[allow(unsafe_code)]
-    pub(crate) unsafe fn wait_from_context(
-        permit: *mut Self,
-        reason: WaitReason,
-    ) -> Result<(), RoutineError> {
-        let permit = unsafe { permit.as_mut() }.ok_or_else(|| RoutineError::ContextTransfer {
-            message: "active execution permit is unavailable".into(),
-        })?;
+    unsafe fn suspend_from_context(
+        data: *mut (),
+        suspension: crate::context::resumable::Suspension,
+    ) -> Result<(), String> {
+        // SAFETY: Context invokes the hook only while the worker permit is live.
+        let permit = unsafe { data.cast::<Self>().as_mut() }
+            .ok_or_else(|| "active execution permit is unavailable".to_owned())?;
         if !permit.active {
-            return Err(RoutineError::ContextTransfer {
-                message: "execution permit has already been yielded".into(),
-            });
+            return Err("execution permit has already been yielded".into());
         }
-        let blocking_reason = match reason {
-            WaitReason::Synchronization => BlockingReason::Synchronization,
-            WaitReason::Io => BlockingReason::Io,
-            WaitReason::Timer => BlockingReason::Timer,
-            WaitReason::External => BlockingReason::External,
+        let (next, blocking_reason) = match suspension {
+            crate::context::resumable::Suspension::Yield => (RoutineState::Runnable, None),
+            crate::context::resumable::Suspension::Wait(reason) => {
+                let blocking = match reason {
+                    crate::context::resumable::ContextWaitReason::Synchronization => BlockingReason::Synchronization,
+                    crate::context::resumable::ContextWaitReason::Io => BlockingReason::Io,
+                    crate::context::resumable::ContextWaitReason::Timer => BlockingReason::Timer,
+                    crate::context::resumable::ContextWaitReason::External => BlockingReason::External,
+                };
+                (RoutineState::Waiting, Some(blocking))
+            }
         };
-        let mut lifecycle = permit.inner.lock_lifecycle()?;
-        lifecycle.transition_from(RoutineState::Running, RoutineState::Waiting, None, Some(blocking_reason))?;
+        let mut lifecycle = permit.inner.lock_lifecycle().map_err(|error| error.to_string())?;
+        lifecycle.transition_from(RoutineState::Running, next, None, blocking_reason)
+            .map_err(|error| error.to_string())?;
         permit.active = false;
         Ok(())
     }
@@ -92,7 +85,7 @@ impl ExecutionPermit {
     /// Call from the routine's own stack, just like yield_current.
     pub fn wait_current(reason: WaitReason) -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        { crate::context::resumable::wait_current(reason).map_err(RoutineError::from) }
+        { crate::context::resumable::wait_current(context_wait_reason(reason)).map_err(RoutineError::from) }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         { let _ = reason; Err(RoutineError::UnsupportedContextArchitecture) }
     }
@@ -116,7 +109,7 @@ impl ExecutionPermit {
     pub fn wait_for(mut self, reason: WaitReason) -> Result<(), RoutineError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
-            match crate::context::resumable::wait_current(reason) {
+            match crate::context::resumable::wait_current(context_wait_reason(reason)) {
                 Ok(()) => {
                     self.active = false;
                     Ok(())
@@ -177,6 +170,16 @@ impl ExecutionPermit {
         lifecycle.transition_from(RoutineState::Running, next, completion, blocking_reason)?;
         self.active = false;
         Ok(())
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn context_wait_reason(reason: WaitReason) -> crate::context::resumable::ContextWaitReason {
+    match reason {
+        WaitReason::Synchronization => crate::context::resumable::ContextWaitReason::Synchronization,
+        WaitReason::Io => crate::context::resumable::ContextWaitReason::Io,
+        WaitReason::Timer => crate::context::resumable::ContextWaitReason::Timer,
+        WaitReason::External => crate::context::resumable::ContextWaitReason::External,
     }
 }
 
