@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::machine::{
     MachineError, MachineId, MachineManager, MachineSnapshot, MachineWorkerBootstrap,
-    MachineWorkerLease, RoutineJoinHandle,
+    MachineWorkerLease, ReusableSender, RoutineJoinHandle,
 };
 use crate::processor::{ProcessorBinding, ProcessorId, ProcessorPool};
 use crate::routine::{ExecutionPermit, Routine};
@@ -115,7 +115,7 @@ impl MachineProcessorManager {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: std::sync::mpsc::SyncSender<crate::machine::DispatchEvent>,
+        completion: ReusableSender<crate::machine::DispatchEvent>,
     ) -> Result<(), MachineError> {
         self.machines
             .dispatch_continuation_to(machine_id, routine, permit, completion)
