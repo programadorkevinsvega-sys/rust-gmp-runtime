@@ -10,6 +10,7 @@ use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig}
 
 const DEFAULT_STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
+const MAX_ROUTINES: usize = 1_000_000;
 const DEFAULT_SCALES: &[usize] = &[1_000, 10_000, 50_000];
 
 fn process_memory_kib() -> (Option<u64>, Option<u64>) {
