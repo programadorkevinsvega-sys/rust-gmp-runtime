@@ -1,12 +1,13 @@
 use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rust_gmp_runtime::machine::RoutineJoinHandle;
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::ALLOCATION_CALLS;
+use crate::stack_idle::wait_for_no_active_stacks;
 
 pub static ROUTINES_STARTED: AtomicUsize = AtomicUsize::new(0);
 pub static ROUTINES_RESUMED: AtomicUsize = AtomicUsize::new(0);
@@ -97,13 +98,7 @@ pub fn measure_sample(
     for completion in completions {
         completion.join()?;
     }
-    let cleanup_started = Instant::now();
-    while manager.metrics()?.active_stacks != 0 {
-        if cleanup_started.elapsed() > Duration::from_secs(10) {
-            return Err("completed routines did not release their stack leases".into());
-        }
-        std::thread::yield_now();
-    }
+    wait_for_no_active_stacks(manager, "resume benchmark")?;
 
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
