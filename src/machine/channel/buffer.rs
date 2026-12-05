@@ -17,7 +17,13 @@ impl<T> QueueBuffer<T> {
 
     pub(super) fn len(&self) -> usize {
         match self {
-            Self::Single(value) => if value.is_some() { 1 } else { 0 },
+            Self::Single(value) => {
+                if value.is_some() {
+                    1
+                } else {
+                    0
+                }
+            },
             Self::Multiple(values) => values.len(),
             Self::Empty => 0,
         }
