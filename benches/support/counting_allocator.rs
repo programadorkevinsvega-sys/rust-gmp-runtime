@@ -20,6 +20,19 @@ thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
 }
 
+pub fn maybe_start_allocation_trace(
+    sample: usize,
+    starts_before: usize,
+    routines: usize,
+    resumes_before: usize,
+    started: &mut bool,
+) {
+    if sample == 0 && !*started && starts_before == routines && resumes_before > 0 {
+        start_allocation_trace(2);
+        *started = true;
+    }
+}
+
 pub fn start_allocation_trace(limit: usize) {
     let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
     output
