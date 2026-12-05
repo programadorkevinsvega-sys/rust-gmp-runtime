@@ -120,7 +120,10 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
         .join()
         .map_err(|error| format!("shutdown thread panicked: {error:?}"))??;
 
-    assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
+    assert!(matches!(
+        completion.join(),
+        Err(WorkItemError::Cancelled(_))
+    ));
     assert_eq!(routine.state()?, RoutineState::Dead);
     assert_eq!(scheduler.queued_len()?, 0);
     Ok(())
@@ -163,7 +166,7 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
 
     assert_eq!(
         scheduler.run_until_idle(ROUTINES * (YIELDS_PER_ROUTINE + 1))?,
-        (ROUTINES * (YIELDS_PER_ROUTINE + 1)) as u64
+        ROUTINES * (YIELDS_PER_ROUTINE + 1)
     );
     for completion in completions {
         assert!(completion.join().is_ok());
