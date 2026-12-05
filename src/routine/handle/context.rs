@@ -39,8 +39,7 @@ impl Routine {
         &self,
         entry: WorkerEntry,
         permit: super::super::ExecutionPermit,
-    ) -> Result<(), super::super::RoutineRunError>
-    {
+    ) -> Result<(), super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
             self.run_resumable_with_permit(entry, permit)
@@ -61,7 +60,6 @@ impl Routine {
     ) -> Result<(), super::super::RoutineRunError>
     {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
-        use crate::context::switch::BoxedEntry;
         use std::pin::Pin;
 
         if !permit.belongs_to(&self.inner) {
@@ -81,11 +79,7 @@ impl Routine {
             (machine, resumable, context.resumable.is_started())
         };
         let mut scheduler = crate::context::machine::MachineContext::empty();
-        let entry = if started {
-            None
-        } else {
-            Some(entry)
-        };
+        let entry = if started { None } else { Some(entry) };
         let initial_sp = (!started).then_some(initial_sp);
 
         // SAFETY: The permit retains the stable RoutineInner allocation.
@@ -95,12 +89,11 @@ impl Routine {
         // SAFETY: The storage address remains stable for the routine lifetime.
         let resumable = unsafe { Pin::new_unchecked(resumable_storage) };
         // SAFETY: This worker holds the sole execution permit and live scheduler context.
-        let outcome = unsafe {
-            resumable.resume(machine, &mut scheduler, initial_sp, entry)
-        }.map_err(RoutineError::from)?;
+        let outcome = unsafe { resumable.resume(machine, &mut scheduler, initial_sp, entry) }
+            .map_err(RoutineError::from)?;
 
         // SAFETY: The permit still owns the stable RoutineInner allocation.
-        let saved_stack_pointer = unsafe { (&*machine_pointer).saved_stack_pointer() };
+        let saved_stack_pointer = unsafe { (*machine_pointer).saved_stack_pointer() };
         let mut context = self.inner.lock_context()?;
         context.saved_stack_pointer = saved_stack_pointer.and_then(NonZeroUsize::new);
         drop(context);
@@ -117,7 +110,9 @@ impl Routine {
             ResumeOutcome::Yielded => {
                 drop(permit);
                 Err(RoutineError::ContextTransfer {
-                    message: "yield reached the worker before scheduler continuation handoff was enabled".into(),
+                    message:
+                        "yield reached the worker before scheduler continuation handoff was enabled"
+                            .into(),
                 }.into())
             }
         }
@@ -164,9 +159,8 @@ impl Routine {
         // SAFETY: The permit retains the stable RoutineInner allocation.
         let machine = unsafe { &mut *machine_pointer };
         // SAFETY: The worker owns the permit and the stack remains live.
-        let outcome = unsafe {
-            crate::context::switch::run_once(machine, initial_sp, entry)
-        }.map_err(RoutineError::from)?;
+        let outcome = unsafe { crate::context::switch::run_once(machine, initial_sp, entry) }
+            .map_err(RoutineError::from)?;
         // SAFETY: The permit still retains the stable RoutineInner allocation.
         let saved_stack_pointer = unsafe { (&*machine_pointer).saved_stack_pointer() };
         let mut context = self.inner.lock_context()?;
