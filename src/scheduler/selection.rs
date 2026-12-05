@@ -11,18 +11,14 @@ use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
-        if let Some(item) = self.take_continuation()? {
-            self.stats.selected(QueueSource::Global);
-            return Ok(Some((item, self.select_machine())));
-        }
         let local_index =
             self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
-        let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
+        let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 5;
 
         // Rotate the first-choice source so sustained external injection cannot
         // indefinitely starve global or Processor-local work.
-        for offset in 0..4 {
-            match (source_start + offset) % 4 {
+        for offset in 0..5 {
+            match (source_start + offset) % 5 {
                 0 => {
                     if let Some(processor) = self.processors.iter().nth(local_index) {
                         if let Some(item) = processor
@@ -77,7 +73,13 @@ impl Scheduler {
                         }
                     }
                 }
-                _ => unreachable!("source index is reduced modulo four"),
+                4 => {
+                    if let Some(item) = self.take_continuation()? {
+                        self.stats.selected(QueueSource::Continuation);
+                        return Ok(Some((item, self.select_machine())));
+                    }
+                }
+                _ => unreachable!("source index is reduced modulo five"),
             }
         }
         Ok(None)
