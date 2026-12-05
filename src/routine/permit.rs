@@ -4,7 +4,7 @@ use super::error::RoutineError;
 use super::handle::RoutineInner;
 use super::id::RoutineId;
 use super::lifecycle::RoutineLifecycle;
-use super::scheduling::{BlockingReason, WaitReason};
+use super::scheduling::BlockingReason;
 use super::state::{RoutineCompletion, RoutineState};
 
 mod transfer;
