@@ -6,12 +6,13 @@ use crate::queue::WorkCompletionSender;
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Runs the scheduler selection/dispatch loop until queues are empty or the
-    /// caller-supplied dispatch budget is exhausted.
+    /// Runs the scheduler selection/dispatch loop until runnable queues are empty or the
+    /// caller-supplied execution-slice budget is exhausted.
     ///
-    /// Work is submitted to Machine workers without joining each item first,
-    /// allowing the established native workers to execute concurrently. Pending
-    /// joins are bounded by the Machine count and all are completed before return.
+    /// Work is submitted to Machine workers without waiting for terminal routine
+    /// completion. Each worker returns a Yielded event after one execution slice;
+    /// the continuation is republished and may be assigned to another worker.
+    /// At most one event per worker is awaited at a time.
     ///
     /// # Errors
     /// Returns an error if scheduler selection or lifecycle operations fail.
