@@ -9,11 +9,12 @@ mod metadata;
 mod permit;
 mod scheduling;
 mod state;
+mod wake;
 
 pub use context_storage::RoutineContextInfo;
 pub use error::{RoutineError, RoutinePanicPayload, RoutineRunError};
 pub use handle::Routine;
-pub(crate) use handle::WakeNotifier;
+pub(crate) use wake::WakeNotifier;
 pub use id::{RoutineId, RoutineIdError};
 pub use metadata::RoutineMetadata;
 pub use permit::ExecutionPermit;
