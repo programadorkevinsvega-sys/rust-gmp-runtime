@@ -58,8 +58,7 @@ impl Scheduler {
                             }
                         };
                         match waiting.entry(id) {
-                            std::collections::hash_map::Entry::Occupied(entry) => {
-                                drop(entry);
+                            std::collections::hash_map::Entry::Occupied(_) => {
                                 drop(waiting);
                                 self.fail_suspended(
                                     item,
