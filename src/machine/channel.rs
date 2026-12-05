@@ -172,10 +172,7 @@ fn lock_state<T>(shared: &Shared<T>) -> MutexGuard<'_, State<T>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn wait<'a, T>(
-    condition: &Condvar,
-    state: MutexGuard<'a, State<T>>,
-) -> MutexGuard<'a, State<T>> {
+fn wait<'a, T>(condition: &Condvar, state: MutexGuard<'a, State<T>>) -> MutexGuard<'a, State<T>> {
     condition
         .wait(state)
         .unwrap_or_else(std::sync::PoisonError::into_inner)
