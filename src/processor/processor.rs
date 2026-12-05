@@ -112,6 +112,7 @@ impl Processor {
                     | QueueError::UnknownProcessor(_)
                     | QueueError::InvalidCapacity
                     | QueueError::Full { .. }
+                    | QueueError::RoutineAlreadyStarted(_)
                     | QueueError::Routine(_)
                     | QueueError::LockPoisoned(_)
                     | QueueError::InvariantViolation(_) => ProcessorError::Queue(error),
