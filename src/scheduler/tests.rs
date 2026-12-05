@@ -202,6 +202,29 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
     Ok(())
 }
 
+
+#[test]
+fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion() -> Result<(), Box<dyn Error>> {
+    use crate::routine::{ExecutionPermit, WaitReason, RoutineState};
+    use crate::queue::WorkItemError;
+
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    let routine = published(&stacks)?;
+    let mut item = WorkItem::new(routine.clone(), || {
+        ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
+    });
+    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+    scheduler.submit(item)?;
+    assert!(scheduler.dispatch_one()?);
+    assert_eq!(routine.state()?, RoutineState::Waiting);
+
+    scheduler.shutdown()?;
+    assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
+    assert_eq!(routine.state()?, RoutineState::Dead);
+    Ok(())
+}
+
 #[test]
 fn scheduler_for_host_uses_reported_parallelism() -> Result<(), Box<dyn Error>> {
     let expected_workers = std::thread::available_parallelism()?.get();
