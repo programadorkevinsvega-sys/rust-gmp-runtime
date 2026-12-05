@@ -152,6 +152,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Worker TLS destructors and this thread's explicit flush apply the
         // configured warm-span retention policy before the pressure trim.
         let flushed_local_slots = backend.flush_current_thread_cache()?;
+        // Drop the scheduler before attributing post-shutdown RSS to the stack
+        // allocator: its bounded queues retain their capacity until Scheduler drops.
+        drop(scheduler);
         let after_shutdown = manager.metrics()?;
         let (rss_after_shutdown_kib, vmsize_after_shutdown_kib) = process_memory_kib();
         let trim_started = Instant::now();
@@ -161,8 +164,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (rss_trimmed_kib, vmsize_trimmed_kib) = process_memory_kib();
         let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
         let after_pressure_trim = manager.metrics()?;
+        let (rss_after_pressure_trim_kib, vmsize_after_pressure_trim_kib) = process_memory_kib();
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} rss_before_worker_teardown_kib={rss_completion_kib:?} vmsize_before_worker_teardown_kib={vmsize_completion_kib:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} rss_after_worker_shutdown_kib={rss_after_shutdown_kib:?} vmsize_after_worker_shutdown_kib={vmsize_after_shutdown_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} rss_before_worker_teardown_kib={rss_completion_kib:?} vmsize_before_worker_teardown_kib={vmsize_completion_kib:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} rss_after_worker_shutdown_kib={rss_after_shutdown_kib:?} vmsize_after_worker_shutdown_kib={vmsize_after_shutdown_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} rss_after_pressure_trim_kib={rss_after_pressure_trim_kib:?} vmsize_after_pressure_trim_kib={vmsize_after_pressure_trim_kib:?}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
