@@ -50,6 +50,7 @@ impl Scheduler {
                 }
             }
 
+            let had_inflight = !joins.is_empty();
             for (completion, join) in joins {
                 self.complete_dispatch(completion, join);
             }
@@ -57,7 +58,7 @@ impl Scheduler {
             if let Some(error) = selection_error {
                 return Err(error);
             }
-            if exhausted {
+            if exhausted && (!had_inflight || self.queued_len()? == 0) {
                 break;
             }
         }
