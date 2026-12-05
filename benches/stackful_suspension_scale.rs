@@ -139,6 +139,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             .filter(|dispatches| **dispatches > 0)
             .count();
         drop(routines);
+        // Completion events are published before DispatchTask drops its final
+        // Routine clone; wait for those worker-side lease drops before sampling.
+        let cleanup_started = Instant::now();
+        while manager.metrics()?.active_stacks != 0 {
+            if cleanup_started.elapsed() > std::time::Duration::from_secs(10) {
+                return Err(format!("scale {count}: completed routines retained active stack leases").into());
+            }
+            std::thread::yield_now();
+        }
         // Capture the idle allocator while worker-local caches still exist.
         let after_completion = manager.metrics()?;
         let (rss_completion_kib, vmsize_completion_kib) = process_memory_kib();
