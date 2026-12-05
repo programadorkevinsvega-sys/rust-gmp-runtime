@@ -114,16 +114,16 @@ pub fn measure_sample(
         initial_allocation_calls,
         resume_allocation_calls,
         resume_allocation_calls as f64 / total_resumes as f64,
-        metrics.allocations.saturating_sub(stack_allocation_baseline),
+        metrics
+            .allocations
+            .saturating_sub(stack_allocation_baseline),
         metrics.active_stacks,
         metrics.reserved_virtual_bytes,
         metrics.accessible_virtual_bytes,
         metrics.global_free_slots + metrics.local_free_slots,
     );
 
-    if let (Some(mut latencies), Some(mut allocations)) =
-        (resume_latency_ns, resume_allocations)
-    {
+    if let (Some(mut latencies), Some(mut allocations)) = (resume_latency_ns, resume_allocations) {
         latencies.sort_unstable();
         allocations.sort_unstable();
         println!(
