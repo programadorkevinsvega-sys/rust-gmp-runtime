@@ -1,7 +1,8 @@
+use super::super::Scheduler;
+
 use crate::machine::{DispatchEvent, RoutineJoinError, RoutineJoinHandle};
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 use crate::routine::RoutineState;
-use super::super::Scheduler;
 
 impl Scheduler {
     pub(in crate::scheduler) fn complete_dispatch(
@@ -142,9 +143,7 @@ impl Scheduler {
             Ok(DispatchEvent::Completed(result)) => {
                 let outcome = match result {
                     Ok(()) => Ok(()),
-                    Err(RoutineJoinError::Execution(error)) => {
-                        Err(WorkItemError::Execution(error))
-                    }
+                    Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
                     Err(error @ RoutineJoinError::WorkerFailed { .. })
                     | Err(error @ RoutineJoinError::CompletionLost { .. }) => {
                         Err(WorkItemError::WorkerFailed(error.to_string()))
@@ -159,9 +158,7 @@ impl Scheduler {
             }
             Err(error) => {
                 self.stats.failed();
-                drop(completion.send(Err(WorkItemError::WorkerFailed(
-                    error.to_string(),
-                ))));
+                drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
             }
         }
     }
