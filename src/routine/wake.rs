@@ -14,7 +14,7 @@ impl WakeNotifier {
         Self { callback: Arc::new(callback) }
     }
 
-    fn notify(&self, id: RoutineId) -> Result<(), String> {
+    pub(super) fn notify(&self, id: RoutineId) -> Result<(), String> {
         (self.callback)(id)
     }
 }
