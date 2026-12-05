@@ -39,6 +39,8 @@ pub struct QueueDepths {
     pub global: usize,
     /// Number of items waiting in the injection queue.
     pub injection: usize,
+    /// Number of scheduler-owned suspended continuations awaiting another slice.
+    pub continuations: usize,
     /// Sum of all sampled queue lengths.
     pub total: usize,
 }
