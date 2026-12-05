@@ -11,14 +11,7 @@ impl Scheduler {
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
-    ) -> Result<
-        (),
-        (
-            WorkItem,
-            ReusableSender<DispatchEvent>,
-            RoutineJoinHandle,
-        ),
-    > {
+    ) -> Result<(), (WorkItem, ReusableSender<DispatchEvent>, RoutineJoinHandle)> {
         let id = item.routine_id();
         let _lifecycle = match self.lifecycle.lock() {
             Ok(lifecycle) => lifecycle,
@@ -94,10 +87,7 @@ impl Scheduler {
     pub(super) fn take_continuation_channel(
         &self,
         id: crate::routine::RoutineId,
-    ) -> Option<(
-        ReusableSender<DispatchEvent>,
-        RoutineJoinHandle,
-    )> {
+    ) -> Option<(ReusableSender<DispatchEvent>, RoutineJoinHandle)> {
         let mut queue = self.continuations.lock().ok()?;
         let entry = queue.entries.get_mut(&id)?;
         let join = entry.join.take()?;
