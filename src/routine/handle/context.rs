@@ -1,5 +1,8 @@
 use super::*;
 use std::num::NonZeroUsize;
+use std::panic::UnwindSafe;
+
+type WorkerEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
 
 impl Routine {
     /// Returns context storage and stack bounds without claiming execution.
@@ -32,13 +35,11 @@ impl Routine {
         self.run_once_inner(entry, None)
     }
 
-    pub(crate) fn run_once_with_permit<F>(
+    pub(crate) fn run_once_with_permit(
         &self,
-        entry: F,
+        entry: WorkerEntry,
         permit: super::super::ExecutionPermit,
     ) -> Result<(), super::super::RoutineRunError>
-    where
-        F: FnOnce() + Send + std::panic::UnwindSafe + 'static,
     {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
@@ -53,13 +54,11 @@ impl Routine {
     // The RoutineInner Arc fixes both context addresses; the permit keeps it alive.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[allow(unsafe_code)]
-    fn run_resumable_with_permit<F>(
+    fn run_resumable_with_permit(
         &self,
-        entry: F,
+        entry: WorkerEntry,
         permit: super::super::ExecutionPermit,
     ) -> Result<(), super::super::RoutineRunError>
-    where
-        F: FnOnce() + Send + std::panic::UnwindSafe + 'static,
     {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
         use crate::context::switch::BoxedEntry;
@@ -85,7 +84,7 @@ impl Routine {
         let entry = if started {
             None
         } else {
-            Some(Box::new(entry) as BoxedEntry)
+            Some(entry)
         };
         let initial_sp = (!started).then_some(initial_sp);
 
