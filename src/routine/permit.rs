@@ -25,14 +25,38 @@ impl ExecutionPermit {
         self.inner.id
     }
 
-    /// Yields the routine back to the runnable state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
+    /// Cooperatively yields the currently executing resumable routine.
+    /// The active worker permit is transitioned before control is transferred.
+    pub fn yield_current() -> Result<(), RoutineError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        { crate::context::resumable::yield_current().map_err(RoutineError::from) }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        { Err(RoutineError::UnsupportedContextArchitecture) }
+    }
+
+    /// Yields the routine back to Runnable. Outside a resumable context this
+    /// preserves the lifecycle-only behavior used by scheduler bookkeeping.
     pub fn yield_to_scheduler(self) -> Result<(), RoutineError> {
         self.transition(RoutineState::Runnable, None, None)
+    }
+
+    /// Transition the worker-owned permit without carrying a Rust borrow over
+    /// the context switch. The pointer is valid only during the active resume.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) unsafe fn yield_from_context(permit: *mut Self) -> Result<(), RoutineError> {
+        // SAFETY: The resumable TLS guard installs this live worker-stack pointer.
+        let permit = unsafe { permit.as_mut() }.ok_or_else(|| RoutineError::ContextTransfer {
+            message: "active execution permit is unavailable".into(),
+        })?;
+        if !permit.active {
+            return Err(RoutineError::ContextTransfer {
+                message: "execution permit has already been yielded".into(),
+            });
+        }
+        let mut lifecycle = permit.inner.lock_lifecycle()?;
+        lifecycle.transition_from(RoutineState::Running, RoutineState::Runnable, None, None)?;
+        permit.active = false;
+        Ok(())
     }
 
     /// Suspends the routine while a runtime-managed operation is pending.
