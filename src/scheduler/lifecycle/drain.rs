@@ -57,8 +57,7 @@ impl Scheduler {
                 .continuations
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            queue.ids.clear();
-            queue.channels.clear();
+            queue.entries.clear();
             queue.items.drain(..).collect::<Vec<_>>()
         };
         for item in pending_continuations {
