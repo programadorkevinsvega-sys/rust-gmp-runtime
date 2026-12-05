@@ -52,7 +52,6 @@ impl ExecutionPermit {
         self.transition(RoutineState::Runnable, None, None)
     }
 
-
     /// Marks the routine as executing an explicitly managed blocking syscall.
     ///
     /// # Errors
