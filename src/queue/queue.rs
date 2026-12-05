@@ -5,13 +5,11 @@ use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Instant;
-
 #[derive(Debug, Default)]
 struct QueueInner {
     items: VecDeque<WorkItem>,
     ids: HashSet<RoutineId>,
 }
-
 /// Cumulative synchronization measurements for one queue.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueLockMetrics {
@@ -24,7 +22,6 @@ pub struct QueueLockMetrics {
     /// Longest observed wait after a contended try-lock since queue creation.
     pub wait_ns_max: u64,
 }
-
 /// Bounded FIFO queue with duplicate protection and ownership-preserving rejection.
 #[derive(Debug)]
 pub struct WorkQueue {
