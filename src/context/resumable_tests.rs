@@ -90,7 +90,8 @@ extern "C" fn resumable_yield_callback() {
 }
 
 #[test]
-fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers() -> Result<(), Box<dyn Error>> {
+fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers()
+-> Result<(), Box<dyn Error>> {
     use std::sync::atomic::AtomicUsize;
 
     let mut stack = vec![0_u8; 64 * 1024];
