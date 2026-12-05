@@ -84,14 +84,19 @@ pub(crate) fn wait_current(reason: WaitReason) -> Result<(), ContextError> {
 fn suspend_current(suspension: Suspension) -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
     let control_pointer = CURRENT_CONTROL.with(std::cell::Cell::get);
-    if frame_pointer.is_null() || control_pointer.is_null() {
+    if frame_pointer.is_null() {
         return Err(ContextError::NoCurrentRoutine);
     }
 
-    // SAFETY: CURRENT_CONTROL is installed by the active resume guard and points to
-    // the worker-owned transfer hook, which remains live until this stack switches.
-    // The type-erased hook keeps Context independent from Routine and Stack.
-    unsafe { &mut *control_pointer }.apply(suspension)?;
+    // Context-level callers may resume without a runtime lifecycle owner. In
+    // that mode yielding only transfers the stack; production workers install
+    // a control hook to atomically update the routine lifecycle before switch.
+    if !control_pointer.is_null() {
+        // SAFETY: CURRENT_CONTROL is installed by the active resume guard and points to
+        // the worker-owned transfer hook, which remains live until this stack switches.
+        // The type-erased hook keeps Context independent from Routine and Stack.
+        unsafe { &mut *control_pointer }.apply(suspension)?;
+    }
 
     // SAFETY: The TLS guard owns the pinned frame for this transfer.
     let frame = unsafe { &mut *frame_pointer };
