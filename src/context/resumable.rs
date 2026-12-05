@@ -57,6 +57,24 @@ impl ResumableContext {
         scheduler: &mut MachineContext,
         initial_stack_pointer: Option<usize>,
         entry: Option<BoxedEntry>,
+    ) -> Result<ResumeOutcome, ContextError> {
+        // SAFETY: this compatibility entry point is used by context-level
+        // tests and callers without a lifecycle owner.
+        unsafe { self.resume_with_permit(machine, scheduler, initial_stack_pointer, entry, std::ptr::null_mut()) }
+    }
+
+    /// Resume while associating the worker-owned execution permit with this
+    /// worker-local context transfer.
+    ///
+    /// # Safety
+    /// Same requirements as resume; a non-null permit must remain owned by the
+    /// worker stack until this call returns.
+    pub(crate) unsafe fn resume_with_permit(
+        self: Pin<&mut Self>,
+        machine: &mut MachineContext,
+        scheduler: &mut MachineContext,
+        initial_stack_pointer: Option<usize>,
+        entry: Option<BoxedEntry>,
         permit: *mut crate::routine::ExecutionPermit,
     ) -> Result<ResumeOutcome, ContextError> {
         // SAFETY: Pin guarantees the frame address remains stable; the caller
@@ -127,7 +145,7 @@ struct CurrentFrameGuard(*mut SwitchFrame);
 impl CurrentFrameGuard {
     fn install(frame: *mut SwitchFrame, permit: *mut crate::routine::ExecutionPermit) -> Result<Self, ContextError> {
         CURRENT_FRAME.with(|current| {
-            if !current.get().is_null() || permit.is_null() { return Err(ContextError::NestedContextResume); }
+            if !current.get().is_null() { return Err(ContextError::NestedContextResume); }
             current.set(frame);
             CURRENT_PERMIT.with(|slot| slot.set(permit));
             Ok(Self(frame))
@@ -156,8 +174,11 @@ pub(crate) fn yield_current() -> Result<(), ContextError> {
 
     // The temporary mutable access ends before switching stacks. The worker
     // retains ownership of the permit and its Drop observes active=false.
-    unsafe { crate::routine::ExecutionPermit::yield_from_context(permit_pointer) }
-        .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
+    if !permit_pointer.is_null() {
+        // SAFETY: The active worker guard installed this live permit pointer.
+        unsafe { crate::routine::ExecutionPermit::yield_from_context(permit_pointer) }
+            .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
+    }
 
     // SAFETY: The TLS guard owns the pinned frame for this transfer.
     let frame = unsafe { &mut *frame_pointer };
