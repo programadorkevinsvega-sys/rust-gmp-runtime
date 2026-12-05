@@ -314,19 +314,25 @@ impl Scheduler {
 
     pub(super) fn process_wakeups(&self) -> Result<(), SchedulerError> {
         self.wake_pending.swap(false, std::sync::atomic::Ordering::AcqRel);
-        let ids = {
-            let receiver = self.wake_receiver.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            receiver.try_iter().collect::<Vec<_>>()
-        };
-        for id in ids {
+        loop {
+            let id = {
+                let receiver = self.wake_receiver.lock()
+                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+                receiver.try_recv().ok()
+            };
+            let Some(id) = id else { break; };
             let suspended = self.waiting.lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
                 .remove(&id);
             if let Some(suspended) = suspended {
-                if let Err((item, sender, join)) = self.enqueue_continuation(suspended.item, suspended.sender, suspended.join) {
+                if let Err((item, sender, join)) = self.enqueue_continuation(
+                    suspended.item, suspended.sender, suspended.join,
+                ) {
                     self.fail_suspended(item, sender, join, "woken continuation could not be published");
                     self.stats.failed();
-                } else { self.work_available.notify_one(); }
+                } else {
+                    self.work_available.notify_one();
+                }
             }
         }
         Ok(())
