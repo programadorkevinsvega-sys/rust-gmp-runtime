@@ -1,7 +1,7 @@
 use crate::machine::{DispatchEvent, RoutineJoinError, RoutineJoinHandle};
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
-use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
+use super::super::{Scheduler, SuspendedContinuation};
 
 impl Scheduler {
     pub(super) fn complete_dispatch(
@@ -51,7 +51,7 @@ impl Scheduler {
                             self.fail_suspended(item, sender, join, "duplicate suspended routine registration");
                             self.stats.failed();
                         } else {
-                            waiting.insert(id, super::SuspendedContinuation { item, sender, join });
+                            waiting.insert(id, super::super::SuspendedContinuation { item, sender, join });
                             drop(waiting);
 
                             // A wake can race between the state check above and
