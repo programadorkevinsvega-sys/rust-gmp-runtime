@@ -8,7 +8,7 @@ mod counting_allocator;
 use counting_allocator::ALLOCATION_CALLS;
 use std::error::Error;
 use std::hint::black_box;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
@@ -22,6 +22,10 @@ const MAX_ROUTINES: usize = 100_000;
 const YIELDS_PER_ROUTINE: usize = 32;
 const STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
+
+static ROUTINES_STARTED: AtomicUsize = AtomicUsize::new(0);
+static ROUTINES_RESUMED: AtomicUsize = AtomicUsize::new(0);
+static ROUTINES_COMPLETED: AtomicUsize = AtomicUsize::new(0);
 
 fn percentile(sorted: &[u128], percentile: usize) -> u128 {
     let rank = sorted.len().saturating_mul(percentile).div_ceil(100);
@@ -79,12 +83,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
             routine.publish()?;
             let mut item = WorkItem::new(routine, || {
+                ROUTINES_STARTED.fetch_add(1, Ordering::Relaxed);
                 for _ in 0..YIELDS_PER_ROUTINE {
                     if ExecutionPermit::yield_current().is_err() {
                         std::process::abort();
                     }
+                    ROUTINES_RESUMED.fetch_add(1, Ordering::Relaxed);
                     black_box(());
                 }
+                ROUTINES_COMPLETED.fetch_add(1, Ordering::Relaxed);
             });
             completions.push(
                 item.take_completion_handle()
@@ -93,48 +100,96 @@ fn main() -> Result<(), Box<dyn Error>> {
             scheduler.submit(item)?;
         }
 
-        // Warm the allocator and worker dispatch paths outside the timed window.
+        // Count starts and resumed dispatches separately. Allocation and
+        // latency samples below include only continuations, not first entry.
+        ROUTINES_STARTED.store(0, Ordering::Relaxed);
+        ROUTINES_RESUMED.store(0, Ordering::Relaxed);
+        ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
         let expected_dispatches = routines * (YIELDS_PER_ROUTINE + 1);
-        let mut dispatch_latency_ns =
-            (sample == 0).then(|| Vec::with_capacity(expected_dispatches));
+        let total_resumes = routines * YIELDS_PER_ROUTINE;
+        let mut resume_latency_ns =
+            (sample == 0).then(|| Vec::with_capacity(total_resumes));
+        let mut resume_allocations =
+            (sample == 0).then(|| Vec::with_capacity(total_resumes));
         let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
         let started = Instant::now();
+        let mut initial_dispatches = 0;
+        let mut resumed_dispatches = 0;
+        let mut initial_allocation_calls = 0usize;
+        let mut resume_allocation_calls = 0usize;
+        let mut resume_elapsed_ns = 0u128;
         for dispatch in 0..expected_dispatches {
+            let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
+            let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
+            let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
             let dispatch_started = Instant::now();
             let dispatched = scheduler.run_until_idle(1)?;
             let latency = dispatch_started.elapsed().as_nanos();
+            let allocations = ALLOCATION_CALLS
+                .load(Ordering::Relaxed)
+                .saturating_sub(allocations_before);
             if dispatched != 1 {
                 return Err(format!(
                     "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
                 )
                 .into());
             }
-            if let Some(latencies) = dispatch_latency_ns.as_mut() {
-                latencies.push(latency);
+            if ROUTINES_RESUMED.load(Ordering::Relaxed) > resumes_before {
+                resumed_dispatches += 1;
+                resume_elapsed_ns += latency;
+                resume_allocation_calls = resume_allocation_calls.saturating_add(allocations);
+                if let Some(latencies) = resume_latency_ns.as_mut() {
+                    latencies.push(latency);
+                }
+                if let Some(counts) = resume_allocations.as_mut() {
+                    counts.push(allocations as u128);
+                }
+            } else if ROUTINES_STARTED.load(Ordering::Relaxed) > starts_before {
+                initial_dispatches += 1;
+                initial_allocation_calls =
+                    initial_allocation_calls.saturating_add(allocations);
+            } else {
+                return Err(format!(
+                    "sample {sample}: dispatch {dispatch} was neither a start nor a resume"
+                )
+                .into());
             }
         }
         let elapsed = started.elapsed();
-        let dispatched = expected_dispatches;
         let allocation_calls = ALLOCATION_CALLS
             .load(Ordering::Relaxed)
             .saturating_sub(allocation_baseline);
+        if initial_dispatches != routines
+            || resumed_dispatches != total_resumes
+            || ROUTINES_COMPLETED.load(Ordering::Relaxed) != routines
+            || allocation_calls != initial_allocation_calls + resume_allocation_calls
+        {
+            return Err(format!(
+                "sample {sample}: starts={initial_dispatches}/{routines} resumes={resumed_dispatches}/{total_resumes} completed={} allocator_calls={allocation_calls} classified={}",
+                ROUTINES_COMPLETED.load(Ordering::Relaxed),
+                initial_allocation_calls + resume_allocation_calls
+            )
+            .into());
+        }
         for completion in completions {
             completion.join()?;
         }
 
-        let total_resumes = routines * YIELDS_PER_ROUTINE;
-        let ns_per_resume_sample = elapsed.as_nanos() / total_resumes as u128;
+        let ns_per_resume_sample = resume_elapsed_ns / total_resumes as u128;
         ns_per_resume.push(ns_per_resume_sample);
         let metrics = manager.metrics()?;
         println!(
-            "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls={} allocator_calls_per_resume={:.6} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+            "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
             elapsed.as_nanos(),
-            dispatched,
-            total_resumes,
-            elapsed.as_nanos() / dispatched as u128,
+            expected_dispatches,
+            initial_dispatches,
+            resumed_dispatches,
+            elapsed.as_nanos() / expected_dispatches as u128,
             ns_per_resume_sample,
             allocation_calls,
-            allocation_calls as f64 / total_resumes as f64,
+            initial_allocation_calls,
+            resume_allocation_calls,
+            resume_allocation_calls as f64 / total_resumes as f64,
             metrics
                 .allocations
                 .saturating_sub(stack_allocation_baseline),
@@ -145,14 +200,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
 
         scheduler.shutdown()?;
-        if let Some(mut latencies) = dispatch_latency_ns {
+        if let (Some(mut latencies), Some(mut allocations)) =
+            (resume_latency_ns, resume_allocations)
+        {
             latencies.sort_unstable();
+            allocations.sort_unstable();
             let p50 = percentile(&latencies, 50);
             let p95 = percentile(&latencies, 95);
             let p99 = percentile(&latencies, 99);
             let max_observed = latencies[latencies.len() - 1];
+            let alloc_p50 = percentile(&allocations, 50);
+            let alloc_p95 = percentile(&allocations, 95);
+            let alloc_p99 = percentile(&allocations, 99);
+            let alloc_max = allocations[allocations.len() - 1];
             println!(
-                "stackful_yield_resume_dispatch_latency sample={sample} unit=dispatch_ns count={} percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_observed={max_observed}",
+                "stackful_yield_resume_resume_distribution sample={sample} count={} latency_unit=dispatch_ns percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_latency_observed={max_observed} allocation_calls_p50={alloc_p50} allocation_calls_p95={alloc_p95} allocation_calls_p99={alloc_p99} allocation_calls_max={alloc_max}",
                 latencies.len()
             );
         }
