@@ -75,6 +75,31 @@ impl RoutineLifecycle {
         self.transition(requested, completion, blocking_reason)
     }
 
+    /// Applies a lifecycle transition and an external publication while the
+    /// lifecycle lock remains held. If publication fails, restore the complete
+    /// pre-transition snapshot before another worker can claim the routine.
+    pub(super) fn transition_from_with_rollback<F>(
+        &mut self,
+        expected: RoutineState,
+        requested: RoutineState,
+        completion: Option<RoutineCompletion>,
+        blocking_reason: Option<BlockingReason>,
+        publish: F,
+    ) -> Result<(), RoutineError>
+    where
+        F: FnOnce() -> Result<(), String>,
+    {
+        let previous_state = self.state;
+        let previous_scheduling = self.scheduling;
+        self.transition_from(expected, requested, completion, blocking_reason)?;
+        if let Err(message) = publish() {
+            self.state = previous_state;
+            self.scheduling = previous_scheduling;
+            return Err(RoutineError::ContextTransfer { message });
+        }
+        Ok(())
+    }
+
     pub(super) fn abandon(&mut self) -> Result<(), RoutineError> {
         self.transition(RoutineState::Dead, Some(RoutineCompletion::Abandoned), None)
     }
