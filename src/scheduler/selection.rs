@@ -145,10 +145,13 @@ impl Scheduler {
             Ok(DispatchEvent::Yielded(routine)) => {
                 let continuation = WorkItem::from_continuation(routine, completion);
                 if let Err(item) = self.enqueue_continuation(continuation) {
-                    let (_, _, completion) = item.into_dispatch_parts();
-                    drop(completion.send(Err(WorkItemError::WorkerFailed(
-                        "continuation was already published to the scheduler".into(),
-                    ))));
+                    let (routine, entry, completion) = item.into_dispatch_parts();
+                    drop(entry);
+                    let detail = match routine.discard() {
+                        Ok(()) => "continuation could not be republished (duplicate or scheduler shutdown)".to_owned(),
+                        Err(error) => format!("continuation republish failed and routine rollback failed: {error}"),
+                    };
+                    drop(completion.send(Err(WorkItemError::WorkerFailed(detail))));
                     self.stats.failed();
                 } else {
                     self.work_available.notify_one();
