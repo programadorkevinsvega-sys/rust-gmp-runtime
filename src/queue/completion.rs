@@ -27,7 +27,9 @@ impl fmt::Display for WorkItemError {
             Self::WorkerFailed(message) => write!(f, "work item worker failed: {message}"),
             Self::Cancelled(message) => write!(f, "work item cancelled: {message}"),
             Self::CompletionLost => f.write_str("work item completion was lost"),
-            Self::MissingExecutionPayload => f.write_str("work item continuation has no initial execution payload"),
+            Self::MissingExecutionPayload => {
+                f.write_str("work item continuation has no initial execution payload")
+            }
         }
     }
 }
@@ -35,7 +37,10 @@ impl Error for WorkItemError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Execution(error) => Some(error),
-            Self::WorkerFailed(_) | Self::Cancelled(_) | Self::CompletionLost | Self::MissingExecutionPayload => None,
+            Self::WorkerFailed(_)
+            | Self::Cancelled(_)
+            | Self::CompletionLost
+            | Self::MissingExecutionPayload => None,
         }
     }
 }
