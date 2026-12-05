@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
