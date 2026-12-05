@@ -13,14 +13,14 @@ use std::time::Instant;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{
-    GoInspiredStackManager, StackBackend, StackConfig,
-};
+use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
 
 struct CountingSystem;
 
 static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
 
+// SAFETY: This allocator forwards every operation unchanged to System and only
+// adds a relaxed atomic counter for successful allocation/reallocation calls.
 unsafe impl GlobalAlloc for CountingSystem {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: Forward the allocator contract and layout unchanged to System.
