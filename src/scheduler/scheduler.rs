@@ -105,7 +105,7 @@ struct SuspendedContinuation {
 
 #[derive(Debug)]
 struct ContinuationEntry {
-    sender: SyncSender<DispatchEvent>,
+    sender: ReusableSender<DispatchEvent>,
     join: Option<RoutineJoinHandle>,
     queued: bool,
 }
