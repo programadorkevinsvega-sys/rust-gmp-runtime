@@ -4,6 +4,8 @@
 //! saved instruction pointer and stack of the same Routine.
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
+#[path = "support/stack_idle.rs"]
+mod stack_idle;
 #[path = "support/resume_metrics.rs"]
 mod resume_metrics;
 
