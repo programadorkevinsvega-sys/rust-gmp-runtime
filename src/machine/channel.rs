@@ -180,5 +180,4 @@ fn wait<'a, T>(
 }
 
 #[cfg(test)]
-#[path = "channel/tests.rs"]
 mod tests;
