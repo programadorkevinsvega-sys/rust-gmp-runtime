@@ -36,16 +36,18 @@ fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<()
     // SAFETY: the Vec owns a stable stack; contexts are distinct and live;
     // the continuation is pinned and all transfers are sequential.
     let first = unsafe {
-        context.as_mut().resume(
-            &mut machine, &mut scheduler, Some(initial_sp), Some(entry)
-        )?
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, Some(initial_sp), Some(entry))?
     };
     assert!(matches!(first, ResumeOutcome::Yielded));
     assert_eq!(progress.load(Ordering::Acquire), 1);
 
     // SAFETY: same live stack and contexts; this resumes the saved continuation.
     let second = unsafe {
-        context.as_mut().resume(&mut machine, &mut scheduler, None, None)?
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, None, None)?
     };
     assert!(matches!(second, ResumeOutcome::Yielded));
     assert_eq!(progress.load(Ordering::Acquire), 2);
@@ -61,7 +63,11 @@ fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<()
 
     // SAFETY: a completed context is rejected before any transfer.
     assert!(matches!(
-        unsafe { context.as_mut().resume(&mut machine, &mut scheduler, None, None) },
+        unsafe {
+            context
+                .as_mut()
+                .resume(&mut machine, &mut scheduler, None, None)
+        },
         Err(super::ContextError::ContextAlreadyFinished)
     ));
     Ok(())
