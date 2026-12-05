@@ -51,6 +51,7 @@ impl ResumableContext {
     /// # Safety
     ///
     /// Keep storage pinned, live, stable, non-overlapping and exclusively owned.
+    #[cfg(test)]
     pub(crate) unsafe fn resume(
         self: Pin<&mut Self>,
         machine: &mut MachineContext,
