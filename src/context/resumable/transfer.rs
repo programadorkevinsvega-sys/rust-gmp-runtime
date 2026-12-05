@@ -1,5 +1,4 @@
 use super::super::error::ContextError;
-use super::super::machine::MachineContext;
 use super::super::switch::{SwitchFrame, abort_context};
 
 #[derive(Clone, Copy)]
