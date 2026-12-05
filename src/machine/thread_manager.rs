@@ -105,7 +105,7 @@ impl MachineManager {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-        completion: std::sync::mpsc::Sender<super::join::DispatchEvent>,
+        completion: std::sync::mpsc::SyncSender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
         let worker = self
             .workers
