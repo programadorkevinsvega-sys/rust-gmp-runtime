@@ -13,6 +13,8 @@ use crate::stack::{StackBounds, StackLease};
 
 #[path = "handle/context.rs"]
 mod context;
+#[path = "handle/waiting.rs"]
+mod waiting;
 
 /// Shared handle to a routine's identity, lifecycle, metadata, and stack.
 #[derive(Clone, Debug)]
@@ -93,43 +95,6 @@ impl Routine {
     /// in `Created`.
     pub fn publish(&self) -> Result<(), RoutineError> {
         self.transition_from(RoutineState::Created, RoutineState::Runnable, None, None)
-    }
-
-    /// Makes a waiting routine eligible after its operation completes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is not
-    /// in `Waiting`.
-    pub fn wake(&self) -> Result<(), RoutineError> {
-        self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)?;
-        let notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
-            message: format!("routine wake notifier lock poisoned: {error}"),
-        })?;
-        if let Some(notifier) = notifier.as_ref() {
-            notifier.notify(self.id()).map_err(|message| RoutineError::ContextTransfer { message })?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn install_wake_notifier(
-        &self,
-        wake_notifier: Arc<WakeNotifier>,
-    ) -> Result<(), RoutineError> {
-        let mut slot = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
-            message: format!("routine wake notifier lock poisoned: {error}"),
-        })?;
-        *slot = Some(wake_notifier);
-        Ok(())
-    }
-
-    pub(crate) fn cancel_waiting(&self) -> Result<(), RoutineError> {
-        let mut lifecycle = self.inner.lock_lifecycle()?;
-        let current = lifecycle.state();
-        if !matches!(current, RoutineState::Waiting | RoutineState::Runnable) {
-            return Err(RoutineError::InvalidTransition { current, requested: RoutineState::Dead });
-        }
-        lifecycle.transition(RoutineState::Dead, Some(RoutineCompletion::Abandoned), None)
     }
 
     /// Returns a routine from a managed blocking system call to the runnable set.
