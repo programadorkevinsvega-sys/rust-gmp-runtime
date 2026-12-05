@@ -88,7 +88,7 @@ impl Routine {
                     message: format!("suspended routine returned in unexpected state {state:?}"),
                 }
                 .into()),
-            }
+            },
         }
     }
 }
