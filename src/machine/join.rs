@@ -119,11 +119,18 @@ impl RoutineJoinHandle {
     pub fn join(self) -> Result<(), RoutineJoinError> {
         match self.recv_event()? {
             DispatchEvent::Completed(result) => result,
-            DispatchEvent::Yielded(_, _) => Err(RoutineJoinError::WorkerFailed {
-                machine_id: self.machine_id,
-                routine_id: self.routine_id,
-                message: "routine yielded; its continuation must be returned to Scheduler".into(),
-            }),
+            DispatchEvent::Yielded(routine, sender) => {
+                drop(sender);
+                let message = match routine.discard() {
+                    Ok(()) => "routine yielded outside Scheduler-managed dispatch".to_owned(),
+                    Err(error) => format!("routine yielded outside Scheduler-managed dispatch and could not be discarded: {error}"),
+                };
+                Err(RoutineJoinError::WorkerFailed {
+                    machine_id: self.machine_id,
+                    routine_id: self.routine_id,
+                    message,
+                })
+            },
         }
     }
 }
