@@ -7,8 +7,8 @@ use crate::stack::{StackBackend, StackConfig};
 use super::super::super::Scheduler;
 
 #[test]
-fn shutdown_cancels_one_thousand_live_stackful_waiters_without_leaks()
--> Result<(), Box<dyn Error>> {
+fn shutdown_cancels_one_thousand_live_stackful_waiters_without_leaks() -> Result<(), Box<dyn Error>>
+{
     use crate::queue::WorkItemError;
 
     const WAITERS: usize = 1_000;
@@ -33,13 +33,24 @@ fn shutdown_cancels_one_thousand_live_stackful_waiters_without_leaks()
     }
 
     assert_eq!(scheduler.run_until_idle(WAITERS)?, WAITERS);
-    assert!(routines.iter().all(|routine| routine.state().ok() == Some(RoutineState::Waiting)));
+    assert!(
+        routines
+            .iter()
+            .all(|routine| routine.state().ok() == Some(RoutineState::Waiting))
+    );
     scheduler.shutdown()?;
 
     for completion in completions {
-        assert!(matches!(completion.join(), Err(WorkItemError::Cancelled(_))));
+        assert!(matches!(
+            completion.join(),
+            Err(WorkItemError::Cancelled(_))
+        ));
     }
-    assert!(routines.iter().all(|routine| routine.state().ok() == Some(RoutineState::Dead)));
+    assert!(
+        routines
+            .iter()
+            .all(|routine| routine.state().ok() == Some(RoutineState::Dead))
+    );
     assert_eq!(scheduler.queued_len()?, 0);
     drop(routines);
     Ok(())
