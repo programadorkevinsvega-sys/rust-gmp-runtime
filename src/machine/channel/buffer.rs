@@ -23,7 +23,7 @@ impl<T> QueueBuffer<T> {
                 } else {
                     0
                 }
-            },
+            }
             Self::Multiple(values) => values.len(),
             Self::Empty => 0,
         }
