@@ -7,6 +7,7 @@ use super::lifecycle::RoutineLifecycle;
 use super::scheduling::BlockingReason;
 use super::state::{RoutineCompletion, RoutineState};
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod transfer;
 mod wait;
 
