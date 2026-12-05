@@ -200,3 +200,13 @@ unsafe fn invoke_boxed_entry(entry_data: *mut ()) -> Result<(), ContextPanicPayl
     };
     std::panic::catch_unwind(entry)
 }
+
+impl std::fmt::Debug for ResumableContext {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ResumableContext")
+            .field("started", &self.started)
+            .field("finished", &self.finished)
+            .finish()
+    }
+}
