@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::AtomicUsize;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{mpsc::{self, Receiver, Sender}, Arc, Condvar, Mutex};
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::routine::RoutineId;
 use crate::queue::WorkItem;
@@ -86,9 +86,19 @@ pub struct Scheduler {
     next_source: AtomicUsize,
     lifecycle: Mutex<Lifecycle>,
     idle: Condvar,
-    work_available: Condvar,
+    work_available: Arc<Condvar>,
     stats: SchedulerStats,
     continuations: Mutex<ContinuationQueue>,
+    wake_sender: Sender<RoutineId>,
+    wake_receiver: Mutex<Receiver<RoutineId>>,
+    waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
+}
+
+#[derive(Debug)]
+struct SuspendedContinuation {
+    item: WorkItem,
+    sender: Sender<DispatchEvent>,
+    join: RoutineJoinHandle,
 }
 
 #[derive(Debug, Default)]
@@ -134,6 +144,7 @@ impl Scheduler {
         let runtime = MachineProcessorManager::start(Arc::clone(&processors))
             .map_err(SchedulerError::Machine)?;
         let machine_ids = runtime.machine_ids().collect();
+        let (wake_sender, wake_receiver) = mpsc::channel();
         Ok(Self {
             admission,
             processors,
@@ -144,9 +155,12 @@ impl Scheduler {
             next_source: AtomicUsize::new(0),
             lifecycle: Mutex::new(Lifecycle::default()),
             idle: Condvar::new(),
-            work_available: Condvar::new(),
+            work_available: Arc::new(Condvar::new()),
             stats: SchedulerStats::new(worker_count),
             continuations: Mutex::new(ContinuationQueue::default()),
+            wake_sender,
+            wake_receiver: Mutex::new(wake_receiver),
+            waiting: Mutex::new(HashMap::new()),
         })
     }
 
