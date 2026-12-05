@@ -109,6 +109,10 @@ impl WorkerControl {
         }
     }
 
+    pub(super) fn is_stopping(&self) -> Result<bool, MachineError> {
+        Ok(self.lock()?.stop_requested)
+    }
+
     pub(super) fn request_stop(&self) -> Result<bool, MachineError> {
         let mut status = match self.status.lock() {
             Ok(status) => status,
