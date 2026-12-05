@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineId, RoutineJoinError, RoutineJoinHandle};
+use crate::machine::join::DispatchEvent;
 use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
@@ -10,6 +11,10 @@ use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+        if let Some(item) = self.take_continuation()? {
+            self.stats.selected(QueueSource::Global);
+            return Ok(Some((item, self.select_machine())));
+        }
         let local_index =
             self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 4;
@@ -90,7 +95,7 @@ impl Scheduler {
         machine_id: MachineId,
     ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
         self.stats.attempted(machine_id.index());
-        let (routine, entry, completion) = item.into_parts();
+        let (routine, entry, completion) = item.into_dispatch_parts();
         let routine_id = routine.id();
         let permit = match routine.try_start() {
             Ok(permit) => permit,
@@ -104,7 +109,10 @@ impl Scheduler {
             }
         };
         let dispatched = match self.runtime.lock() {
-            Ok(runtime) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
+            Ok(runtime) => match entry {
+                Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
+                None => runtime.dispatch_continuation_to(machine_id, routine, permit),
+            },
             Err(error) => {
                 self.stats.failed();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
@@ -128,22 +136,52 @@ impl Scheduler {
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
     ) {
-        let outcome = match join.join() {
-            Ok(()) => Ok(()),
-            Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
-            Err(error @ RoutineJoinError::WorkerFailed { .. })
-            | Err(error @ RoutineJoinError::CompletionLost { .. }) => {
-                Err(WorkItemError::WorkerFailed(error.to_string()))
+        match join.recv_event() {
+            Ok(DispatchEvent::Yielded(routine)) => {
+                let continuation = WorkItem::from_continuation(routine, completion);
+                if let Err(item) = self.enqueue_continuation(continuation) {
+                    let (_, _, completion) = item.into_dispatch_parts();
+                    drop(completion.send(Err(WorkItemError::WorkerFailed(
+                        "continuation was already published to the scheduler".into(),
+                    ))));
+                    self.stats.failed();
+                } else {
+                    self.work_available.notify_one();
+                }
             }
-        };
-        if outcome.is_ok() {
-            self.stats.completed();
-        } else {
-            self.stats.failed();
+            Ok(DispatchEvent::Completed(result)) => {
+                let outcome = match result {
+                    Ok(()) => Ok(()),
+                    Err(RoutineJoinError::Execution(error)) => Err(WorkItemError::Execution(error)),
+                    Err(error @ RoutineJoinError::WorkerFailed { .. }) | Err(error @ RoutineJoinError::CompletionLost { .. }) => Err(WorkItemError::WorkerFailed(error.to_string())),
+                };
+                if outcome.is_ok() { self.stats.completed(); } else { self.stats.failed(); }
+                drop(completion.send(outcome));
+            }
+            Err(error) => {
+                self.stats.failed();
+                drop(completion.send(Err(WorkItemError::WorkerFailed(error.to_string()))));
+            }
         }
-        drop(completion.send(outcome));
     }
 
+    fn enqueue_continuation(&self, item: WorkItem) -> Result<(), WorkItem> {
+        let id = item.routine_id();
+        let mut queue = match self.continuations.lock() {
+            Ok(queue) => queue,
+            Err(error) => { drop(error.into_inner()); return Err(item); }
+        };
+        if !queue.ids.insert(id) { return Err(item); }
+        queue.items.push_back(item);
+        Ok(())
+    }
+
+    fn take_continuation(&self) -> Result<Option<WorkItem>, SchedulerError> {
+        let mut queue = self.continuations.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let Some(item) = queue.items.pop_front() else { return Ok(None); };
+        queue.ids.remove(&item.routine_id());
+        Ok(Some(item))
+    }
     fn select_machine(&self) -> MachineId {
         let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         self.machine_ids[index]
