@@ -24,6 +24,8 @@ pub use state::{RoutineCompletion, RoutineState};
 pub(crate) enum RoutineDispatchOutcome {
     /// The continuation yielded and requires another permit before resuming.
     Yielded,
+    /// The routine suspended while waiting for an external event.
+    Waiting,
     /// The routine reached its terminal return.
     Completed,
 }
