@@ -169,13 +169,28 @@ impl Drop for CurrentFrameGuard {
 
 /// Transitions Running -> Runnable and switches to the current worker context.
 pub(crate) fn yield_current() -> Result<(), ContextError> {
+    suspend_current(None)
+}
+
+/// Transitions Running -> Waiting and suspends the current stackful routine.
+pub(crate) fn wait_current(reason: crate::routine::WaitReason) -> Result<(), ContextError> {
+    suspend_current(Some(reason))
+}
+
+fn suspend_current(wait_reason: Option<crate::routine::WaitReason>) -> Result<(), ContextError> {
     let frame_pointer = CURRENT_FRAME.with(std::cell::Cell::get);
     let permit_pointer = CURRENT_PERMIT.with(std::cell::Cell::get);
-    if frame_pointer.is_null() || permit_pointer.is_null() { return Err(ContextError::NoCurrentRoutine); }
+    if frame_pointer.is_null() || permit_pointer.is_null() {
+        return Err(ContextError::NoCurrentRoutine);
+    }
 
-    // The temporary mutable access ends before switching stacks. The worker
-    // retains ownership of the permit and its Drop observes active=false.
-    if !permit_pointer.is_null() {
+    // The worker retains the permit object; this transition disarms it before
+    // switching stacks, so its Drop cannot abandon the suspended routine.
+    if let Some(reason) = wait_reason {
+        // SAFETY: The active worker guard installed this live permit pointer.
+        unsafe { crate::routine::ExecutionPermit::wait_from_context(permit_pointer, reason) }
+            .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
+    } else {
         // SAFETY: The active worker guard installed this live permit pointer.
         unsafe { crate::routine::ExecutionPermit::yield_from_context(permit_pointer) }
             .map_err(|error| ContextError::YieldTransition(error.to_string()))?;
@@ -184,7 +199,7 @@ pub(crate) fn yield_current() -> Result<(), ContextError> {
     // SAFETY: The TLS guard owns the pinned frame for this transfer.
     let frame = unsafe { &mut *frame_pointer };
     if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
-        abort_context("invalid resumable frame during cooperative yield");
+        abort_context("invalid resumable frame during cooperative suspension");
     }
     frame.yielded = true;
     // SAFETY: resume() installed live, distinct worker and routine contexts.
