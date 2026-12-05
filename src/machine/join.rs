@@ -69,8 +69,8 @@ impl Error for RoutineJoinError {
 /// terminal: ownership of the suspended Routine returns to the Scheduler.
 #[derive(Debug)]
 pub(crate) enum DispatchEvent {
-    Yielded(Routine, SyncSender<DispatchEvent>),
-    Waiting(Routine, Sender<DispatchEvent>),
+    Yielded(Routine, SyncSyncSender<DispatchEvent>),
+    Waiting(Routine, SyncSender<DispatchEvent>),
     Completed(Result<(), RoutineJoinError>),
 }
 
