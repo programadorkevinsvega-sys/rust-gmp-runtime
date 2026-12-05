@@ -60,6 +60,33 @@ impl ExecutionPermit {
         Ok(())
     }
 
+    /// Disarms the worker permit while atomically recording a wait reason.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[allow(unsafe_code)]
+    pub(crate) unsafe fn wait_from_context(
+        permit: *mut Self,
+        reason: WaitReason,
+    ) -> Result<(), RoutineError> {
+        let permit = unsafe { permit.as_mut() }.ok_or_else(|| RoutineError::ContextTransfer {
+            message: "active execution permit is unavailable".into(),
+        })?;
+        if !permit.active {
+            return Err(RoutineError::ContextTransfer {
+                message: "execution permit has already been yielded".into(),
+            });
+        }
+        let blocking_reason = match reason {
+            WaitReason::Synchronization => BlockingReason::Synchronization,
+            WaitReason::Io => BlockingReason::Io,
+            WaitReason::Timer => BlockingReason::Timer,
+            WaitReason::External => BlockingReason::External,
+        };
+        let mut lifecycle = permit.inner.lock_lifecycle()?;
+        lifecycle.transition_from(RoutineState::Running, RoutineState::Waiting, None, Some(blocking_reason))?;
+        permit.active = false;
+        Ok(())
+    }
+
     /// Suspends the routine while a runtime-managed operation is pending.
     ///
     /// # Errors
@@ -76,14 +103,24 @@ impl ExecutionPermit {
     ///
     /// Returns an error if the lifecycle lock is poisoned or the routine is no
     /// longer running.
-    pub fn wait_for(self, reason: WaitReason) -> Result<(), RoutineError> {
-        let blocking_reason = match reason {
-            WaitReason::Synchronization => BlockingReason::Synchronization,
-            WaitReason::Io => BlockingReason::Io,
-            WaitReason::Timer => BlockingReason::Timer,
-            WaitReason::External => BlockingReason::External,
-        };
-        self.transition(RoutineState::Waiting, None, Some(blocking_reason))
+    pub fn wait_for(mut self, reason: WaitReason) -> Result<(), RoutineError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            crate::context::resumable::wait_current(reason)
+                .map_err(|error| RoutineError::ContextTransfer { message: error.to_string() })?;
+            self.active = false;
+            Ok(())
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            let blocking_reason = match reason {
+                WaitReason::Synchronization => BlockingReason::Synchronization,
+                WaitReason::Io => BlockingReason::Io,
+                WaitReason::Timer => BlockingReason::Timer,
+                WaitReason::External => BlockingReason::External,
+            };
+            self.transition(RoutineState::Waiting, None, Some(blocking_reason))
+        }
     }
 
     /// Marks the routine as executing an explicitly managed blocking syscall.
