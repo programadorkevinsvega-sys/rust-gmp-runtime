@@ -131,19 +131,29 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // Warm the allocator and worker dispatch paths outside the timed window.
         let expected_dispatches = routines * (YIELDS_PER_ROUTINE + 1);
+        let mut dispatch_latency_ns =
+            (sample == 0).then(|| Vec::with_capacity(expected_dispatches));
         let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
         let started = Instant::now();
-        let dispatched = scheduler.run_until_idle(expected_dispatches)?;
+        for dispatch in 0..expected_dispatches {
+            let dispatch_started = Instant::now();
+            let dispatched = scheduler.run_until_idle(1)?;
+            let latency = dispatch_started.elapsed().as_nanos();
+            if dispatched != 1 {
+                return Err(format!(
+                    "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
+                )
+                .into());
+            }
+            if let Some(latencies) = dispatch_latency_ns.as_mut() {
+                latencies.push(latency);
+            }
+        }
         let elapsed = started.elapsed();
+        let dispatched = expected_dispatches;
         let allocation_calls = ALLOCATION_CALLS
             .load(Ordering::Relaxed)
             .saturating_sub(allocation_baseline);
-        if dispatched != expected_dispatches {
-            return Err(format!(
-                "sample {sample}: expected {expected_dispatches} dispatches, got {dispatched}"
-            )
-            .into());
-        }
         for completion in completions {
             completion.join()?;
         }
@@ -171,6 +181,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
 
         scheduler.shutdown()?;
+        if let Some(mut latencies) = dispatch_latency_ns {
+            latencies.sort_unstable();
+            let p50 = percentile(&latencies, 50);
+            let p95 = percentile(&latencies, 95);
+            let p99 = percentile(&latencies, 99);
+            let max_observed = latencies[latencies.len() - 1];
+            println!(
+                "stackful_yield_resume_dispatch_latency sample={sample} unit=dispatch_ns count={} percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_observed={max_observed}",
+                latencies.len()
+            );
+        }
     }
 
     ns_per_resume.sort_unstable();
