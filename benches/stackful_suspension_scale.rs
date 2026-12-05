@@ -142,18 +142,15 @@ fn main() -> Result<(), Box<dyn Error>> {
             .filter(|dispatches| **dispatches > 0)
             .count();
         drop(routines);
-        // Completion events are published before DispatchTask drops its final
-        // Routine clone; wait for those worker-side lease drops before sampling.
+        // Wait for worker-side lease drops after completion publication.
         stack_idle::wait_for_no_active_stacks(&manager, "suspension scale")?;
         // Capture the idle allocator while worker-local caches still exist.
         let after_completion = manager.metrics()?;
         let (rss_completion_kib, vmsize_completion_kib) = process_memory_kib();
         scheduler.shutdown()?;
-        // Worker TLS destructors and this thread's explicit flush apply the
-        // configured warm-span retention policy before the pressure trim.
+        // Worker TLS teardown and explicit flush apply warm-span retention.
         let flushed_local_slots = backend.flush_current_thread_cache()?;
-        // Drop the scheduler before attributing post-shutdown RSS to the stack
-        // allocator: its bounded queues retain their capacity until Scheduler drops.
+        // Exclude retained Scheduler queue capacity from allocator RSS measurements.
         drop(scheduler);
         let after_shutdown = manager.metrics()?;
         let (rss_after_shutdown_kib, vmsize_after_shutdown_kib) = process_memory_kib();
