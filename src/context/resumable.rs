@@ -45,6 +45,10 @@ impl ResumableContext {
 
     /// Transfers to this routine, or resumes its saved continuation.
     ///
+    pub(crate) fn is_started(&self) -> bool {
+        self.started
+    }
+
     /// First call requires stack pointer and entry; later calls require neither.
     /// No lock guard is held across this call; worker pointers are cleared on return.
     ///
@@ -166,16 +170,18 @@ pub(crate) fn yield_current() -> Result<(), ContextError> {
     // SAFETY: CurrentFrameGuard installs this pointer only while the pinned
     // frame, routine context and worker scheduler context are live. The routine
     // is exclusively executing on this worker until the switch below.
-    unsafe {
-        let frame = &mut *frame_pointer;
-        if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
-            return Err(ContextError::NoCurrentRoutine);
-        }
-        frame.yielded = true;
-        let routine = &mut *frame.routine;
-        let scheduler = &*frame.scheduler;
-        super::arch::x86_64::switch(routine, scheduler);
+    // SAFETY: CurrentFrameGuard installed a live pointer to the pinned frame.
+    let frame = unsafe { &mut *frame_pointer };
+    if frame.scheduler.is_null() || frame.routine.is_null() || frame.yielded {
+        return Err(ContextError::NoCurrentRoutine);
     }
+    frame.yielded = true;
+    // SAFETY: resume() installed the current worker's live MachineContext pointer.
+    let routine = unsafe { &mut *frame.routine };
+    // SAFETY: resume() keeps the worker scheduler context live until this switch returns.
+    let scheduler = unsafe { &*frame.scheduler };
+    // SAFETY: both contexts are valid, distinct and exclusively owned for this transfer.
+    unsafe { super::arch::x86_64::switch(routine, scheduler) };
     Ok(())
 }
 
