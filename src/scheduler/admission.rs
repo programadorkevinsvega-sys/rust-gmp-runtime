@@ -23,8 +23,13 @@ impl Scheduler {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         match self.continuation_is_queued(item.routine_id()) {
-            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
-            Ok(false) => {},
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = self.admission.admit_injection(item);
@@ -53,8 +58,13 @@ impl Scheduler {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         match self.continuation_is_queued(item.routine_id()) {
-            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
-            Ok(false) => {},
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = self.admission.admit_global(item);
@@ -93,8 +103,13 @@ impl Scheduler {
             return Err(RejectedWorkItem::new(QueueError::AdmissionClosed, item));
         }
         match self.continuation_is_queued(item.routine_id()) {
-            Ok(true) => return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(item.routine_id()), item)),
-            Ok(false) => {},
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::DuplicateRoutine(item.routine_id()),
+                    item,
+                ));
+            }
+            Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
         let result = match self
@@ -117,11 +132,16 @@ impl Scheduler {
 
 impl Scheduler {
     fn continuation_is_queued(&self, id: crate::routine::RoutineId) -> Result<bool, QueueError> {
-        let queued = self.continuations.lock()
+        let queued = self
+            .continuations
+            .lock()
             .map(|queue| queue.ids.contains(&id))
             .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
-        if queued { return Ok(true); }
-        self.waiting.lock()
+        if queued {
+            return Ok(true);
+        }
+        self.waiting
+            .lock()
             .map(|waiting| waiting.contains_key(&id))
             .map_err(|error| QueueError::LockPoisoned(error.to_string()))
     }
