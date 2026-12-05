@@ -46,6 +46,12 @@ fn context_info_rejects_the_runnable_transition_window_until_transfer_finishes()
         routine.context_info(),
         Err(RoutineError::ContextUnavailableWhileRunning)
     ));
+    assert!(matches!(
+        routine.run_once(|| {}),
+        Err(crate::routine::RoutineRunError::Runtime(
+            RoutineError::ContextUnavailableWhileRunning
+        ))
+    ));
 
     drop(transfer);
     assert!(routine.context_info().is_ok());
