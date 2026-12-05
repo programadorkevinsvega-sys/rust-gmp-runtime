@@ -54,16 +54,15 @@ pub(crate) fn reserve(length: usize) -> Result<NonNull<u8>, MemoryError> {
 }
 
 pub(crate) fn reserve_with_operation(
-    length: usize,
-    operation: &'static str,
+    _length: usize,
+    _operation: &'static str,
 ) -> Result<NonNull<u8>, MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
-        linux::reserve(length, operation)
+        linux::reserve(_length, _operation)
     }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
-        let _ = (length, operation);
         Err(MemoryError::UnsupportedPlatform)
     }
 }
@@ -79,18 +78,17 @@ pub(crate) fn enable_stack(
 }
 
 pub(crate) fn protect_range(
-    address: usize,
-    length: usize,
-    access: Access,
-    operation: &'static str,
+    _address: usize,
+    _length: usize,
+    _access: Access,
+    _operation: &'static str,
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
-        linux::protect(address, length, access, operation)
+        linux::protect(_address, _length, _access, _operation)
     }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
-        let _ = (address, length, access, operation);
         Err(MemoryError::UnsupportedPlatform)
     }
 }
@@ -100,17 +98,16 @@ pub(crate) fn release(base: NonNull<u8>, length: usize) -> Result<(), MemoryErro
 }
 
 pub(crate) fn release_address(
-    address: usize,
-    length: usize,
-    operation: &'static str,
+    _address: usize,
+    _length: usize,
+    _operation: &'static str,
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
-        linux::release(address, length, operation)
+        linux::release(_address, _length, _operation)
     }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
-        let _ = (address, length, operation);
         Err(MemoryError::UnsupportedPlatform)
     }
 }
@@ -123,7 +120,7 @@ pub(crate) fn discard_range(
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
-        linux::discard(address, length, operation)
+        linux::discard(_address, _length, _operation)
     }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
