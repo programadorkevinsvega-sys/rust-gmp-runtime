@@ -10,6 +10,7 @@ use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
     pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+        self.process_wakeups()?;
         let local_index =
             self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         let source_start = self.next_source.fetch_add(1, Ordering::Relaxed) % 5;
@@ -111,6 +112,14 @@ impl Scheduler {
                 return None;
             }
         };
+        if let Err(error) = routine.install_wake_notifier(self.wake_sender.clone(), Arc::clone(&self.work_available)) {
+            self.stats.failed();
+            drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
+                "routine {} could not register scheduler wakeup: {error}",
+                routine_id.get()
+            )))));
+            return None;
+        }
         let continuation_channel = if is_continuation {
             self.take_continuation_channel(routine_id)
         } else {
@@ -175,6 +184,43 @@ impl Scheduler {
                     self.work_available.notify_one();
                 }
             }
+            Ok(DispatchEvent::Waiting(routine, sender)) => {
+                let id = routine.id();
+                let item = WorkItem::from_continuation(routine.clone(), completion);
+                match routine.state() {
+                    Ok(crate::routine::RoutineState::Runnable) => {
+                        if let Err((item, sender, join)) = self.enqueue_continuation(item, sender, join) {
+                            self.fail_suspended(item, sender, join, "awakened continuation could not be queued");
+                        } else { self.work_available.notify_one(); }
+                    }
+                    Ok(crate::routine::RoutineState::Waiting) => {
+                        let mut waiting = match self.waiting.lock() {
+                            Ok(waiting) => waiting,
+                            Err(error) => {
+                                drop(error.into_inner());
+                                self.fail_suspended(item, sender, join, "waiting registry lock poisoned");
+                                self.stats.failed();
+                                return;
+                            }
+                        };
+                        if waiting.contains_key(&id) {
+                            drop(waiting);
+                            self.fail_suspended(item, sender, join, "duplicate suspended routine registration");
+                            self.stats.failed();
+                        } else {
+                            waiting.insert(id, super::SuspendedContinuation { item, sender, join });
+                        }
+                    }
+                    Ok(state) => {
+                        self.fail_suspended(item, sender, join, &format!("waiting routine entered unexpected state {state:?}"));
+                        self.stats.failed();
+                    }
+                    Err(error) => {
+                        self.fail_suspended(item, sender, join, &format!("waiting routine state unavailable: {error}"));
+                        self.stats.failed();
+                    }
+                }
+            }
             Ok(DispatchEvent::Completed(result)) => {
                 let outcome = match result {
                     Ok(()) => Ok(()),
@@ -234,7 +280,36 @@ impl Scheduler {
         queue.channels.remove(&id)
     }
 
-    fn select_machine(&self) -> MachineId {
+    fn fail_suspended(&self, item: WorkItem, sender: Sender<DispatchEvent>, join: RoutineJoinHandle, message: &str) {
+        let (routine, entry, completion) = item.into_dispatch_parts();
+        drop(entry); drop(sender); drop(join);
+        let detail = match routine.cancel_waiting() {
+            Ok(()) => message.to_owned(),
+            Err(error) => format!("{message}; cancellation failed: {error}"),
+        };
+        let _ = completion.send(Err(WorkItemError::WorkerFailed(detail)));
+    }
+
+    pub(super) fn process_wakeups(&self) -> Result<(), SchedulerError> {
+        let ids = {
+            let receiver = self.wake_receiver.lock().map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            receiver.try_iter().collect::<Vec<_>>()
+        };
+        for id in ids {
+            let suspended = self.waiting.lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+                .remove(&id);
+            if let Some(suspended) = suspended {
+                if let Err((item, sender, join)) = self.enqueue_continuation(suspended.item, suspended.sender, suspended.join) {
+                    self.fail_suspended(item, sender, join, "woken continuation could not be published");
+                    self.stats.failed();
+                } else { self.work_available.notify_one(); }
+            }
+        }
+        Ok(())
+    }
+
+    fn select_machine(&self) {
         let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
         self.machine_ids[index]
     }
