@@ -37,16 +37,16 @@ impl Routine {
 
     pub(crate) fn run_once_with_permit(
         &self,
-        entry: WorkerEntry,
+        entry: Option<WorkerEntry>,
         permit: super::super::ExecutionPermit,
-    ) -> Result<(), super::super::RoutineRunError> {
+    ) -> Result<super::RoutineDispatchOutcome, super::super::RoutineRunError> {
         #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
         {
             self.run_resumable_with_permit(entry, permit)
         }
         #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
         {
-            self.run_once_inner(entry, Some(permit))
+            self.run_once_inner(entry.ok_or(RoutineError::ContextAlreadyStarted)?, Some(permit)).map(|()| super::RoutineDispatchOutcome::Completed)
         }
     }
 
@@ -55,9 +55,9 @@ impl Routine {
     #[allow(unsafe_code)]
     fn run_resumable_with_permit(
         &self,
-        entry: WorkerEntry,
+        entry: Option<WorkerEntry>,
         mut permit: super::super::ExecutionPermit,
-    ) -> Result<(), super::super::RoutineRunError> {
+    ) -> Result<super::RoutineDispatchOutcome, super::super::RoutineRunError> {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
         use std::pin::Pin;
 
@@ -78,7 +78,7 @@ impl Routine {
             (machine, resumable, context.resumable.is_started())
         };
         let mut scheduler = crate::context::machine::MachineContext::empty();
-        let entry = if started { None } else { Some(entry) };
+        let entry = if started { if entry.is_some() { return Err(RoutineError::ContextAlreadyStarted.into()); } None } else { entry };
         let initial_sp = (!started).then_some(initial_sp);
 
         // SAFETY: The permit retains the stable RoutineInner allocation.
@@ -100,15 +100,13 @@ impl Routine {
         match outcome {
             ResumeOutcome::Completed(Ok(())) => {
                 permit.complete()?;
-                Ok(())
+                Ok(super::RoutineDispatchOutcome::Completed)
             }
             ResumeOutcome::Completed(Err(payload)) => {
                 permit.complete_after_panic()?;
                 Err(super::super::RoutineRunError::Panicked(payload))
             }
-            ResumeOutcome::Yielded => Err(RoutineError::ContextTransfer {
-                message: "continuation yielded to the worker; scheduler requeue protocol is not yet integrated".into(),
-            }.into())
+            ResumeOutcome::Yielded => Ok(super::RoutineDispatchOutcome::Yielded)
         }
     }
 
