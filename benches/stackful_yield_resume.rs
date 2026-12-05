@@ -107,6 +107,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             completions,
             routines,
             sample,
+            YIELDS_PER_ROUTINE,
             stack_allocation_baseline,
         )?;
         ns_per_resume.push(ns_per_resume_sample);
