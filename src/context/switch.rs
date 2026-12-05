@@ -10,14 +10,14 @@ pub(crate) type ContextPanicPayload = Box<dyn std::any::Any + Send + 'static>;
 pub(crate) type BoxedEntry = Box<dyn FnOnce() + Send + std::panic::UnwindSafe + 'static>;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) struct SwitchFrame {
-    pub(crate) scheduler: *mut MachineContext,
-    pub(crate) routine: *mut MachineContext,
-    pub(crate) invoke_entry: unsafe fn(*mut ()) -> Result<(), ContextPanicPayload>,
-    pub(crate) entry_data: *mut (),
-    pub(crate) outcome: Option<Result<(), ContextPanicPayload>>,
-    pub(crate) yielded: bool,
-    pub(crate) boxed_entry: Option<BoxedEntry>,
+pub(super) struct SwitchFrame {
+    pub(super) scheduler: *mut MachineContext,
+    pub(super) routine: *mut MachineContext,
+    pub(super) invoke_entry: unsafe fn(*mut ()) -> Result<(), ContextPanicPayload>,
+    pub(super) entry_data: *mut (),
+    pub(super) outcome: Option<Result<(), ContextPanicPayload>>,
+    pub(super) yielded: bool,
+    pub(super) boxed_entry: Option<BoxedEntry>,
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
