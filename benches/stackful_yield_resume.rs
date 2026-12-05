@@ -2,7 +2,7 @@
 //!
 //! Unlike context_switching, each measured dispatch after the first resumes the
 //! saved instruction pointer and stack of the same Routine.
-#![allow(unsafe_code)]
+#![expect(unsafe_code, reason = "the benchmark counts allocator calls via the GlobalAlloc contract")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::error::Error;
