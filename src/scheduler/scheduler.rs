@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{
     Arc, Condvar, Mutex,
-    mpsc::{Receiver, Sender},
+    mpsc::{Receiver, SyncSender},
 };
 
 use crate::machine::{DispatchEvent, MachineError, MachineId, RoutineJoinHandle};
@@ -102,7 +102,7 @@ pub struct Scheduler {
 #[derive(Debug)]
 struct SuspendedContinuation {
     item: WorkItem,
-    sender: Sender<DispatchEvent>,
+    sender: SyncSender<DispatchEvent>,
     join: RoutineJoinHandle,
 }
 
@@ -110,7 +110,7 @@ struct SuspendedContinuation {
 struct ContinuationQueue {
     items: VecDeque<WorkItem>,
     ids: HashSet<RoutineId>,
-    channels: HashMap<RoutineId, (std::sync::mpsc::Sender<DispatchEvent>, RoutineJoinHandle)>,
+    channels: HashMap<RoutineId, (std::sync::mpsc::SyncSender<DispatchEvent>, RoutineJoinHandle)>,
 }
 
 struct ActiveDispatch<'scheduler> {
