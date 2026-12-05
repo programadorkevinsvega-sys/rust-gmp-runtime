@@ -114,9 +114,9 @@ pub(crate) fn release_address(
 
 #[cfg(feature = "allocator-benchmark")]
 pub(crate) fn discard_range(
-    address: usize,
-    length: usize,
-    operation: &'static str,
+    _address: usize,
+    _length: usize,
+    _operation: &'static str,
 ) -> Result<(), MemoryError> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
@@ -124,7 +124,6 @@ pub(crate) fn discard_range(
     }
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
-        let _ = (address, length, operation);
         Err(MemoryError::UnsupportedPlatform)
     }
 }
