@@ -1,5 +1,6 @@
 use super::*;
 use super::context::WorkerEntry;
+use std::num::NonZeroUsize;
 
 impl Routine {
     // The RoutineInner Arc fixes both context addresses; the permit keeps it alive.
@@ -78,11 +79,13 @@ impl Routine {
             ResumeOutcome::Yielded => match self.state()? {
                 RoutineState::Waiting => Ok(super::super::RoutineDispatchOutcome::Waiting),
                 RoutineState::Runnable => Ok(super::super::RoutineDispatchOutcome::Yielded),
-                state @ (RoutineState::Created | RoutineState::Running | RoutineState::Syscall | RoutineState::Dead) => {
-                    Err(RoutineError::ContextTransfer {
-                        message: format!("suspended routine returned in unexpected state {state:?}"),
-                    }.into())
-                },
+                state @ (RoutineState::Created
+                | RoutineState::Running
+                | RoutineState::Syscall
+                | RoutineState::Dead) => Err(RoutineError::ContextTransfer {
+                    message: format!("suspended routine returned in unexpected state {state:?}"),
+                }
+                .into()),
             }
         }
     }
