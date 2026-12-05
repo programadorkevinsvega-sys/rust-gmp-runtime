@@ -185,6 +185,7 @@ jobs:
           RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
           RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
           RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
           {
