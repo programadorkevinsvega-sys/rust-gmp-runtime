@@ -24,10 +24,13 @@ impl Scheduler {
         let _active = self.begin_dispatch()?;
         let concurrency_limit = self.machine_ids.len();
         let mut dispatched = 0;
+        // Reuse the in-flight dispatch buffer across pump batches. Recreating
+        // this Vec for every batch adds allocator traffic proportional to the
+        // number of yield/resume cycles rather than the worker count.
+        let mut joins: Vec<(WorkCompletionSender, RoutineJoinHandle)> =
+            Vec::with_capacity(concurrency_limit);
 
         while dispatched < max_dispatches {
-            let mut joins: Vec<(WorkCompletionSender, RoutineJoinHandle)> =
-                Vec::with_capacity(concurrency_limit);
             let mut exhausted = false;
             let mut selection_error = None;
 
@@ -52,7 +55,7 @@ impl Scheduler {
             }
 
             let had_inflight = !joins.is_empty();
-            for (completion, join) in joins {
+            for (completion, join) in joins.drain(..) {
                 self.complete_dispatch(completion, join);
             }
 
