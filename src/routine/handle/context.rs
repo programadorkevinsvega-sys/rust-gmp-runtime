@@ -94,12 +94,16 @@ impl Routine {
         // inspection rejects Running while the lock is released; this worker
         // owns the permit exclusively. The pinned continuation and machine
         // remain in the same RoutineInner allocation across every resume.
+        // SAFETY: The permit retains the stable RoutineInner allocation.
+        let machine = unsafe { &mut *machine_pointer };
+        // SAFETY: RoutineContext is pinned by its containing Arc allocation.
+        let resumable_storage = unsafe { &mut *resumable_pointer };
+        // SAFETY: The storage address remains stable for the routine lifetime.
+        let resumable = unsafe { Pin::new_unchecked(resumable_storage) };
+        // SAFETY: This worker holds the sole execution permit and live scheduler context.
         let outcome = unsafe {
-            let machine = &mut *machine_pointer;
-            let resumable = Pin::new_unchecked(&mut *resumable_pointer);
             resumable.resume(machine, &mut scheduler, initial_sp, entry)
-        }
-        .map_err(RoutineError::from)?;
+        }.map_err(RoutineError::from)?;
 
         // SAFETY: The permit still owns the stable RoutineInner allocation.
         let saved_stack_pointer = unsafe { (&*machine_pointer).saved_stack_pointer() };
@@ -162,10 +166,12 @@ impl Routine {
 
         // SAFETY: The RoutineInner Arc and permit keep the machine context and
         // stack alive; the routine is Running and this is its sole execution.
+        // SAFETY: The permit retains the stable RoutineInner allocation.
+        let machine = unsafe { &mut *machine_pointer };
+        // SAFETY: The worker owns the permit and the stack remains live.
         let outcome = unsafe {
-            crate::context::switch::run_once(&mut *machine_pointer, initial_sp, entry)
-        }
-        .map_err(RoutineError::from)?;
+            crate::context::switch::run_once(machine, initial_sp, entry)
+        }.map_err(RoutineError::from)?;
         // SAFETY: The permit still retains the stable RoutineInner allocation.
         let saved_stack_pointer = unsafe { (&*machine_pointer).saved_stack_pointer() };
         let mut context = self.inner.lock_context()?;
