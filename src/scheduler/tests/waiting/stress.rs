@@ -138,7 +138,7 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
         atomic::{AtomicUsize, Ordering},
     };
 
-    const ROUTINES: usize = 128;
+    const ROUTINES: usize = 1024;
     const YIELDS_PER_ROUTINE: usize = 3;
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(4, 256, 256, 256)?;
