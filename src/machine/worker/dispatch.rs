@@ -1,5 +1,5 @@
-use std::panic::UnwindSafe;
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
+use std::panic::UnwindSafe;
 
 use crate::routine::{ExecutionPermit, Routine, RoutineState};
 
@@ -162,7 +162,10 @@ impl Drop for DispatchTask {
     }
 }
 
-pub(super) fn command_channel() -> (ReusableSender<WorkerCommand>, ReusableReceiver<WorkerCommand>) {
+pub(super) fn command_channel() -> (
+    ReusableSender<WorkerCommand>,
+    ReusableReceiver<WorkerCommand>,
+) {
     // This is a bounded backlog, not a routine-count limit: senders block
     // under pressure, and the scheduler retains work in its own queues. The
     // buffer is allocated once and reused instead of allocating per command.
