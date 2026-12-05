@@ -9,7 +9,7 @@ impl Scheduler {
     pub(super) fn enqueue_continuation(
         &self,
         item: WorkItem,
-        sender: std::sync::mpsc::Sender<DispatchEvent>,
+        sender: std::sync::mpsc::SyncSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) -> Result<
         (),
