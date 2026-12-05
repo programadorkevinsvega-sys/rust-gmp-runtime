@@ -1,10 +1,10 @@
 use crate::machine::{DispatchEvent, RoutineJoinError, RoutineJoinHandle};
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
-use super::super::{Scheduler, SuspendedContinuation};
+use super::super::Scheduler;
 
 impl Scheduler {
-    pub(super) fn complete_dispatch(
+    pub(in crate::scheduler) fn complete_dispatch(
         &self,
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
