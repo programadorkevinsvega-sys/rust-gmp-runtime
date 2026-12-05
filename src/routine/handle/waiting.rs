@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use super::{Routine, WakeNotifier};
 use super::super::error::RoutineError;
 use super::super::state::{RoutineCompletion, RoutineState};
+use super::{Routine, WakeNotifier};
 
 impl Routine {
     /// Makes a waiting routine eligible after its operation completes.
@@ -13,11 +13,17 @@ impl Routine {
     /// in `Waiting`.
     pub fn wake(&self) -> Result<(), RoutineError> {
         self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)?;
-        let notifier = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
-            message: format!("routine wake notifier lock poisoned: {error}"),
-        })?;
+        let notifier =
+            self.inner
+                .wake_notifier
+                .lock()
+                .map_err(|error| RoutineError::ContextTransfer {
+                    message: format!("routine wake notifier lock poisoned: {error}"),
+                })?;
         if let Some(notifier) = notifier.as_ref() {
-            notifier.notify(self.id()).map_err(|message| RoutineError::ContextTransfer { message })?;
+            notifier
+                .notify(self.id())
+                .map_err(|message| RoutineError::ContextTransfer { message })?;
         }
         Ok(())
     }
@@ -26,9 +32,13 @@ impl Routine {
         &self,
         wake_notifier: Arc<WakeNotifier>,
     ) -> Result<(), RoutineError> {
-        let mut slot = self.inner.wake_notifier.lock().map_err(|error| RoutineError::ContextTransfer {
-            message: format!("routine wake notifier lock poisoned: {error}"),
-        })?;
+        let mut slot =
+            self.inner
+                .wake_notifier
+                .lock()
+                .map_err(|error| RoutineError::ContextTransfer {
+                    message: format!("routine wake notifier lock poisoned: {error}"),
+                })?;
         *slot = Some(wake_notifier);
         Ok(())
     }
@@ -37,10 +47,11 @@ impl Routine {
         let mut lifecycle = self.inner.lock_lifecycle()?;
         let current = lifecycle.state();
         if !matches!(current, RoutineState::Waiting | RoutineState::Runnable) {
-            return Err(RoutineError::InvalidTransition { current, requested: RoutineState::Dead });
+            return Err(RoutineError::InvalidTransition {
+                current,
+                requested: RoutineState::Dead,
+            });
         }
         lifecycle.transition(RoutineState::Dead, Some(RoutineCompletion::Abandoned), None)
     }
-
-
 }
