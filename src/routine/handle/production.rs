@@ -65,6 +65,7 @@ impl Routine {
                 stack: Mutex::new(stack),
                 context: Mutex::new(context),
                 lifecycle: Mutex::new(RoutineLifecycle::new()),
+                wake_notifier: Mutex::new(None),
             }),
         })
     }
