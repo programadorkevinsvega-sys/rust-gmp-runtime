@@ -84,7 +84,9 @@ impl DispatchTask {
             let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
             if let Err(error) = completion.send(event) {
                 if let DispatchEvent::Yielded(routine, sender) = error.0 {
-                    let _ = routine.discard();
+                    if let Err(error) = routine.discard() {
+                        eprintln!("failed to discard orphaned continuation {}: {error}", routine.id().get());
+                    }
                     drop(sender);
                 }
             }
