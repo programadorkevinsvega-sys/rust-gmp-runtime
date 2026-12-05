@@ -15,7 +15,7 @@ impl Scheduler {
         (),
         (
             WorkItem,
-            std::sync::mpsc::Sender<DispatchEvent>,
+            std::sync::mpsc::SyncSender<DispatchEvent>,
             RoutineJoinHandle,
         ),
     > {
@@ -65,7 +65,7 @@ impl Scheduler {
     pub(super) fn take_continuation_channel(
         &self,
         id: crate::routine::RoutineId,
-    ) -> Option<(std::sync::mpsc::Sender<DispatchEvent>, RoutineJoinHandle)> {
+    ) -> Option<(std::sync::mpsc::SyncSender<DispatchEvent>, RoutineJoinHandle)> {
         let mut queue = self.continuations.lock().ok()?;
         queue.ids.remove(&id);
         queue.channels.remove(&id)
@@ -90,7 +90,7 @@ impl Scheduler {
     pub(super) fn fail_suspended(
         &self,
         item: WorkItem,
-        sender: std::sync::mpsc::Sender<DispatchEvent>,
+        sender: std::sync::mpsc::SyncSender<DispatchEvent>,
         join: RoutineJoinHandle,
         message: &str,
     ) {
@@ -143,7 +143,7 @@ impl Scheduler {
     pub(super) fn publish_awakened(
         &self,
         item: WorkItem,
-        sender: std::sync::mpsc::Sender<DispatchEvent>,
+        sender: std::sync::mpsc::SyncSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) {
         if let Err((item, sender, join)) = self.enqueue_continuation(item, sender, join) {
