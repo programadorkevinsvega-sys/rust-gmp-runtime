@@ -1,7 +1,7 @@
+use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 use std::cell::Cell;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
-use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
