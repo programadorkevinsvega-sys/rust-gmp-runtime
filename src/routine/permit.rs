@@ -7,6 +7,9 @@ use super::lifecycle::RoutineLifecycle;
 use super::scheduling::{BlockingReason, WaitReason};
 use super::state::{RoutineCompletion, RoutineState};
 
+mod transfer;
+mod wait;
+
 /// Exclusive capability to advance one routine from `Running`.
 #[derive(Debug)]
 pub struct ExecutionPermit {
@@ -40,93 +43,6 @@ impl ExecutionPermit {
         self.transition(RoutineState::Runnable, None, None)
     }
 
-    /// Creates the opaque suspension hook used during this worker-owned resume.
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    pub(crate) fn context_transfer_control(&mut self) -> crate::context::resumable::TransferControl {
-        crate::context::resumable::TransferControl::new(
-            (self as *mut Self).cast(),
-            Self::suspend_from_context,
-        )
-    }
-
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    #[allow(unsafe_code)]
-    unsafe fn suspend_from_context(
-        data: *mut (),
-        suspension: crate::context::resumable::Suspension,
-    ) -> Result<(), String> {
-        // SAFETY: Context invokes the hook only while the worker permit is live.
-        let permit = unsafe { data.cast::<Self>().as_mut() }
-            .ok_or_else(|| "active execution permit is unavailable".to_owned())?;
-        if !permit.active {
-            return Err("execution permit has already been yielded".into());
-        }
-        let (next, blocking_reason) = match suspension {
-            crate::context::resumable::Suspension::Yield => (RoutineState::Runnable, None),
-            crate::context::resumable::Suspension::Wait(reason) => {
-                let blocking = match reason {
-                    crate::context::resumable::ContextWaitReason::Synchronization => BlockingReason::Synchronization,
-                    crate::context::resumable::ContextWaitReason::Io => BlockingReason::Io,
-                    crate::context::resumable::ContextWaitReason::Timer => BlockingReason::Timer,
-                    crate::context::resumable::ContextWaitReason::External => BlockingReason::External,
-                };
-                (RoutineState::Waiting, Some(blocking))
-            }
-        };
-        let mut lifecycle = permit.inner.lock_lifecycle().map_err(|error| error.to_string())?;
-        lifecycle.transition_from(RoutineState::Running, next, None, blocking_reason)
-            .map_err(|error| error.to_string())?;
-        permit.active = false;
-        Ok(())
-    }
-
-    /// Suspends the currently executing stackful routine until it is awakened.
-    ///
-    /// Call from the routine's own stack, just like yield_current.
-    pub fn wait_current(reason: WaitReason) -> Result<(), RoutineError> {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        { crate::context::resumable::wait_current(context_wait_reason(reason)).map_err(RoutineError::from) }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        { drop(reason); Err(RoutineError::UnsupportedContextArchitecture) }
-    }
-
-    /// Suspends the routine while a runtime-managed operation is pending.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
-    pub fn wait(self) -> Result<(), RoutineError> {
-        self.wait_for(WaitReason::Synchronization)
-    }
-
-    /// Suspends the routine and records the kind of event it awaits.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
-    pub fn wait_for(mut self, reason: WaitReason) -> Result<(), RoutineError> {
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        {
-            match crate::context::resumable::wait_current(context_wait_reason(reason)) {
-                Ok(()) => {
-                    self.active = false;
-                    Ok(())
-                }
-                Err(crate::context::ContextError::NoCurrentRoutine) => {
-                    let blocking_reason = blocking_reason(reason);
-                    self.transition(RoutineState::Waiting, None, Some(blocking_reason))
-                }
-                Err(error) => Err(RoutineError::from(error)),
-            }
-        }
-        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
-        {
-            let blocking_reason = blocking_reason(reason);
-            self.transition(RoutineState::Waiting, None, Some(blocking_reason))
-        }
-    }
 
     /// Marks the routine as executing an explicitly managed blocking syscall.
     ///
@@ -170,25 +86,6 @@ impl ExecutionPermit {
         lifecycle.transition_from(RoutineState::Running, next, completion, blocking_reason)?;
         self.active = false;
         Ok(())
-    }
-}
-
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn context_wait_reason(reason: WaitReason) -> crate::context::resumable::ContextWaitReason {
-    match reason {
-        WaitReason::Synchronization => crate::context::resumable::ContextWaitReason::Synchronization,
-        WaitReason::Io => crate::context::resumable::ContextWaitReason::Io,
-        WaitReason::Timer => crate::context::resumable::ContextWaitReason::Timer,
-        WaitReason::External => crate::context::resumable::ContextWaitReason::External,
-    }
-}
-
-fn blocking_reason(reason: WaitReason) -> BlockingReason {
-    match reason {
-        WaitReason::Synchronization => BlockingReason::Synchronization,
-        WaitReason::Io => BlockingReason::Io,
-        WaitReason::Timer => BlockingReason::Timer,
-        WaitReason::External => BlockingReason::External,
     }
 }
 
