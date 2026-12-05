@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{mpsc::{self, Receiver, Sender}, Arc, Condvar, Mutex};
+use std::sync::{mpsc::{Receiver, Sender}, Arc, Condvar, Mutex};
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::routine::RoutineId;
 use crate::queue::WorkItem;
