@@ -36,8 +36,15 @@ impl DispatchTask {
         machine_id: MachineId,
         routine: Routine,
         permit: ExecutionPermit,
-    ) -> (Self, crate::machine::RoutineJoinHandle) {
-        Self::new_with_entry(machine_id, routine, permit, None)
+        completion: Sender<DispatchEvent>,
+    ) -> Self {
+        Self {
+            machine_id,
+            routine,
+            permit: Some(permit),
+            entry: None,
+            completion: Some(completion),
+        }
     }
 
     fn new_with_entry(
@@ -74,9 +81,11 @@ impl DispatchTask {
 
     pub(super) fn yielded(mut self) {
         if let Some(completion) = self.completion.take() {
-            if let Err(error) = completion.send(DispatchEvent::Yielded(self.routine.clone())) {
-                if let DispatchEvent::Yielded(routine) = error.0 {
+            let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
+            if let Err(error) = completion.send(event) {
+                if let DispatchEvent::Yielded(routine, sender) = error.0 {
                     let _ = routine.discard();
+                    drop(sender);
                 }
             }
         }
