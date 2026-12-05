@@ -7,50 +7,19 @@
     reason = "the benchmark counts allocator calls via the GlobalAlloc contract"
 )]
 
-use std::alloc::{GlobalAlloc, Layout, System};
+#[path = "support/counting_allocator.rs"]
+mod counting_allocator;
+
+use counting_allocator::ALLOCATION_CALLS;
 use std::error::Error;
 use std::hint::black_box;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
-
-struct CountingSystem;
-
-static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
-
-// SAFETY: This allocator forwards every operation unchanged to System and only
-// adds a relaxed atomic counter for successful allocation/reallocation calls.
-unsafe impl GlobalAlloc for CountingSystem {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: Forward the allocator contract and layout unchanged to System.
-        let pointer = unsafe { System.alloc(layout) };
-        if !pointer.is_null() {
-            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-        }
-        pointer
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        // SAFETY: The pointer and layout are passed back unchanged to System.
-        unsafe { System.dealloc(pointer, layout) };
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        // SAFETY: Forward the original allocation, layout, and requested size.
-        let replacement = unsafe { System.realloc(pointer, layout, new_size) };
-        if !replacement.is_null() {
-            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-        }
-        replacement
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingSystem = CountingSystem;
 
 const SAMPLES: usize = 101;
 const DEFAULT_ROUTINES: usize = 1024;
