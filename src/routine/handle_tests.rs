@@ -95,7 +95,6 @@ fn both_stack_backends_share_the_same_routine_execution_contract() -> Result<(),
     Ok(())
 }
 
-
 #[test]
 fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>> {
     use crate::routine::{WaitReason, WakeNotifier};
