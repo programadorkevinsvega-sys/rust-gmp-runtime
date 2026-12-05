@@ -11,6 +11,20 @@ pub(crate) enum ContextError {
     /// No context-switch backend exists for this target.
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     UnsupportedArchitecture,
+    /// A terminal resumable context was submitted again.
+    ContextAlreadyFinished,
+    /// The first resume did not provide an entry closure.
+    MissingInitialEntry,
+    /// The first resume did not provide an initial stack pointer.
+    MissingInitialContext,
+    /// A later resume attempted to replace the original entry or stack.
+    UnexpectedResumeInitialization,
+    /// The context returned to its worker without yielding or completing.
+    MissingResumeOutcome,
+    /// A yield was attempted outside an active resumable routine.
+    NoCurrentRoutine,
+    /// A worker attempted to enter a nested resumable context.
+    NestedContextResume,
 }
 
 impl fmt::Display for ContextError {
@@ -25,6 +39,27 @@ impl fmt::Display for ContextError {
             #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
             Self::UnsupportedArchitecture => {
                 formatter.write_str("context switching is unsupported on this target")
+            }
+            Self::ContextAlreadyFinished => {
+                formatter.write_str("a completed context cannot be resumed")
+            }
+            Self::MissingInitialEntry => {
+                formatter.write_str("the initial context transfer requires an entry closure")
+            }
+            Self::MissingInitialContext => {
+                formatter.write_str("the initial context transfer requires a stack pointer")
+            }
+            Self::UnexpectedResumeInitialization => {
+                formatter.write_str("a resumed context cannot be reinitialized")
+            }
+            Self::MissingResumeOutcome => {
+                formatter.write_str("context transfer returned without a yield or completion")
+            }
+            Self::NoCurrentRoutine => {
+                formatter.write_str("no resumable routine is active on this worker")
+            }
+            Self::NestedContextResume => {
+                formatter.write_str("a worker cannot enter a nested resumable context")
             }
         }
     }
