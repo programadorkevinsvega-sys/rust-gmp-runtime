@@ -118,13 +118,15 @@ impl Scheduler {
                 return None;
             }
         };
-        if let Err(error) = routine.install_wake_notifier(Arc::clone(&self.wake_notifier)) {
-            self.stats.failed();
-            drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
-                "routine {} could not register scheduler wakeup: {error}",
-                routine_id.get()
-            )))));
-            return None;
+        if !is_continuation {
+            if let Err(error) = routine.install_wake_notifier(Arc::clone(&self.wake_notifier)) {
+                self.stats.failed();
+                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
+                    "routine {} could not register scheduler wakeup: {error}",
+                    routine_id.get()
+                )))));
+                return None;
+            }
         }
         let continuation_channel = if is_continuation {
             self.take_continuation_channel(routine_id)
