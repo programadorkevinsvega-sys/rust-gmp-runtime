@@ -33,12 +33,13 @@ fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() {
 
 #[test]
 fn dropping_receiver_releases_self_referential_messages_outside_the_lock() {
-    #[allow(dead_code)]
-    struct SelfReferential(ReusableSender<SelfReferential>);
+    struct SelfReferential {
+        _sender: ReusableSender<SelfReferential>,
+    }
 
     let (sender, receiver) = bounded_channel::<SelfReferential>(1);
     sender
-        .send(SelfReferential(sender.clone()))
+        .send(SelfReferential { _sender: sender.clone() })
         .expect("enqueue sender clone");
     drop(receiver);
 }
