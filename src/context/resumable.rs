@@ -8,9 +8,7 @@ use std::pin::Pin;
 
 /// Reusable continuation state for one stackful routine.
 ///
-/// Pin this value before its first resume and keep it pinned until completion.
-/// The containing RoutineContext can be pinned inside the stable RoutineInner
-/// allocation, avoiding a separate allocation for every routine.
+/// Pin before the first resume and keep pinned until completion.
 pub(crate) struct ResumableContext {
     frame: SwitchFrame,
     started: bool,
@@ -47,16 +45,13 @@ impl ResumableContext {
 
     /// Transfers to this routine, or resumes its saved continuation.
     ///
-    /// On the first call both `initial_stack_pointer` and `entry` must be
-    /// present. On later calls both must be absent. No lock guard may be held
-    /// across this call. The scheduler pointer is cleared before returning.
+    /// First call requires stack pointer and entry; later calls require neither.
+    /// No lock guard is held across this call; worker pointers are cleared on return.
     ///
     /// # Safety
     ///
-    /// The caller must keep this context pinned, keep `machine`, `scheduler`
-    /// and the routine stack live, prove the ABI stack layout and non-overlap,
-    /// and guarantee exclusive execution. The context and machine storage must
-    /// remain at stable addresses for the complete lifetime of the continuation.
+    /// Keep this context pinned, all storage live and stable, stacks non-overlapping,
+    /// and execution exclusive for the continuation's complete lifetime.
     pub(crate) unsafe fn resume(
         self: Pin<&mut Self>,
         machine: &mut MachineContext,
@@ -157,8 +152,7 @@ impl Drop for CurrentFrameGuard {
 
 /// Suspends the currently executing resumable routine and returns to its worker.
 ///
-/// Lifecycle transitions and continuation publication are deliberately owned
-/// by the Routine/Scheduler layers and must occur before this primitive is called.
+/// Routine/Scheduler must perform lifecycle transitions and publish the continuation.
 ///
 /// # Errors
 ///
