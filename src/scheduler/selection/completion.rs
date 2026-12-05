@@ -58,11 +58,7 @@ impl Scheduler {
                             // registry insertion. Reconcile after publication so
                             // consuming its channel notification early cannot lose it.
                             if matches!(routine.state(), Ok(crate::routine::RoutineState::Runnable)) {
-                                let suspended = self.waiting.lock()
-                                    .map_err(|error| error.to_string())
-                                    .ok()
-                                    .and_then(|mut waiting| waiting.remove(&id));
-                                if let Some(suspended) = suspended {
+                                if let Some(suspended) = self.take_waiting_suspended(id) {
                                     if let Err((item, sender, join)) = self.enqueue_continuation(
                                         suspended.item, suspended.sender, suspended.join,
                                     ) {
