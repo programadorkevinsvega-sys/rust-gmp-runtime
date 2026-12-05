@@ -57,8 +57,7 @@ impl Routine {
         &self,
         entry: WorkerEntry,
         permit: super::super::ExecutionPermit,
-    ) -> Result<(), super::super::RoutineRunError>
-    {
+    ) -> Result<(), super::super::RoutineRunError> {
         use crate::context::resumable::{ResumableContext, ResumeOutcome};
         use std::pin::Pin;
 
@@ -113,7 +112,8 @@ impl Routine {
                     message:
                         "yield reached the worker before scheduler continuation handoff was enabled"
                             .into(),
-                }.into())
+                }
+                .into())
             }
         }
     }
@@ -162,7 +162,7 @@ impl Routine {
         let outcome = unsafe { crate::context::switch::run_once(machine, initial_sp, entry) }
             .map_err(RoutineError::from)?;
         // SAFETY: The permit still retains the stable RoutineInner allocation.
-        let saved_stack_pointer = unsafe { (&*machine_pointer).saved_stack_pointer() };
+        let saved_stack_pointer = unsafe { (*machine_pointer).saved_stack_pointer() };
         let mut context = self.inner.lock_context()?;
         context.saved_stack_pointer = saved_stack_pointer.and_then(NonZeroUsize::new);
         drop(context);
