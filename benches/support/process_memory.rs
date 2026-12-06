@@ -62,3 +62,18 @@ pub(super) fn snapshot() -> ProcessMemory {
     }
     memory
 }
+
+/// Returns fully free glibc heap pages to the kernel on Linux.
+#[cfg(target_os = "linux")]
+pub(super) fn trim_libc_heap() -> bool {
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> i32;
+    }
+    // SAFETY: malloc_trim has no pointer arguments and is safe to call with zero padding.
+    unsafe { malloc_trim(0) != 0 }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn trim_libc_heap() -> bool {
+    false
+}
