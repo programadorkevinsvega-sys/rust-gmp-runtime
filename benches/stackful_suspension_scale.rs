@@ -169,6 +169,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             pressure_trimmed_spans,
             after_pressure_trim.reserved_virtual_bytes,
             after_pressure_trim.global_free_slots + after_pressure_trim.local_free_slots,
+            libc_trimmed,
         );
         if resumed_dispatches != count
             || after_completion.active_stacks != 0
