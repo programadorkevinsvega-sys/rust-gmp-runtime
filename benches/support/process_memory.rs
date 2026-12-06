@@ -18,8 +18,13 @@ pub(super) fn snapshot() -> ProcessMemory {
     if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
         let mut memory = ProcessMemory::default();
         for line in contents.lines() {
-            let Some((key, value)) = line.split_once(':') else { continue };
-            let parsed = value.split_whitespace().next().and_then(|part| part.parse::<u64>().ok());
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let parsed = value
+                .split_whitespace()
+                .next()
+                .and_then(|part| part.parse::<u64>().ok());
             match key {
                 "Rss" => memory.rss_kib = parsed,
                 "Pss" => memory.pss_kib = parsed,
@@ -33,11 +38,15 @@ pub(super) fn snapshot() -> ProcessMemory {
             }
         }
         if memory.rss_kib.is_some() {
-            memory.virtual_kib = fs::read_to_string("/proc/self/status").ok().and_then(|status| {
-                status.lines().find_map(|line| line.strip_prefix("VmSize:")
-                    .and_then(|value| value.split_whitespace().next())
-                    .and_then(|value| value.parse().ok()))
-            });
+            memory.virtual_kib = fs::read_to_string("/proc/self/status")
+                .ok()
+                .and_then(|status| {
+                    status.lines().find_map(|line| {
+                        line.strip_prefix("VmSize:")
+                            .and_then(|value| value.split_whitespace().next())
+                            .and_then(|value| value.parse().ok())
+                    })
+                });
             return memory;
         }
     }
