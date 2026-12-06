@@ -94,19 +94,16 @@ pub fn measure_sample(
             let terminal = ROUTINES_COMPLETED.load(Ordering::Relaxed) > completed_before;
             if terminal {
                 terminal_dispatches += 1;
-                terminal_allocation_calls =
-                    terminal_allocation_calls.saturating_add(allocations);
+                terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
                 terminal_allocation_bytes =
                     terminal_allocation_bytes.saturating_add(allocated_bytes);
-                terminal_reallocations =
-                    terminal_reallocations.saturating_add(reallocations);
+                terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
             } else {
                 nonterminal_allocation_calls =
                     nonterminal_allocation_calls.saturating_add(allocations);
                 nonterminal_allocation_bytes =
                     nonterminal_allocation_bytes.saturating_add(allocated_bytes);
-                nonterminal_reallocations =
-                    nonterminal_reallocations.saturating_add(reallocations);
+                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
