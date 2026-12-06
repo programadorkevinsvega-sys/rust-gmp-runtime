@@ -12,12 +12,11 @@ pub(super) struct ProcessMemory {
     pub shared_dirty_kib: Option<u64>,
     pub swap_kib: Option<u64>,
     pub virtual_kib: Option<u64>,
-    pub source: &'static str,
 }
 
 pub(super) fn snapshot() -> ProcessMemory {
     if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
-        let mut memory = ProcessMemory { source: "smaps_rollup", ..ProcessMemory::default() };
+        let mut memory = ProcessMemory::default();
         for line in contents.lines() {
             let Some((key, value)) = line.split_once(':') else { continue };
             let parsed = value.split_whitespace().next().and_then(|part| part.parse::<u64>().ok());
@@ -42,7 +41,7 @@ pub(super) fn snapshot() -> ProcessMemory {
             return memory;
         }
     }
-    let mut memory = ProcessMemory { source: "status_fallback", ..ProcessMemory::default() };
+    let mut memory = ProcessMemory::default();
     if let Ok(status) = fs::read_to_string("/proc/self/status") {
         for line in status.lines() {
             if let Some(value) = line.strip_prefix("VmRSS:") {
