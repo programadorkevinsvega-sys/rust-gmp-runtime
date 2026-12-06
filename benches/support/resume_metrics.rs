@@ -7,8 +7,8 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::{
-    ALLOCATION_CALLS, allocation_trace_requested, maybe_start_allocation_trace,
-    print_allocation_traces,
+    ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_trace_requested,
+    maybe_start_allocation_trace, print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
 
@@ -41,6 +41,8 @@ pub fn measure_sample(
     let mut terminal_allocations = (sample == 0).then(|| Vec::with_capacity(routines));
     let _trace_requested = allocation_trace_requested();
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
+    let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
+    let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
     let mut initial_dispatches = 0;
     let mut resumed_dispatches = 0;
@@ -48,6 +50,10 @@ pub fn measure_sample(
     let mut resume_allocation_calls = 0usize;
     let mut nonterminal_allocation_calls = 0usize;
     let mut terminal_allocation_calls = 0usize;
+    let mut nonterminal_allocation_bytes = 0usize;
+    let mut terminal_allocation_bytes = 0usize;
+    let mut nonterminal_reallocations = 0usize;
+    let mut terminal_reallocations = 0usize;
     let mut terminal_dispatches = 0usize;
     let mut allocation_trace_started = false;
     let mut resume_elapsed_ns = 0u128;
@@ -64,12 +70,16 @@ pub fn measure_sample(
             &mut allocation_trace_started,
         );
         let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
+        let bytes_before = ALLOCATION_BYTES.load(Ordering::Relaxed);
+        let reallocations_before = REALLOCATION_CALLS.load(Ordering::Relaxed);
         let dispatch_started = Instant::now();
         let dispatched = scheduler.run_until_idle(1)?;
         let latency = dispatch_started.elapsed().as_nanos();
         let allocations = ALLOCATION_CALLS
             .load(Ordering::Relaxed)
             .saturating_sub(allocations_before);
+        let allocated_bytes = ALLOCATION_BYTES.load(Ordering::Relaxed).saturating_sub(bytes_before);
+        let reallocations = REALLOCATION_CALLS.load(Ordering::Relaxed).saturating_sub(reallocations_before);
         if dispatched != 1 {
             return Err(format!(
                 "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
@@ -84,9 +94,13 @@ pub fn measure_sample(
             if terminal {
                 terminal_dispatches += 1;
                 terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
+                terminal_allocation_bytes = terminal_allocation_bytes.saturating_add(allocated_bytes);
+                terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
             } else {
                 nonterminal_allocation_calls =
                     nonterminal_allocation_calls.saturating_add(allocations);
+                nonterminal_allocation_bytes = nonterminal_allocation_bytes.saturating_add(allocated_bytes);
+                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
@@ -119,6 +133,8 @@ pub fn measure_sample(
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
+    let allocation_bytes = ALLOCATION_BYTES.load(Ordering::Relaxed).saturating_sub(allocation_bytes_baseline);
+    let reallocations = REALLOCATION_CALLS.load(Ordering::Relaxed).saturating_sub(reallocations_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
     print_allocation_traces(sample);
@@ -142,7 +158,7 @@ pub fn measure_sample(
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
     println!(
-        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         elapsed.as_nanos(),
         expected_dispatches,
         initial_dispatches,
@@ -150,13 +166,19 @@ pub fn measure_sample(
         elapsed.as_nanos() / expected_dispatches as u128,
         ns_per_resume,
         allocation_calls,
+        allocation_bytes,
+        reallocations,
         initial_allocation_calls,
         resume_allocation_calls,
         resume_allocation_calls as f64 / total_resumes as f64,
         nonterminal_allocation_calls,
         nonterminal_allocation_calls as f64 / (total_resumes - routines) as f64,
+        nonterminal_allocation_bytes,
+        nonterminal_reallocations,
         terminal_allocation_calls,
         terminal_allocation_calls as f64 / routines as f64,
+        terminal_allocation_bytes,
+        terminal_reallocations,
         unclassified_allocations,
         metrics
             .allocations
