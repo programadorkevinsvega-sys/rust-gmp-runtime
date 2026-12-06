@@ -121,7 +121,7 @@ unsafe impl GlobalAlloc for CountingSystem {
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // SAFETY: Forward the original allocation, layout, and requested size.
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
-        if !replacement.is_null() {
+        if !replacement.is_null() && !IN_TRACE.with(Cell::get) {
             REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
             record_allocation(new_size);
         }
