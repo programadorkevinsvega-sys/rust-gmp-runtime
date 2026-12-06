@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 pub static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
+pub static ALLOCATION_BYTES: AtomicUsize = AtomicUsize::new(0);
+pub static REALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
 
 static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
 static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
@@ -70,7 +72,8 @@ pub fn print_allocation_traces(sample: usize) {
     }
 }
 
-fn record_allocation() {
+fn record_allocation(size: usize) {
+    ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     if TRACE_ENABLED.load(Ordering::Acquire) {
         if IN_TRACE.with(Cell::get) {
             return;
@@ -105,7 +108,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the allocator contract and layout unchanged to System.
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
-            record_allocation();
+            record_allocation(layout.size());
         }
         pointer
     }
@@ -119,7 +122,10 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the original allocation, layout, and requested size.
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
         if !replacement.is_null() {
-            record_allocation();
+            {
+                REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+                record_allocation(new_size);
+            }
         }
         replacement
     }
