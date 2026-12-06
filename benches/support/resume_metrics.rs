@@ -185,7 +185,6 @@ pub fn measure_sample(
         metrics.accessible_virtual_bytes,
         metrics.global_free_slots + metrics.local_free_slots,
     );
-
     if let Some(mut latencies) = resume_latency_ns {
         latencies.sort_unstable();
         println!(
