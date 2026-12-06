@@ -7,7 +7,8 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::{
-    ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_trace_requested,
+    ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
+    allocation_trace_requested,
     maybe_start_allocation_trace, print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
@@ -152,7 +153,7 @@ pub fn measure_sample(
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
     println!(
-        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         elapsed.as_nanos(),
         expected_dispatches,
         initial_dispatches,
@@ -161,6 +162,7 @@ pub fn measure_sample(
         ns_per_resume,
         allocation_calls,
         allocation_bytes,
+        allocation_bytes_requested(),
         reallocations,
         initial_allocation_calls,
         resume_allocation_calls,
