@@ -73,11 +73,11 @@ pub fn print_allocation_traces(sample: usize) {
 }
 
 fn record_allocation(size: usize) {
+    if IN_TRACE.with(Cell::get) {
+        return;
+    }
     ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     if TRACE_ENABLED.load(Ordering::Acquire) {
-        if IN_TRACE.with(Cell::get) {
-            return;
-        }
         ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
         let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
         let limit = TRACE_LIMIT.load(Ordering::Relaxed);
@@ -122,10 +122,8 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the original allocation, layout, and requested size.
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
         if !replacement.is_null() {
-            {
-                REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-                record_allocation(new_size);
-            }
+            REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+            record_allocation(new_size);
         }
         replacement
     }
