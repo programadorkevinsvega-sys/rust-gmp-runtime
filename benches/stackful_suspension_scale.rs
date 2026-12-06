@@ -147,8 +147,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
         let after_pressure_trim = manager.metrics()?;
         let memory_pressure_trim = process_memory::snapshot();
+        // Separate allocator-arena retention from stack mappings already unmapped.
+        let libc_trimmed = process_memory::trim_libc_heap();
+        let memory_after_libc_trim = process_memory::snapshot();
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} memory_before_worker_teardown={memory_completion:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} memory_after_worker_shutdown={memory_shutdown:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} memory_after_default_trim={memory_default_trim:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} memory_after_pressure_trim={memory_pressure_trim:?}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} memory_before_worker_teardown={memory_completion:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} memory_after_worker_shutdown={memory_shutdown:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} memory_after_default_trim={memory_default_trim:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} memory_after_pressure_trim={memory_pressure_trim:?} libc_malloc_trim_released={libc_trimmed} memory_after_libc_trim={memory_after_libc_trim:?}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
