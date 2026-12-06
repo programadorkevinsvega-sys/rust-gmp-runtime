@@ -1,0 +1,56 @@
+//! Linux process memory breakdown from smaps_rollup, with status fallback.
+use std::fs;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ProcessMemory {
+    pub rss_kib: Option<u64>,
+    pub pss_kib: Option<u64>,
+    pub anonymous_kib: Option<u64>,
+    pub private_clean_kib: Option<u64>,
+    pub private_dirty_kib: Option<u64>,
+    pub shared_clean_kib: Option<u64>,
+    pub shared_dirty_kib: Option<u64>,
+    pub swap_kib: Option<u64>,
+    pub virtual_kib: Option<u64>,
+    pub source: &'static str,
+}
+
+pub(super) fn snapshot() -> ProcessMemory {
+    if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
+        let mut memory = ProcessMemory { source: "smaps_rollup", ..ProcessMemory::default() };
+        for line in contents.lines() {
+            let Some((key, value)) = line.split_once(':') else { continue };
+            let parsed = value.split_whitespace().next().and_then(|part| part.parse::<u64>().ok());
+            match key {
+                "Rss" => memory.rss_kib = parsed,
+                "Pss" => memory.pss_kib = parsed,
+                "Anonymous" => memory.anonymous_kib = parsed,
+                "Private_Clean" => memory.private_clean_kib = parsed,
+                "Private_Dirty" => memory.private_dirty_kib = parsed,
+                "Shared_Clean" => memory.shared_clean_kib = parsed,
+                "Shared_Dirty" => memory.shared_dirty_kib = parsed,
+                "Swap" => memory.swap_kib = parsed,
+                _ => {}
+            }
+        }
+        if memory.rss_kib.is_some() {
+            memory.virtual_kib = fs::read_to_string("/proc/self/status").ok().and_then(|status| {
+                status.lines().find_map(|line| line.strip_prefix("VmSize:")
+                    .and_then(|value| value.split_whitespace().next())
+                    .and_then(|value| value.parse().ok()))
+            });
+            return memory;
+        }
+    }
+    let mut memory = ProcessMemory { source: "status_fallback", ..ProcessMemory::default() };
+    if let Ok(status) = fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(value) = line.strip_prefix("VmRSS:") {
+                memory.rss_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+            } else if let Some(value) = line.strip_prefix("VmSize:") {
+                memory.virtual_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+            }
+        }
+    }
+    memory
+}
