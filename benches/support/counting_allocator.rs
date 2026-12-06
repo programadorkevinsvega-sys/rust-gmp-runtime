@@ -18,6 +18,7 @@ static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
+static COUNT_ALLOCATION_BYTES: OnceLock<bool> = OnceLock::new();
 
 thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
@@ -25,6 +26,11 @@ thread_local! {
 
 pub fn allocation_trace_requested() -> bool {
     *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
+}
+
+pub fn allocation_bytes_requested() -> bool {
+    *COUNT_ALLOCATION_BYTES
+        .get_or_init(|| std::env::var_os("RUST_GMP_COUNT_ALLOCATION_BYTES").is_some())
 }
 
 pub fn maybe_start_allocation_trace(
@@ -76,7 +82,9 @@ fn record_allocation(size: usize) {
     if IN_TRACE.with(Cell::get) {
         return;
     }
-    ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
+    if allocation_bytes_requested() {
+        ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
+    }
     if TRACE_ENABLED.load(Ordering::Acquire) {
         ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
         let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
