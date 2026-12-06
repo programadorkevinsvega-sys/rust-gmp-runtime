@@ -195,7 +195,11 @@ jobs:
             lscpu
             free -h
           } | tee stackful-context-environment.txt
+          # Keep the latency run free of the extra per-allocation byte-counter atomic.
           cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-raw.txt
+          # Repeat only the allocation accounting pass with byte counting enabled; do not
+          # use this instrumented pass for latency comparisons.
+          RUST_GMP_COUNT_ALLOCATION_BYTES=1 cargo bench --bench stackful_yield_resume 2>&1 | tee -a stackful-yield-resume-raw.txt
           cargo bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspension-scale-raw.txt
       - name: Preserve raw stackful measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
