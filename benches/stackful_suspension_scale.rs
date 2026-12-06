@@ -1,10 +1,11 @@
 //! Measures simultaneous live stackful continuations suspended in Waiting.
 use std::error::Error;
-use std::fs;
 use std::time::Instant;
 
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
+#[path = "support/process_memory.rs"]
+mod process_memory;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
@@ -15,22 +16,6 @@ const DEFAULT_STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
 const MAX_ROUTINES: usize = 1_000_000;
 const DEFAULT_SCALES: &[usize] = &[1_000, 10_000, 50_000];
-
-fn process_memory_kib() -> (Option<u64>, Option<u64>) {
-    let Ok(status) = fs::read_to_string("/proc/self/status") else {
-        return (None, None);
-    };
-    let mut rss = None;
-    let mut virtual_size = None;
-    for line in status.lines() {
-        if let Some(value) = line.strip_prefix("VmRSS:") {
-            rss = value.split_whitespace().next().and_then(|v| v.parse().ok());
-        } else if let Some(value) = line.strip_prefix("VmSize:") {
-            virtual_size = value.split_whitespace().next().and_then(|v| v.parse().ok());
-        }
-    }
-    (rss, virtual_size)
-}
 
 fn main() -> Result<(), Box<dyn Error>> {
     let scales = match std::env::var("RUST_GMP_SUSPENDED_ROUTINE_SCALES") {
@@ -102,9 +87,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             })
             .count();
         let retained = manager.metrics()?;
-        let (rss_kib, vmsize_kib) = process_memory_kib();
+        let memory_suspended = process_memory::snapshot();
         println!(
-            "stackful_suspension_scale count={count} suspended={waiting} setup_and_suspend_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} rss_kib={rss_kib:?} vmsize_kib={vmsize_kib:?} spans={} global_free_slots={} local_free_slots={}",
+            "stackful_suspension_scale count={count} suspended={waiting} setup_and_suspend_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} memory_suspended={memory_suspended:?} spans={} global_free_slots={} local_free_slots={}",
             suspend_elapsed.as_nanos(),
             suspend_elapsed.as_nanos() / count as u128,
             retained.active_stacks,
@@ -146,24 +131,24 @@ fn main() -> Result<(), Box<dyn Error>> {
         stack_idle::wait_for_no_active_stacks(&manager, "suspension scale")?;
         // Capture the idle allocator while worker-local caches still exist.
         let after_completion = manager.metrics()?;
-        let (rss_completion_kib, vmsize_completion_kib) = process_memory_kib();
+        let memory_completion = process_memory::snapshot();
         scheduler.shutdown()?;
         // Worker TLS teardown and explicit flush apply warm-span retention.
         let flushed_local_slots = backend.flush_current_thread_cache()?;
         // Exclude retained Scheduler queue capacity from allocator RSS measurements.
         drop(scheduler);
         let after_shutdown = manager.metrics()?;
-        let (rss_after_shutdown_kib, vmsize_after_shutdown_kib) = process_memory_kib();
+        let memory_shutdown = process_memory::snapshot();
         let trim_started = Instant::now();
         let trimmed_spans = manager.trim()?;
         let trim_elapsed = trim_started.elapsed();
         let after_trim = manager.metrics()?;
-        let (rss_trimmed_kib, vmsize_trimmed_kib) = process_memory_kib();
+        let memory_default_trim = process_memory::snapshot();
         let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
         let after_pressure_trim = manager.metrics()?;
-        let (rss_after_pressure_trim_kib, vmsize_after_pressure_trim_kib) = process_memory_kib();
+        let memory_pressure_trim = process_memory::snapshot();
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} rss_before_worker_teardown_kib={rss_completion_kib:?} vmsize_before_worker_teardown_kib={vmsize_completion_kib:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} rss_after_worker_shutdown_kib={rss_after_shutdown_kib:?} vmsize_after_worker_shutdown_kib={vmsize_after_shutdown_kib:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} rss_after_default_trim_kib={rss_trimmed_kib:?} vmsize_after_default_trim_kib={vmsize_trimmed_kib:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} rss_after_pressure_trim_kib={rss_after_pressure_trim_kib:?} vmsize_after_pressure_trim_kib={vmsize_after_pressure_trim_kib:?}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} memory_before_worker_teardown={memory_completion:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} memory_after_worker_shutdown={memory_shutdown:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} memory_after_default_trim={memory_default_trim:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} memory_after_pressure_trim={memory_pressure_trim:?}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
