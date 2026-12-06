@@ -78,8 +78,12 @@ pub fn measure_sample(
         let allocations = ALLOCATION_CALLS
             .load(Ordering::Relaxed)
             .saturating_sub(allocations_before);
-        let allocated_bytes = ALLOCATION_BYTES.load(Ordering::Relaxed).saturating_sub(bytes_before);
-        let reallocations = REALLOCATION_CALLS.load(Ordering::Relaxed).saturating_sub(reallocations_before);
+        let allocated_bytes = ALLOCATION_BYTES
+            .load(Ordering::Relaxed)
+            .saturating_sub(bytes_before);
+        let reallocations = REALLOCATION_CALLS
+            .load(Ordering::Relaxed)
+            .saturating_sub(reallocations_before);
         if dispatched != 1 {
             return Err(format!(
                 "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
@@ -93,14 +97,19 @@ pub fn measure_sample(
             let terminal = ROUTINES_COMPLETED.load(Ordering::Relaxed) > completed_before;
             if terminal {
                 terminal_dispatches += 1;
-                terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
-                terminal_allocation_bytes = terminal_allocation_bytes.saturating_add(allocated_bytes);
-                terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
+                terminal_allocation_calls =
+                    terminal_allocation_calls.saturating_add(allocations);
+                terminal_allocation_bytes =
+                    terminal_allocation_bytes.saturating_add(allocated_bytes);
+                terminal_reallocations =
+                    terminal_reallocations.saturating_add(reallocations);
             } else {
                 nonterminal_allocation_calls =
                     nonterminal_allocation_calls.saturating_add(allocations);
-                nonterminal_allocation_bytes = nonterminal_allocation_bytes.saturating_add(allocated_bytes);
-                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
+                nonterminal_allocation_bytes =
+                    nonterminal_allocation_bytes.saturating_add(allocated_bytes);
+                nonterminal_reallocations =
+                    nonterminal_reallocations.saturating_add(reallocations);
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
@@ -133,8 +142,12 @@ pub fn measure_sample(
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
-    let allocation_bytes = ALLOCATION_BYTES.load(Ordering::Relaxed).saturating_sub(allocation_bytes_baseline);
-    let reallocations = REALLOCATION_CALLS.load(Ordering::Relaxed).saturating_sub(reallocations_baseline);
+    let allocation_bytes = ALLOCATION_BYTES
+        .load(Ordering::Relaxed)
+        .saturating_sub(allocation_bytes_baseline);
+    let reallocations = REALLOCATION_CALLS
+        .load(Ordering::Relaxed)
+        .saturating_sub(reallocations_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
     print_allocation_traces(sample);
