@@ -117,13 +117,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             (Some(base), Some(current)) => Some(current.saturating_sub(base)),
             _ => None,
         };
-        let residual_bytes_per_routine = rss_delta_kib.map(|kib| {
-            kib.saturating_mul(1024) / routines_per_cycle as u64
-        });
-        let post_purge_growth_kib = match (
-            previous_post_purge.rss_kib,
-            after_purge_memory.rss_kib,
-        ) {
+        let residual_bytes_per_routine =
+            rss_delta_kib.map(|kib| kib.saturating_mul(1024) / routines_per_cycle as u64);
+        let post_purge_growth_kib = match (previous_post_purge.rss_kib, after_purge_memory.rss_kib)
+        {
             (Some(previous), Some(current)) => Some(current.saturating_sub(previous)),
             _ => None,
         };
@@ -165,6 +162,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         previous_post_purge = after_purge_memory;
     }
 
-    println!("stackful_memory_cycles result=success cycles={CYCLES} routines_per_cycle={routines_per_cycle}");
+    println!(
+        "stackful_memory_cycles result=success cycles={CYCLES} routines_per_cycle={routines_per_cycle}"
+    );
     Ok(())
 }
