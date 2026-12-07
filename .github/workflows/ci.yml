@@ -163,6 +163,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+      - name: Lint yield-resume benchmark
+        run: cargo clippy --bench stackful_yield_resume -- -D warnings
       - name: Compile yield-resume benchmark
         run: cargo bench --bench stackful_yield_resume --no-run
       - name: Record runner metadata and measure 101 uninstrumented samples
@@ -249,6 +251,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+      - name: Lint suspended-cardinality benchmark
+        run: cargo clippy --bench stackful_suspension_scale -- -D warnings
       - name: Compile suspended-cardinality benchmark
         run: cargo bench --bench stackful_suspension_scale --no-run
       - name: Raise and record runner VMA ceiling
