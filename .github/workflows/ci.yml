@@ -160,6 +160,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Initialize durable evidence before validation
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=latency_without_byte_counting"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-yield-resume-environment.txt
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -203,6 +214,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Initialize durable evidence before validation
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_calls_and_bytes_instrumented"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "samples=11"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-environment.txt
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -248,6 +271,18 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Initialize durable evidence before validation
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "scales=1000,10000,50000,100000,1000000"
+            echo "stack_bytes=16384"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-cardinality-environment.txt
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
