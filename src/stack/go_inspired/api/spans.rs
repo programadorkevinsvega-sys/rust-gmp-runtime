@@ -93,10 +93,7 @@ impl GoInspiredStackManager {
     ///
     /// Returns an error if a cache is foreign, a cache transfer fails, or a
     /// span cannot be safely unmapped.
-    pub fn purge(
-        &self,
-        caches: &mut [&mut ProcessorStackCache],
-    ) -> Result<usize, StackError> {
+    pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {
         self.flush_all_caches_and_release_empty_spans(caches)
     }
 
