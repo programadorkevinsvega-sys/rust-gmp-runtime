@@ -29,7 +29,7 @@ A purge is only complete when the caller has reached a scheduler safe point and 
 
 The CI job runs all three cycles in one process with a 45-minute timeout and preserves the host description and raw measurements for 90 days.
 
-The hard invariants are allocator-owned and deterministic: zero active stacks, zero reserved/accessibile stack bytes, and zero free slots after purge. RSS is reported as a process-level observation, not used as a standalone leak assertion: allocator arenas, runtime metadata, shared pages, and kernel accounting can remain resident independently of stack mappings. The benchmark reports residual RSS bytes per routine and post-purge growth between cycles so the approximately 19 B/routine target can be evaluated against actual artifacts rather than asserted from a single noisy process snapshot.
+The hard invariants are allocator-owned and deterministic: zero active stacks, zero reserved/accessible stack bytes, and zero free slots after purge. RSS is reported as a process-level observation, not used as a standalone leak assertion: allocator arenas, runtime metadata, shared pages, and kernel accounting can remain resident independently of stack mappings. The benchmark reports residual RSS bytes per routine and post-purge growth between cycles so the approximately 19 B/routine target can be evaluated against actual artifacts rather than asserted from a single noisy process snapshot.
 
 ## Suspended-stack page reclamation
 
