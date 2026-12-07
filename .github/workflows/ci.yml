@@ -155,9 +155,36 @@ jobs:
 
 
   stackful-yield-resume-latency:
-    name: Stackful yield-resume latency (Go-inspired production)
+    name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        include:
+          - shard: "01"
+            samples: 10
+          - shard: "02"
+            samples: 10
+          - shard: "03"
+            samples: 10
+          - shard: "04"
+            samples: 10
+          - shard: "05"
+            samples: 10
+          - shard: "06"
+            samples: 10
+          - shard: "07"
+            samples: 10
+          - shard: "08"
+            samples: 10
+          - shard: "09"
+            samples: 10
+          - shard: "10"
+            samples: 10
+          - shard: "11"
+            samples: 1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Initialize durable evidence before validation
@@ -183,7 +210,7 @@ jobs:
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
-          RUST_GMP_BENCH_SAMPLES: "101"
+          RUST_GMP_BENCH_SAMPLES: ${{ matrix.samples }}
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
@@ -202,7 +229,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-yield-resume-latency-${{ github.event.pull_request.head.sha || github.sha }}
+          name: stackful-yield-resume-latency-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.shard }}
           path: |
             stackful-yield-resume-environment.txt
             stackful-yield-resume-latency.txt
@@ -212,7 +239,7 @@ jobs:
   stackful-allocation-calls:
     name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -265,7 +292,7 @@ jobs:
   stackful-allocation-bytes:
     name: Stackful allocation bytes (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -319,7 +346,7 @@ jobs:
   stackful-allocation-tracing:
     name: Stackful allocation tracing (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -371,16 +398,21 @@ jobs:
           retention-days: 90
 
   stackful-suspended-cardinality:
-    name: Stackful suspended cardinality (Go-inspired production)
+    name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        scale: [1000, 10000, 50000, 100000, 1000000]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Initialize durable evidence before validation
         run: |
           {
             echo "backend=GoInspired"
-            echo "scales=1000,10000,50000,100000,1000000"
+            echo "scale=${{ matrix.scale }}"
             echo "stack_bytes=16384"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "rustc=$(rustc --version)"
@@ -399,14 +431,14 @@ jobs:
       - name: Raise and record runner VMA ceiling
         run: |
           set -euo pipefail
-          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee stackful-cardinality-environment.txt
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee -a stackful-cardinality-environment.txt
           sudo sysctl -w vm.max_map_count=4194304
           echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a stackful-cardinality-environment.txt
-      - name: Measure all five suspended-routine scales
+      - name: Measure this suspended-routine scale
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
-          RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
+          RUST_GMP_SUSPENDED_ROUTINE_SCALES: ${{ matrix.scale }}
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
@@ -414,7 +446,7 @@ jobs:
             echo "candidate_commit=$GIT_COMMIT"
             echo "backend=GoInspired"
             echo "stack_bytes=$RUST_GMP_SUSPENDED_STACK_BYTES"
-            echo "scales=$RUST_GMP_SUSPENDED_ROUTINE_SCALES"
+            echo "scale=$RUST_GMP_SUSPENDED_ROUTINE_SCALES"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             lscpu
@@ -425,7 +457,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}
+          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.scale }}
           path: |
             stackful-cardinality-environment.txt
             stackful-suspended-cardinality.txt
