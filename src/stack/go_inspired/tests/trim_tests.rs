@@ -63,6 +63,7 @@ fn trim_retains_configured_warm_span_but_explicit_release_does_not() -> Result<(
         .collect::<Result<Vec<_>, _>>()?;
     drop(leases);
 
+    assert_eq!(manager.retained_spans(), 1);
     assert_eq!(manager.trim()?, 2);
     assert_eq!(manager.metrics()?.reserved_virtual_bytes, 12 * 1024 * 8);
     assert_eq!(manager.release_empty_spans()?, 1);
