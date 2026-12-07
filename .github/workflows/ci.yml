@@ -206,7 +206,7 @@ jobs:
         run: cargo clippy --bench stackful_yield_resume -- -D warnings
       - name: Compile yield-resume benchmark
         run: cargo bench --bench stackful_yield_resume --no-run
-      - name: Record runner metadata and measure 101 uninstrumented samples
+      - name: Measure this uninstrumented latency shard
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
