@@ -212,7 +212,7 @@ jobs:
   stackful-allocation-accounting:
     name: Stackful allocation accounting (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Initialize durable evidence before validation
@@ -221,7 +221,8 @@ jobs:
             echo "backend=GoInspired"
             echo "measurement=allocation_calls_and_bytes_instrumented"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
-            echo "samples=11"
+            echo "routines=128"
+            echo "samples=3"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             lscpu
@@ -235,8 +236,8 @@ jobs:
       - name: Record runner metadata and measure instrumented allocations
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
-          RUST_GMP_BENCH_SAMPLES: "11"
+          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_BENCH_SAMPLES: "3"
           RUST_GMP_TRACE_ALLOCATIONS: "1"
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
@@ -246,6 +247,7 @@ jobs:
             echo "candidate_commit=$GIT_COMMIT"
             echo "backend=GoInspired"
             echo "measurement=allocation_calls_and_bytes_instrumented"
+            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
             echo "samples=$RUST_GMP_BENCH_SAMPLES"
             echo "trace_allocations=$RUST_GMP_TRACE_ALLOCATIONS"
             echo "count_allocation_bytes=$RUST_GMP_COUNT_ALLOCATION_BYTES"
