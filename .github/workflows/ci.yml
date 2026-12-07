@@ -374,6 +374,8 @@ jobs:
           RUST_GMP_BENCH_SAMPLES: "3"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
           RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUST_LIB_BACKTRACE: "1"
+          RUST_BACKTRACE: "1"
         run: |
           set -euo pipefail
           {
