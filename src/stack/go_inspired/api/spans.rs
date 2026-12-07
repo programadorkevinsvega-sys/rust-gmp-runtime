@@ -1,6 +1,11 @@
 use super::*;
 
 impl GoInspiredStackManager {
+    /// Returns the warm-span retention target used by the no-argument `trim`.
+    pub fn retained_spans(&self) -> usize {
+        self.inner.layout.retained_spans
+    }
+
     /// Releases completely idle spans beyond the configured retention count.
     ///
     /// A span referenced by a lease or local cache is never released.
