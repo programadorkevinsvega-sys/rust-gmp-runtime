@@ -46,6 +46,10 @@ name = "stackful_suspension_scale"
 harness = false
 
 [[bench]]
+name = "stackful_memory_cycles"
+harness = false
+
+[[bench]]
 name = "machine_dispatch"
 harness = false
 
