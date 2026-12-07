@@ -1,5 +1,8 @@
 //! Linux process memory breakdown from smaps_rollup, with status fallback.
-#![expect(unsafe_code, reason = "the benchmark probes glibc malloc_trim after stack unmapping")]
+#![expect(
+    unsafe_code,
+    reason = "the benchmark probes glibc malloc_trim after stack unmapping"
+)]
 use std::fs;
 
 #[derive(Clone, Copy, Debug, Default)]
