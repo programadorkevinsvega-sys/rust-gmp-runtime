@@ -209,17 +209,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-  stackful-allocation-accounting:
-    name: Stackful allocation accounting (Go-inspired production)
+  stackful-allocation-calls:
+    name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Initialize durable evidence before validation
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation call counting evidence
         run: |
           {
             echo "backend=GoInspired"
-            echo "measurement=allocation_calls_and_bytes_instrumented"
+            echo "measurement=allocation_calls_without_byte_counting"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
             echo "samples=3"
@@ -227,44 +230,143 @@ jobs:
             echo "kernel=$(uname -srmo)"
             lscpu
             free -h
-          } | tee stackful-allocation-environment.txt
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
+          } | tee stackful-allocation-calls-environment.txt
       - name: Compile yield-resume benchmark
         run: cargo bench --bench stackful_yield_resume --no-run
-      - name: Record runner metadata and measure instrumented allocations
+      - name: Measure allocation call counting
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "128"
           RUST_GMP_BENCH_SAMPLES: "3"
-          RUST_GMP_TRACE_ALLOCATIONS: "1"
-          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
           {
             echo "candidate_commit=$GIT_COMMIT"
             echo "backend=GoInspired"
-            echo "measurement=allocation_calls_and_bytes_instrumented"
+            echo "measurement=allocation_calls_without_byte_counting"
             echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
             echo "samples=$RUST_GMP_BENCH_SAMPLES"
-            echo "trace_allocations=$RUST_GMP_TRACE_ALLOCATIONS"
-            echo "count_allocation_bytes=$RUST_GMP_COUNT_ALLOCATION_BYTES"
+            rustc --version
+            uname -srmo
+          } | tee stackful-allocation-calls-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-calls.txt
+      - name: Preserve allocation call counting evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-calls-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-allocation-calls-environment.txt
+            stackful-allocation-calls.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-allocation-bytes:
+    name: Stackful allocation bytes (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation byte counting evidence
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_bytes_without_backtrace_tracing"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "routines=128"
+            echo "samples=3"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             lscpu
             free -h
-          } | tee stackful-allocation-environment.txt
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-accounting.txt
-      - name: Preserve allocation evidence
+          } | tee stackful-allocation-bytes-environment.txt
+      - name: Compile yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Measure allocation byte counting
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_BENCH_SAMPLES: "3"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=allocation_bytes_without_backtrace_tracing"
+            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            rustc --version
+            uname -srmo
+          } | tee stackful-allocation-bytes-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-bytes.txt
+      - name: Preserve allocation byte counting evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-allocation-accounting-${{ github.event.pull_request.head.sha || github.sha }}
+          name: stackful-allocation-bytes-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            stackful-allocation-environment.txt
-            stackful-allocation-accounting.txt
+            stackful-allocation-bytes-environment.txt
+            stackful-allocation-bytes.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-allocation-tracing:
+    name: Stackful allocation tracing (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation backtrace tracing evidence
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_backtraces_without_byte_counting"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "routines=128"
+            echo "samples=3"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-tracing-environment.txt
+      - name: Compile yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Measure allocation backtrace tracing
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_BENCH_SAMPLES: "3"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+          RUST_GMP_TRACE_ALLOCATIONS: "1"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=allocation_backtraces_without_byte_counting"
+            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            rustc --version
+            uname -srmo
+          } | tee stackful-allocation-tracing-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-tracing.txt
+      - name: Preserve allocation backtrace tracing evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-tracing-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-allocation-tracing-environment.txt
+            stackful-allocation-tracing.txt
           if-no-files-found: warn
           retention-days: 90
 
