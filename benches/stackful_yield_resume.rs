@@ -19,7 +19,7 @@ use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
 
-const SAMPLES: usize = 101;
+const DEFAULT_SAMPLES: usize = 101;
 const DEFAULT_ROUTINES: usize = 1024;
 const MAX_ROUTINES: usize = 100_000;
 const YIELDS_PER_ROUTINE: usize = 32;
@@ -34,14 +34,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("routine count must be in 1..={MAX_ROUTINES}").into());
     }
 
+    let samples = std::env::var("RUST_GMP_BENCH_SAMPLES")
+        .map(|value| value.parse::<usize>())
+        .unwrap_or(Ok(DEFAULT_SAMPLES))?;
+    if !(1..=DEFAULT_SAMPLES).contains(&samples) {
+        return Err(format!("sample count must be in 1..={DEFAULT_SAMPLES}").into());
+    }
+
     println!(
-        "stackful_yield_resume arch={} os={} workers={WORKERS} routines={routines} yields_per_routine={YIELDS_PER_ROUTINE} stack_bytes={STACK_BYTES} samples={SAMPLES} workload=production_scheduler_resume",
+        "stackful_yield_resume arch={} os={} workers={WORKERS} routines={routines} yields_per_routine={YIELDS_PER_ROUTINE} stack_bytes={STACK_BYTES} samples={samples} workload=production_scheduler_resume",
         std::env::consts::ARCH,
         std::env::consts::OS
     );
 
-    let mut ns_per_resume = Vec::with_capacity(SAMPLES);
-    for sample in 0..SAMPLES {
+    let mut ns_per_resume = Vec::with_capacity(samples);
+    for sample in 0..samples {
         let manager = GoInspiredStackManager::new(StackConfig::new(STACK_BYTES)?)?;
         let backend = StackBackend::GoInspired(manager.clone());
         let scheduler = Scheduler::new(
@@ -119,7 +126,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let maximum = ns_per_resume[ns_per_resume.len() - 1];
     let minimum = ns_per_resume[0];
     println!(
-        "stackful_yield_resume_summary unit=batch_ns_per_resume samples={SAMPLES} percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_observed={maximum} min={minimum} spread={}",
+        "stackful_yield_resume_summary unit=batch_ns_per_resume samples={samples} percentile_method=nearest_rank p50={p50} p95={p95} p99={p99} max_observed={maximum} min={minimum} spread={}",
         maximum - minimum
     );
     Ok(())
