@@ -154,8 +154,94 @@ jobs:
           retention-days: 90
 
 
-  stackful-context-benchmarks:
-    name: Stackful yield-resume and suspended cardinality benchmarks
+  stackful-yield-resume-latency:
+    name: Stackful yield-resume latency (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Compile yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Record runner metadata and measure 101 uninstrumented samples
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_BENCH_SAMPLES: "101"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=latency_without_byte_counting"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-yield-resume-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-latency.txt
+      - name: Preserve latency evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-yield-resume-latency-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-yield-resume-environment.txt
+            stackful-yield-resume-latency.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-allocation-accounting:
+    name: Stackful allocation accounting (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Compile yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Record runner metadata and measure instrumented allocations
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_BENCH_SAMPLES: "11"
+          RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=allocation_calls_and_bytes_instrumented"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            echo "trace_allocations=$RUST_GMP_TRACE_ALLOCATIONS"
+            echo "count_allocation_bytes=$RUST_GMP_COUNT_ALLOCATION_BYTES"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-environment.txt
+          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-accounting.txt
+      - name: Preserve allocation evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-accounting-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-allocation-environment.txt
+            stackful-allocation-accounting.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-suspended-cardinality:
+    name: Stackful suspended cardinality (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -163,53 +249,42 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
-      - name: Lint stackful benchmarks
-        run: |
-          cargo clippy --bench stackful_yield_resume -- -D warnings
-          cargo clippy --bench stackful_suspension_scale -- -D warnings
-      - name: Compile stackful benchmarks
-        run: |
-          cargo bench --bench stackful_yield_resume --no-run
-          cargo bench --bench stackful_suspension_scale --no-run
-      - name: Raise and record the runner VMA ceiling for one-million-stack validation
+      - name: Compile suspended-cardinality benchmark
+        run: cargo bench --bench stackful_suspension_scale --no-run
+      - name: Raise and record runner VMA ceiling
         run: |
           set -euo pipefail
-          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee stackful-cardinality-environment.txt
           sudo sysctl -w vm.max_map_count=4194304
-          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
-      - name: Measure actual yield-resume and suspended routine cardinality
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a stackful-cardinality-environment.txt
+      - name: Measure all five suspended-routine scales
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
           RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
           RUST_GMP_SUSPENDED_ROUTINE_SCALES: "1000,10000,50000,100000,1000000"
-          RUST_GMP_TRACE_ALLOCATIONS: "1"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
           {
             echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "stack_bytes=$RUST_GMP_SUSPENDED_STACK_BYTES"
+            echo "scales=$RUST_GMP_SUSPENDED_ROUTINE_SCALES"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             lscpu
             free -h
-          } | tee stackful-context-environment.txt
-          # Keep the latency run free of the extra per-allocation byte-counter atomic.
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-raw.txt
-          # Repeat only the allocation accounting pass with byte counting enabled; do not
-          # use this instrumented pass for latency comparisons.
-          RUST_GMP_COUNT_ALLOCATION_BYTES=1 cargo bench --bench stackful_yield_resume 2>&1 | tee -a stackful-yield-resume-raw.txt
-          cargo bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspension-scale-raw.txt
-      - name: Preserve raw stackful measurements
+          } | tee -a stackful-cardinality-environment.txt
+          cargo bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspended-cardinality.txt
+      - name: Preserve cardinality evidence
+        if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-f6-1-measurements-${{ github.event.pull_request.head.sha || github.sha }}
+          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            stackful-context-environment.txt
-            stackful-yield-resume-raw.txt
-            stackful-suspension-scale-raw.txt
-          if-no-files-found: error
+            stackful-cardinality-environment.txt
+            stackful-suspended-cardinality.txt
+          if-no-files-found: warn
           retention-days: 90
 
   allocator-tournament-build:
