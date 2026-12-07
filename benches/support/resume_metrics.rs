@@ -8,8 +8,7 @@ use rust_gmp_runtime::stack::GoInspiredStackManager;
 
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
-    allocation_trace_requested,
-    maybe_start_allocation_trace, print_allocation_traces,
+    allocation_trace_requested, maybe_start_allocation_trace, print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
 
