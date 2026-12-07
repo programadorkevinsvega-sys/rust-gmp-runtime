@@ -290,14 +290,20 @@ jobs:
           retention-days: 90
 
   stackful-allocation-bytes:
-    name: Stackful allocation bytes (Go-inspired production)
+    name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        sample: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+          components: clippy
       - name: Initialize allocation byte counting evidence
         run: |
           {
@@ -305,7 +311,8 @@ jobs:
             echo "measurement=allocation_bytes_without_backtrace_tracing"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
-            echo "samples=3"
+            echo "sample=${{ matrix.sample }}"
+            echo "samples_per_process=1"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             lscpu
@@ -313,30 +320,23 @@ jobs:
           } | tee stackful-allocation-bytes-environment.txt
       - name: Compile yield-resume benchmark
         run: cargo bench --bench stackful_yield_resume --no-run
-      - name: Measure allocation byte counting
+      - name: Measure one allocation-byte sample
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "128"
-          RUST_GMP_BENCH_SAMPLES: "3"
-          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+          RUST_GMP_BENCH_SAMPLES: "1"
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
-          {
-            echo "candidate_commit=$GIT_COMMIT"
-            echo "backend=GoInspired"
-            echo "measurement=allocation_bytes_without_backtrace_tracing"
-            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
-            echo "samples=$RUST_GMP_BENCH_SAMPLES"
-            rustc --version
-            uname -srmo
-          } | tee stackful-allocation-bytes-environment.txt
+          echo "candidate_commit=$GIT_COMMIT" | tee -a stackful-allocation-bytes-environment.txt
+          echo "sample=${{ matrix.sample }}" | tee -a stackful-allocation-bytes-environment.txt
           cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-bytes.txt
       - name: Preserve allocation byte counting evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-allocation-bytes-${{ github.event.pull_request.head.sha || github.sha }}
+          name: stackful-allocation-bytes-${{ github.event.pull_request.head.sha || github.sha }}-sample-${{ matrix.sample }}
           path: |
             stackful-allocation-bytes-environment.txt
             stackful-allocation-bytes.txt
