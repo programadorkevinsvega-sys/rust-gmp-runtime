@@ -106,6 +106,8 @@ pub fn print_allocation_attribution(sample: usize) {
                 ("dispatch_task_drop", worker.stages[12]),
                 ("completion_sender_release", worker.stages[13]),
                 ("waiting_event_send", worker.stages[14]),
+                ("yield_send_error_recovery", worker.stages[15]),
+                ("outcome_failure_handling", worker.stages[16]),
             ] {
                 println!(
                     "stackful_allocation_thread sample={sample} thread=worker-{} stage={stage} calls={} bytes={} reallocations={}",
