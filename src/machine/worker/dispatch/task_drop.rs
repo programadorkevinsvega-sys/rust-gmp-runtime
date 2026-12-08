@@ -14,5 +14,28 @@ impl Drop for DispatchTask {
             self.machine_id,
             "worker exited before dispatch completed".into(),
         );
+        #[cfg(feature = "allocation-instrumentation")]
+        {
+            let _routine_release =
+                crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::RoutineFieldRelease,
+                );
+            drop(self.routine.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.routine.take());
+
+        #[cfg(feature = "allocation-instrumentation")]
+        {
+            let _entry_release =
+                crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::EntryFieldRelease,
+                );
+            drop(self.entry.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.entry.take());
     }
 }
