@@ -53,7 +53,6 @@ pub fn measure_sample(
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
-    let started = Instant::now();
     let dispatch_metrics = dispatch::run_dispatches(
         scheduler,
         sample,
@@ -77,8 +76,7 @@ pub fn measure_sample(
         resume_elapsed_ns,
         resume_latency_ns,
     } = dispatch_metrics;
-    let elapsed = started.elapsed();
-    let cpu_after = process_cpu_ticks();
+    let cpu_after = cpu::ticks();
     let cpu_ticks = cpu_before
         .zip(cpu_after)
         .map(|(before, after)| after.saturating_sub(before));
