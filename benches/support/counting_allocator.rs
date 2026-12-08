@@ -94,8 +94,14 @@ fn record_allocation(size: usize, reallocation: bool) {
             IN_TRACE.with(|flag| flag.set(true));
             #[cfg(feature = "allocation-instrumentation")]
             let attribution = rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
-                .map(|(worker, stage)| format!("worker={worker} stage={}", stage.label()))
-                .unwrap_or_else(|| "worker=unclassified stage=unclassified".to_owned());
+                .map(|(worker, stage)| {
+                    if worker == usize::MAX {
+                        format!("thread=scheduler stage={}", stage.label())
+                    } else {
+                        format!("worker={worker} stage={}", stage.label())
+                    }
+                })
+                .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
             #[cfg(not(feature = "allocation-instrumentation"))]
             let attribution = "worker=untracked stage=untracked";
             let trace = format!(
