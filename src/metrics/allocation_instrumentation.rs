@@ -5,6 +5,8 @@
 //! thread-local stage metadata and atomics; it does not allocate or lock.
 
 use std::cell::Cell;
+use std::marker::PhantomData;
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -177,18 +179,25 @@ pub fn reset() {
 /// is dropped. Nested stages restore the previous stage on exit.
 pub fn enter_worker_stage(worker_index: usize, stage: AllocationStage) -> StageGuard {
     let previous = CURRENT_STAGE.with(|current| current.replace(Some((worker_index, stage))));
-    StageGuard { previous }
+    StageGuard {
+        previous,
+        _not_send: PhantomData,
+    }
 }
 
 /// Marks a scheduler-pump stage on the calling thread.
 pub fn enter_scheduler_stage(stage: AllocationStage) -> StageGuard {
     let previous = CURRENT_STAGE.with(|current| current.replace(Some((usize::MAX, stage))));
-    StageGuard { previous }
+    StageGuard {
+        previous,
+        _not_send: PhantomData,
+    }
 }
 
 /// RAII guard restoring the previous thread-local allocation stage.
 pub struct StageGuard {
     previous: Option<(usize, AllocationStage)>,
+    _not_send: PhantomData<Rc<()>>,
 }
 
 impl Drop for StageGuard {
