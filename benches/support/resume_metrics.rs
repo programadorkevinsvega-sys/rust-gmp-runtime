@@ -106,8 +106,7 @@ pub fn measure_sample(
                 nonterminal_allocation_bytes =
                     nonterminal_allocation_bytes.saturating_add(allocated_bytes);
                 nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
-                // Keep the sample running so tracing and per-thread counters can
-                // collect evidence from every remaining resume before failing.
+                // Continue collecting trace and attribution before failing.
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
@@ -153,7 +152,6 @@ pub fn measure_sample(
         completion.join()?;
     }
     wait_for_no_active_stacks(manager, "resume benchmark")?;
-
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
     crate::resume_report::print_sample_summary(crate::resume_report::SampleSummary {
