@@ -105,7 +105,7 @@ impl ProcessorStackCache {
             })?;
         self.inner
             .pool
-            .return_global(&mut self.slots, local_free_state(), &self.inner.metrics)?;
+            .return_global(&mut self.slots, LOCAL_FREE, &self.inner.metrics)?;
         super::metrics::AtomicMetrics::subtract(&self.inner.metrics.local_free_slots, count)?;
         super::metrics::AtomicMetrics::add(&self.inner.metrics.cache_releases, count)?;
         usize::try_from(count).map_err(|source| StackError::IntegerConversion {
@@ -160,7 +160,7 @@ impl ProcessorStackCache {
         }
         if let Err(original) = token_ref.span.set_free_state(
             token_ref.index,
-            super::span::live_state(),
+            super::span::LIVE,
             local_free_state(),
         ) {
             return Err(rollback_accept(self, original, true, true));
