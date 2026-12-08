@@ -77,7 +77,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let prefix = format!("f6-memory-cycle-{cycle}");
         let waiting_path = format!("{prefix}-waiting-vmas.tsv");
         let waiting_ranges = manager.reserved_span_ranges()?;
-        let waiting_vmas = vma_snapshot::write_snapshot(&waiting_path, "waiting", &waiting_ranges)?;
+        if waiting_ranges.is_empty() {\n            return Err("active suspended routines have no Go-inspired span ranges".into());\n        }\n        let waiting_vmas = vma_snapshot::write_snapshot(&waiting_path, "waiting", &waiting_ranges)?;
         if suspended != count || waiting != count || suspended_metrics.active_stacks != count as u64
         {
             return Err(format!("cycle {cycle}: expected {count} Waiting; dispatches={suspended}, waiting={waiting}, active={}",suspended_metrics.active_stacks).into());
@@ -111,7 +111,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mem_after_purge = process_memory::snapshot();
         let after_path = format!("{prefix}-after-purge-vmas.tsv");
         let after_ranges = manager.reserved_span_ranges()?;
-        let after_vmas = vma_snapshot::write_snapshot(&after_path, "after_purge", &after_ranges)?;
+        if !after_ranges.is_empty() {\n            return Err(format!("cycle {cycle}: stack spans remain after purge: {}", after_ranges.len()).into());\n        }\n        let after_vmas = vma_snapshot::write_snapshot(&after_path, "after_purge", &after_ranges)?;
         let delta = vma_snapshot::compare(&before_path, &after_path)?;
         let libc_trim = process_memory::trim_libc_heap();
         let mem_after_libc = process_memory::snapshot();
