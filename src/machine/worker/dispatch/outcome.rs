@@ -83,6 +83,12 @@ impl DispatchTask {
             let send_result = completion.send(event);
 
             if let Err(error) = send_result {
+                #[cfg(feature = "allocation-instrumentation")]
+                let _error_stage =
+                    crate::metrics::allocation_instrumentation::enter_worker_stage(
+                        self.machine_id.index(),
+                        crate::metrics::allocation_instrumentation::AllocationStage::YieldSendErrorRecovery,
+                    );
                 if let DispatchEvent::Yielded(routine, sender) = error.0 {
                     if let Err(error) = routine.discard() {
                         eprintln!(
@@ -158,6 +164,11 @@ impl DispatchTask {
     }
 
     pub(super) fn fail_if_pending(&mut self, machine_id: MachineId, message: String) {
+        #[cfg(feature = "allocation-instrumentation")]
+        let _failure_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+            self.machine_id.index(),
+            crate::metrics::allocation_instrumentation::AllocationStage::OutcomeFailureHandling,
+        );
         if self.completion.is_none() {
             return;
         }
