@@ -2,10 +2,7 @@ use super::super::super::join::{DispatchEvent, RoutineJoinError};
 use super::DispatchTask;
 
 impl DispatchTask {
-    pub(in crate::machine::worker) fn complete(
-        mut self,
-        outcome: Result<(), RoutineJoinError>,
-    ) {
+    pub(in crate::machine::worker) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
         #[cfg(feature = "allocation-instrumentation")]
         {
             let _routine_release = crate::metrics::allocation_instrumentation::enter_worker_stage(
@@ -163,6 +160,4 @@ impl DispatchTask {
             drop(completion);
         }
     }
-
-
 }
