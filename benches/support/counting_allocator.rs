@@ -46,7 +46,7 @@ pub fn maybe_start_allocation_trace(
         && starts_before == routines
         && resumes_before > 0
     {
-        start_allocation_trace(2);
+        start_allocation_trace(8);
         *started = true;
     }
 }
