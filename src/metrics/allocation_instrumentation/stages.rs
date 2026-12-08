@@ -32,6 +32,10 @@ pub enum AllocationStage {
     CompletionSenderRelease = 13,
     /// Sending a waiting event to the scheduler.
     WaitingEventSend = 14,
+    /// Handling a failed yield-event publication.
+    YieldSendErrorRecovery = 15,
+    /// Handling an exceptional dispatch failure before completion publication.
+    OutcomeFailureHandling = 16,
 }
 
 impl AllocationStage {
@@ -57,6 +61,8 @@ impl AllocationStage {
             Self::DispatchTaskDrop => "dispatch_task_drop",
             Self::CompletionSenderRelease => "completion_sender_release",
             Self::WaitingEventSend => "waiting_event_send",
+            Self::YieldSendErrorRecovery => "yield_send_error_recovery",
+            Self::OutcomeFailureHandling => "outcome_failure_handling",
         }
     }
 }
