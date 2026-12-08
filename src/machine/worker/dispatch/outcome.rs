@@ -1,7 +1,6 @@
 use super::super::super::identity::MachineId;
 use super::super::super::join::{DispatchEvent, RoutineJoinError};
 use super::DispatchTask;
-use crate::routine::RoutineState;
 
 impl DispatchTask {
     pub(in crate::machine::worker) fn complete(
@@ -142,7 +141,7 @@ impl DispatchTask {
         task.fail_if_pending(machine_id, message);
     }
 
-    fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
+    pub(super) fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
         if let Some(completion) = self.completion.take() {
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
