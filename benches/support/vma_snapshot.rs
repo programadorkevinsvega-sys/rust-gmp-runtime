@@ -43,11 +43,11 @@ impl Mapping {
         }
     }
 }
-fn range_key(range: &str) -> (u64, u64) {
+fn range_key(range: &str) -> (usize, usize) {
     let mut parts = range.split('-');
     let start = parts
         .next()
-        .and_then(|value| u64::from_str_radix(value, 16).ok())
+        .and_then(|value| usize::from_str_radix(value, 16).ok())
         .unwrap_or(0);
     let end = parts
         .next()
