@@ -100,6 +100,11 @@ pub fn print_allocation_attribution(sample: usize) {
                 ("yield_event_construction", worker.stages[6]),
                 ("yield_event_send", worker.stages[7]),
                 ("completion_event_send", worker.stages[8]),
+                ("yield_sender_release", worker.stages[9]),
+                ("waiting_sender_release", worker.stages[10]),
+                ("permit_release", worker.stages[11]),
+                ("dispatch_task_drop", worker.stages[12]),
+                ("completion_sender_release", worker.stages[13]),
             ] {
                 println!(
                     "stackful_allocation_thread sample={sample} thread=worker-{} stage={stage} calls={} bytes={} reallocations={}",
