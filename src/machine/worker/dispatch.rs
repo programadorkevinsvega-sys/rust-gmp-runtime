@@ -20,7 +20,7 @@ pub(super) enum WorkerCommand {
 
 pub(super) struct DispatchTask {
     machine_id: MachineId,
-    pub(super) routine: Routine,
+    routine: Option<Routine>,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
     completion: Option<ReusableSender<DispatchEvent>>,
@@ -47,7 +47,7 @@ impl DispatchTask {
     ) -> Self {
         Self {
             machine_id,
-            routine,
+            routine: Some(routine),
             permit: Some(permit),
             entry: None,
             completion: Some(completion),
@@ -65,13 +65,19 @@ impl DispatchTask {
         (
             Self {
                 machine_id,
-                routine,
+                routine: Some(routine),
                 permit: Some(permit),
                 entry,
                 completion: Some(completion),
             },
             crate::machine::RoutineJoinHandle::new(machine_id, routine_id, receiver),
         )
+    }
+
+    pub(super) fn routine(&self) -> &Routine {
+        self.routine
+            .as_ref()
+            .expect("dispatch task routine reference was already released")
     }
 
     pub(super) fn take_permit(&mut self) -> Option<ExecutionPermit> {
