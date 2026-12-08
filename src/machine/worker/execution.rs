@@ -108,9 +108,13 @@ fn execute_routine(
     control.mark_running(routine.id())?;
     let entry = task.take_entry();
     #[cfg(feature = "allocation-instrumentation")]
-    let _resume_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+    let _execution_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
         machine_id.index(),
-        crate::metrics::allocation_instrumentation::AllocationStage::RoutineResume,
+        if entry.is_some() {
+            crate::metrics::allocation_instrumentation::AllocationStage::RoutineStart
+        } else {
+            crate::metrics::allocation_instrumentation::AllocationStage::RoutineResume
+        },
     );
     match routine.run_once_with_permit(entry, permit) {
         Ok(outcome) => Ok(Ok(outcome)),
