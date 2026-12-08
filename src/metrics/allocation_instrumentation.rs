@@ -33,6 +33,22 @@ static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
 thread_local! {
     static CURRENT_STAGE: Cell<Option<(usize, AllocationStage)>> = const { Cell::new(None) };
+    static SUPPRESS_RECORDING: Cell<bool> = const { Cell::new(false) };
+}
+
+struct RecordingSuppressionGuard(bool);
+
+impl RecordingSuppressionGuard {
+    fn install() -> Self {
+        let previous = SUPPRESS_RECORDING.with(|flag| flag.replace(true));
+        Self(previous)
+    }
+}
+
+impl Drop for RecordingSuppressionGuard {
+    fn drop(&mut self) {
+        SUPPRESS_RECORDING.with(|flag| flag.set(self.0));
+    }
 }
 
 /// Initializes the fixed-size counter registry before workers start.
@@ -124,6 +140,9 @@ impl Drop for StageGuard {
 /// It performs only TLS lookup and atomic increments; it does not allocate,
 /// format, lock, or unwind.
 pub fn record_allocation(bytes: usize, reallocation: bool) {
+    if SUPPRESS_RECORDING.with(Cell::get) {
+        return;
+    }
     let Some(registry) = REGISTRY.get() else {
         return;
     };
@@ -150,6 +169,7 @@ pub fn current_context() -> Option<(usize, AllocationStage)> {
 
 /// Copies all counters. Call outside the measured interval.
 pub fn snapshot() -> Option<AllocationSnapshot> {
+    let _suppression = RecordingSuppressionGuard::install();
     let registry = REGISTRY.get()?;
     let workers = registry
         .workers
