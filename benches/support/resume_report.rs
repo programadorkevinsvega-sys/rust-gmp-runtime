@@ -103,7 +103,12 @@ pub fn print_allocation_attribution(
         for counters in attribution
             .scheduler_stages
             .iter()
-            .chain(attribution.workers.iter().flat_map(|worker| worker.stages.iter()))
+            .chain(
+                attribution
+                    .workers
+                    .iter()
+                    .flat_map(|worker| worker.stages.iter()),
+            )
             .chain(std::iter::once(&attribution.unclassified))
         {
             total_calls = total_calls.saturating_add(counters.calls);
@@ -112,9 +117,14 @@ pub fn print_allocation_attribution(
         }
         println!(
             "stackful_allocation_reconciliation sample={sample} allocator_calls={expected_calls} attributed_calls={total_calls} allocator_bytes={expected_bytes} attributed_bytes={total_bytes} allocator_reallocations={expected_reallocations} attributed_reallocations={total_reallocations} exact_match={}",
-            total_calls == expected_calls && total_bytes == expected_bytes && total_reallocations == expected_reallocations,
+            total_calls == expected_calls
+                && total_bytes == expected_bytes
+                && total_reallocations == expected_reallocations,
         );
-        if total_calls != expected_calls || total_bytes != expected_bytes || total_reallocations != expected_reallocations {
+        if total_calls != expected_calls
+            || total_bytes != expected_bytes
+            || total_reallocations != expected_reallocations
+        {
             return Err(format!(
                 "sample {sample}: allocation attribution mismatch: allocator=({expected_calls},{expected_bytes},{expected_reallocations}) attributed=({total_calls},{total_bytes},{total_reallocations})"
             ));
