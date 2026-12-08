@@ -50,7 +50,7 @@ impl SpanMapping {
         })
     }
 
-    pub(super) fn slot_start(&self, index: usize, stride: usize) -> Result<usize, StackError> {
+    pub(super) fn bounds(&self) -> (usize, usize) {\n        (self.base, self.length)\n    }\n\n    pub(super) fn slot_start(&self, index: usize, stride: usize) -> Result<usize, StackError> {
         let offset = index.checked_mul(stride).ok_or(StackError::SizeOverflow)?;
         let end = offset.checked_add(stride).ok_or(StackError::SizeOverflow)?;
         if end > self.length {
