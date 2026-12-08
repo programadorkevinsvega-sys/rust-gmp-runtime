@@ -26,24 +26,25 @@ pub fn measure_sample(
     ROUTINES_RESUMED.store(0, Ordering::Relaxed);
     ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
     #[cfg(feature = "allocation-instrumentation")]
-    {
-        if !allocation_bytes_requested() {
-            return Err(
-                "allocation-instrumentation requires RUST_GMP_COUNT_ALLOCATION_BYTES=1 so calls and bytes are measured together"
-                    .into(),
-            );
-        }
-        rust_gmp_runtime::metrics::allocation_instrumentation::reset();
+    if !allocation_bytes_requested() {
+        return Err(
+            "allocation-instrumentation requires RUST_GMP_COUNT_ALLOCATION_BYTES=1 so calls and bytes are measured together"
+                .into(),
+        );
     }
     let expected_dispatches = routines * (yields_per_routine + 1);
     let total_resumes = routines * yields_per_routine;
     let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let _trace_requested = allocation_trace_requested();
+    let cpu_hz = process_cpu_clock_ticks_per_second();
+    let cpu_before = process_cpu_ticks();
+    // Reset stage counters only after benchmark-owned buffers and CPU probes
+    // are initialized, so the stage totals reconcile with the measured allocator.
+    #[cfg(feature = "allocation-instrumentation")]
+    rust_gmp_runtime::metrics::allocation_instrumentation::reset();
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
-    let cpu_hz = process_cpu_clock_ticks_per_second();
-    let cpu_before = process_cpu_ticks();
     let started = Instant::now();
     let mut initial_dispatches = 0;
     let mut resumed_dispatches = 0;
@@ -141,8 +142,13 @@ pub fn measure_sample(
         .saturating_sub(reallocations_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
+    crate::resume_report::print_allocation_attribution(
+        sample,
+        allocation_calls,
+        allocation_bytes,
+        reallocations,
+    )?;
     print_allocation_traces(sample);
-    crate::resume_report::print_allocation_attribution(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
