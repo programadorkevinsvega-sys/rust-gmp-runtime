@@ -45,3 +45,34 @@ A future opt-in page-reclamation policy may evaluate Linux `MADV_COLD` and/or `M
 - Allocator counters return to zero after every purge; a nonzero counter fails the benchmark.
 - Raw artifacts are retained and tied to the tested commit.
 - The 19 B/routine and 1–2 KiB/routine figures remain measured targets, not assumed guarantees.
+
+## CI evidence: first three-cycle run
+
+The initial three-cycle artifact for commit `3311a14bda64a0358949d46e85840a6c4d754eaa` completed successfully on Linux x86_64 (4 vCPUs, Intel Xeon Platinum 8573C, kernel 7.0.0-1020-azure). Each cycle suspended and resumed 1,000,000 routines and purged one span. Allocator counters after purge were zero in all three cycles.
+
+Observed process memory after `malloc_trim(0)`:
+
+| Measurement | Baseline | Cycle 1 | Cycle 2 | Cycle 3 |
+| --- | ---: | ---: | ---: | ---: |
+| RSS KiB | 2,204 | 18,612 | 18,652 | 18,652 |
+| PSS KiB | 608 | 16,767 | 16,807 | 16,807 |
+| Anonymous KiB | 132 | 16,088 | 16,128 | 16,128 |
+| VmSize KiB | 3,600 | 1,471,936 | 1,571,036 | 1,571,036 |
+
+The RSS delta relative to the initial process snapshot is 16,408 KiB, 16,448 KiB, and 16,448 KiB. At one million routines, the third-cycle residual is approximately 16.84 bytes/routine (the original integer output truncated this to 16). RSS and PSS grow by 40 KiB between cycles 1 and 2, then remain unchanged between cycles 2 and 3.
+
+VmSize grows by 99,100 KiB between cycles 1 and 2, then remains unchanged between cycles 2 and 3. This is a one-time post-warmup increase, not evidence of a continuously growing leak; however, the approximately 1.5 GiB retained virtual address space is not explained by the original artifact. The original artifact contains only `smaps_rollup`/status rollups, not per-VMA attribution, so it cannot identify whether this is allocator heap/arena reservation or another anonymous mapping. The follow-up benchmark now records grouped `/proc/self/smaps` per-mapping totals after each purge, prints allocator counters at the suspended point, records whether `malloc_trim(0)` released pages, and fails if RSS/PSS/VmSize growth from cycle 2 to 3 exceeds 1 MiB.
+
+The approximately 16.84 B/routine figure is a process RSS delta, not a per-routine allocator allocation measurement. It includes runtime, scheduler, allocator metadata, and other process overhead; it must not be presented as the exact retained cost of one routine. The deterministic no-live-stack evidence is the zeroed Go-inspired allocator counters and released span mappings.
+
+## MADV_COLD / MADV_PAGEOUT decision
+
+The initial implementation deliberately does not call either advice operation. The context transfer hook changes the lifecycle to `Waiting` before the assembly switch has completed. Therefore that hook is not a safe place to reclaim stack pages: the suspended stack is still executing until control has returned to the worker's scheduler stack.
+
+A future opt-in policy is technically plausible only at a post-switch safe point, after the context-transfer guard is released. The reclamation path must then serialize with `wake()`/claim through the routine lifecycle lock (or an explicit reclaiming state), verify the routine is still `Waiting`, verify no context transfer is active, and operate only on the page-aligned usable stack range. It must never touch the guard page, scheduler stack, context metadata, or an active/runnable stack.
+
+- `MADV_COLD` is the safer first experiment: it marks pages as cold and lets the kernel reclaim them under pressure; it does not guarantee an immediate RSS drop.
+- `MADV_PAGEOUT` is more aggressive and may force reclaim/swap activity. It can preserve page contents, but may introduce major page faults and I/O latency on resume.
+- `MADV_DONTNEED` remains prohibited for live suspended continuations because it discards their contents.
+
+Recommendation: do not enable page reclamation by default yet. First add an opt-in `Cold` experiment and tests that suspend, advise, resume on the same worker, migrate/resume on another worker, verify stack-local sentinels and nested call frames, and race wake against reclamation. Measure RSS/PSS reduction, minor/major faults, swap, and p50/p95/p99 resume latency with and without advice. Only consider `PageOut` if `Cold` does not provide a useful memory reduction and the measured resume penalty is acceptable. The current three-cycle benchmark does not establish the safety or benefit of either advice mode.
