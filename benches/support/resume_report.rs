@@ -4,6 +4,7 @@ use crate::resume_metrics::percentile;
 pub struct SampleSummary {
     pub sample: usize,
     pub elapsed_ns: u128,
+    pub cpu_ticks: Option<u64>,
     pub dispatches: usize,
     pub initial_dispatches: usize,
     pub resumes: usize,
@@ -34,14 +35,17 @@ pub struct SampleSummary {
 
 pub fn print_sample_summary(mut summary: SampleSummary) {
     println!(
-        "stackful_yield_resume sample={} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={} elapsed_ns={} cpu_ticks={:?} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} dispatches_per_second={:.3} resumes_per_second={:.3} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         summary.sample,
         summary.elapsed_ns,
+        summary.cpu_ticks,
         summary.dispatches,
         summary.initial_dispatches,
         summary.resumes,
         summary.ns_per_dispatch,
         summary.ns_per_resume,
+        summary.dispatches as f64 * 1_000_000_000.0 / summary.elapsed_ns.max(1) as f64,
+        summary.resumes as f64 * 1_000_000_000.0 / summary.elapsed_ns.max(1) as f64,
         summary.allocation_calls,
         summary.allocation_bytes,
         summary.allocation_bytes_enabled,
