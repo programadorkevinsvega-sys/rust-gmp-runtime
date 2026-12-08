@@ -51,7 +51,10 @@ pub(super) fn allocator_stats(
 pub(super) fn snapshot() -> ProcessMemory {
     let glibc_allocator = libc_allocator_stats();
     if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
-        let mut memory = ProcessMemory { glibc_allocator, ..ProcessMemory::default() };
+        let mut memory = ProcessMemory {
+            glibc_allocator,
+            ..ProcessMemory::default()
+        };
         for line in contents.lines() {
             let Some((key, value)) = line.split_once(':') else {
                 continue;
@@ -88,7 +91,10 @@ pub(super) fn snapshot() -> ProcessMemory {
             return memory;
         }
     }
-    let mut memory = ProcessMemory { glibc_allocator, ..ProcessMemory::default() };
+    let mut memory = ProcessMemory {
+        glibc_allocator,
+        ..ProcessMemory::default()
+    };
     if let Ok(status) = fs::read_to_string("/proc/self/status") {
         for line in status.lines() {
             if let Some(value) = line.strip_prefix("VmRSS:") {
@@ -101,9 +107,12 @@ pub(super) fn snapshot() -> ProcessMemory {
     memory
 }
 
-
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[repr(C)]
+        let mut memory = ProcessMemory {
+            glibc_allocator,
+            ..ProcessMemory::default()
+        };
 #[derive(Clone, Copy, Default)]
 struct MallInfo2 {
     arena: usize,
@@ -149,10 +158,13 @@ pub(super) fn trim_libc_heap() -> bool {
     unsafe extern "C" {
         fn malloc_trim(pad: usize) -> i32;
     }
+    let mut memory = ProcessMemory {
+        glibc_allocator,
+        ..ProcessMemory::default()
+    };
     // SAFETY: malloc_trim has no pointer arguments and is safe to call with zero padding.
     unsafe { malloc_trim(0) != 0 }
 }
-
 #[cfg(not(target_os = "linux"))]
 pub(super) fn trim_libc_heap() -> bool {
     false
