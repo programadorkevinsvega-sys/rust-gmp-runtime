@@ -6,11 +6,11 @@ use rust_gmp_runtime::queue::WorkItemCompletionHandle;
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
+use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
     allocation_trace_requested, maybe_start_allocation_trace, print_allocation_traces,
 };
-use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, percentile};
 use crate::stack_idle::wait_for_no_active_stacks;
 
 pub fn measure_sample(
