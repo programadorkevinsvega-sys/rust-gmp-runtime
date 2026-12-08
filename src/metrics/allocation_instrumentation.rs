@@ -8,17 +8,21 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const STAGE_COUNT: usize = 3;
+const STAGE_COUNT: usize = 5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
 pub enum AllocationStage {
+    /// Scheduler pump selection, admission handoff, and in-flight bookkeeping.
+    SchedulerSelection = 0,
+    /// Publication of a yielded continuation back into scheduler-owned queues.
+    ContinuationPublication = 1,
     /// Worker dispatch setup before entering the routine context.
-    WorkerDispatch = 0,
+    WorkerDispatch = 2,
     /// Actual stackful routine execution, including a resumed context.
-    RoutineResume = 1,
-    /// Publication of the yielded, waiting, or terminal outcome.
-    OutcomePublication = 2,
+    RoutineResume = 3,
+    /// Publication of the yielded, waiting, or terminal worker outcome.
+    OutcomePublication = 4,
 }
 
 impl AllocationStage {
@@ -29,6 +33,8 @@ impl AllocationStage {
     /// Returns the stable machine-readable stage name.
     pub const fn label(self) -> &'static str {
         match self {
+            Self::SchedulerSelection => "scheduler_selection",
+            Self::ContinuationPublication => "continuation_publication",
             Self::WorkerDispatch => "worker_dispatch",
             Self::RoutineResume => "routine_resume",
             Self::OutcomePublication => "outcome_publication",
@@ -73,6 +79,7 @@ impl WorkerCounters {
 
 struct Registry {
     workers: Box<[WorkerCounters]>,
+    scheduler_stages: [StageCounters; STAGE_COUNT],
     unclassified: StageCounters,
 }
 
@@ -99,7 +106,7 @@ pub struct StageSnapshot {
 pub struct WorkerSnapshot {
     /// Zero-based Machine/worker index.
     pub worker_index: usize,
-    /// Counters in WorkerDispatch, RoutineResume, OutcomePublication order.
+    /// Counters in stage-enum order; scheduler-only stages remain zero.
     pub stages: [StageSnapshot; STAGE_COUNT],
 }
 
@@ -108,7 +115,9 @@ pub struct WorkerSnapshot {
 pub struct AllocationSnapshot {
     /// Per-native-worker counters.
     pub workers: Vec<WorkerSnapshot>,
-    /// Allocations made outside an instrumented worker dispatch stage.
+    /// Scheduler-pump thread counters, in stage-enum order.
+    pub scheduler_stages: [StageSnapshot; STAGE_COUNT],
+    /// Allocations made outside an instrumented scheduler or worker stage.
     pub unclassified: StageSnapshot,
 }
 
@@ -136,6 +145,7 @@ pub fn configure(worker_count: usize) -> Result<(), &'static str> {
             .map(|_| WorkerCounters::new())
             .collect::<Vec<_>>()
             .into_boxed_slice(),
+        scheduler_stages: std::array::from_fn(|_| StageCounters::default()),
         unclassified: StageCounters::default(),
     };
     let _ = REGISTRY.set(registry);
@@ -154,6 +164,9 @@ pub fn reset() {
                 stage.reset();
             }
         }
+        for stage in &registry.scheduler_stages {
+            stage.reset();
+        }
         registry.unclassified.reset();
     }
 }
@@ -162,6 +175,12 @@ pub fn reset() {
 /// is dropped. Nested stages restore the previous stage on exit.
 pub fn enter_worker_stage(worker_index: usize, stage: AllocationStage) -> StageGuard {
     let previous = CURRENT_STAGE.with(|current| current.replace(Some((worker_index, stage))));
+    StageGuard { previous }
+}
+
+/// Marks a scheduler-pump stage on the calling thread.
+pub fn enter_scheduler_stage(stage: AllocationStage) -> StageGuard {
+    let previous = CURRENT_STAGE.with(|current| current.replace(Some((usize::MAX, stage))));
     StageGuard { previous }
 }
 
@@ -186,6 +205,7 @@ pub fn record_allocation(bytes: usize, reallocation: bool) {
         return;
     };
     let counters = CURRENT_STAGE.with(|current| match current.get() {
+        Some((usize::MAX, stage)) => &registry.scheduler_stages[stage.index()],
         Some((worker, stage)) => registry
             .workers
             .get(worker)
@@ -219,6 +239,7 @@ pub fn snapshot() -> Option<AllocationSnapshot> {
         .collect();
     Some(AllocationSnapshot {
         workers,
+        scheduler_stages: std::array::from_fn(|index| registry.scheduler_stages[index].snapshot()),
         unclassified: registry.unclassified.snapshot(),
     })
 }
