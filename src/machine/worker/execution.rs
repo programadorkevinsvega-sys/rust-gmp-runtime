@@ -95,7 +95,7 @@ fn execute_routine(
     machine_id: MachineId,
     control: &WorkerControl,
 ) -> Result<Result<RoutineDispatchOutcome, RoutineRunError>, MachineError> {
-    let routine = task.routine.clone();
+    let routine = task.routine().clone();
     let permit = task
         .take_permit()
         .ok_or_else(|| MachineError::WorkerFailed {
