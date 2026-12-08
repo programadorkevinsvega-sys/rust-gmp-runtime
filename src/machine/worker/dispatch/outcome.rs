@@ -163,7 +163,7 @@ impl DispatchTask {
         }
     }
 
-    fn fail_if_pending(&mut self, machine_id: MachineId, message: String) {
+    pub(super) fn fail_if_pending(&mut self, machine_id: MachineId, message: String) {
         if self.completion.is_none() {
             return;
         }
