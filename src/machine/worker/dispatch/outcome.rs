@@ -73,7 +73,6 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
                 let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::YieldEventSend,
                 );
@@ -102,7 +101,6 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             {
                 let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::YieldSenderRelease,
                 );
@@ -116,7 +114,6 @@ impl DispatchTask {
         #[cfg(feature = "allocation-instrumentation")]
         {
             let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                crate::metrics::allocation_instrumentation::enter_worker_stage(
                 self.machine_id.index(),
                 crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
             );
@@ -136,7 +133,6 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
                 let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::CompletionEventSend,
                 );
@@ -151,7 +147,6 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             {
                 let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::CompletionSenderRelease,
                 );
