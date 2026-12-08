@@ -34,7 +34,15 @@ pub fn measure_sample(
     ROUTINES_RESUMED.store(0, Ordering::Relaxed);
     ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
     #[cfg(feature = "allocation-instrumentation")]
-    rust_gmp_runtime::metrics::allocation_instrumentation::reset();
+    {
+        if !allocation_bytes_requested() {
+            return Err(
+                "allocation-instrumentation requires RUST_GMP_COUNT_ALLOCATION_BYTES=1 so calls and bytes are measured together"
+                    .into(),
+            );
+        }
+        rust_gmp_runtime::metrics::allocation_instrumentation::reset();
+    }
     let expected_dispatches = routines * (yields_per_routine + 1);
     let total_resumes = routines * yields_per_routine;
     let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
@@ -186,9 +194,12 @@ pub fn measure_sample(
         retained_free_slots: metrics.global_free_slots + metrics.local_free_slots,
         resume_latencies: resume_latency_ns,
     });
-    if nonterminal_allocation_calls != 0 || nonterminal_reallocations != 0 {
+    if nonterminal_allocation_calls != 0
+        || nonterminal_allocation_bytes != 0
+        || nonterminal_reallocations != 0
+    {
         return Err(format!(
-            "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocations and reallocations on every nonterminal resume",
+            "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocation calls, zero allocated bytes, and zero reallocations on every nonterminal resume",
             total_resumes - routines,
             nonterminal_allocation_calls,
             nonterminal_allocation_bytes,
