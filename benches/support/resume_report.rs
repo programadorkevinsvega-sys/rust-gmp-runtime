@@ -41,7 +41,10 @@ pub fn print_sample_summary(mut summary: SampleSummary) {
         summary.elapsed_ns,
         summary.cpu_ticks,
         summary.cpu_time_ns,
-        summary.cpu_time_ns.map(|cpu| cpu as f64 * 100.0 / summary.elapsed_ns.max(1) as f64).unwrap_or(0.0),
+        summary
+            .cpu_time_ns
+            .map(|cpu| cpu as f64 * 100.0 / summary.elapsed_ns.max(1) as f64)
+            .unwrap_or(0.0),
         summary.dispatches,
         summary.initial_dispatches,
         summary.resumes,
