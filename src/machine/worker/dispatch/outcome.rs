@@ -4,13 +4,27 @@ use super::DispatchTask;
 use crate::routine::RoutineState;
 
 impl DispatchTask {
-    pub(in crate::machine::worker) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
+    pub(in crate::machine::worker) fn complete(
+        mut self,
+        outcome: Result<(), RoutineJoinError>,
+    ) {
+        #[cfg(feature = "allocation-instrumentation")]
+        {
+            let _routine_release = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::RoutineFieldRelease,
+            );
+            drop(self.routine.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.routine.take());
         self.send_completion(outcome);
     }
 
     pub(in crate::machine::worker) fn waiting(mut self) {
         if let Some(completion) = self.completion.take() {
-            let event = DispatchEvent::Waiting(self.routine().clone(), completion.clone());
+            let routine = self.take_routine();
+            let event = DispatchEvent::Waiting(routine, completion.clone());
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
                 let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
@@ -65,7 +79,7 @@ impl DispatchTask {
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::YieldEventConstruction,
                 );
-                DispatchEvent::Yielded(self.routine().clone(), completion.clone())
+                DispatchEvent::Yielded(self.take_routine(), completion.clone())
             };
             #[cfg(not(feature = "allocation-instrumentation"))]
             let event = DispatchEvent::Yielded(self.routine().clone(), completion.clone());
@@ -166,6 +180,7 @@ impl DispatchTask {
         if self.completion.is_none() {
             return;
         }
+        let routine_id = self.routine().id();
         let message = match self.routine().state() {
             Ok(RoutineState::Created | RoutineState::Runnable) => match self.routine().discard() {
                 Ok(()) => message,
@@ -174,12 +189,22 @@ impl DispatchTask {
             Ok(_) => message,
             Err(error) => format!("{message}; routine state unavailable: {error}"),
         };
-        // Publish failure only after the execution capability has been dropped.
-        // Otherwise the joiner could observe failure while the routine is still Running.
+        // Release the execution capability and routine ownership before publishing failure.
+        // The joiner must never observe failure while the routine is still Running.
         drop(self.permit.take());
+        #[cfg(feature = "allocation-instrumentation")]
+        {
+            let _routine_release = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::RoutineFieldRelease,
+            );
+            drop(self.routine.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.routine.take());
         self.send_completion(Err(RoutineJoinError::WorkerFailed {
             machine_id,
-            routine_id: self.routine().id(),
+            routine_id,
             message,
         }));
     }
