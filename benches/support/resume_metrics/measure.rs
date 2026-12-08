@@ -42,6 +42,7 @@ pub fn measure_sample(
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
+    let cpu_hz = process_cpu_clock_ticks_per_second();
     let cpu_before = process_cpu_ticks();
     let started = Instant::now();
     let mut initial_dispatches = 0;
@@ -124,6 +125,7 @@ pub fn measure_sample(
     let elapsed = started.elapsed();
     let cpu_after = process_cpu_ticks();
     let cpu_ticks = cpu_before.zip(cpu_after).map(|(before, after)| after.saturating_sub(before));
+    let cpu_time_ns = cpu_ticks.zip(cpu_hz).map(|(ticks, hz)| ticks as u128 * 1_000_000_000 / hz as u128);
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
@@ -159,6 +161,7 @@ pub fn measure_sample(
         sample,
         elapsed_ns: elapsed.as_nanos(),
         cpu_ticks,
+        cpu_time_ns,
         dispatches: expected_dispatches,
         initial_dispatches,
         resumes: resumed_dispatches,
@@ -210,4 +213,12 @@ fn process_cpu_ticks() -> Option<u64> {
     let user = fields.get(11)?.parse::<u64>().ok()?;
     let system = fields.get(12)?.parse::<u64>().ok()?;
     Some(user.saturating_add(system))
+}
+
+fn process_cpu_clock_ticks_per_second() -> Option<u64> {
+    let output = std::process::Command::new("getconf")
+        .arg("CLK_TCK")
+        .output()
+        .ok()?;
+    std::str::from_utf8(&output.stdout).ok()?.trim().parse().ok()
 }
