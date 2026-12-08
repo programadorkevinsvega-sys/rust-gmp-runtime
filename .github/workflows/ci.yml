@@ -376,6 +376,7 @@ jobs:
           RUST_GMP_BENCH_SAMPLES: "3"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
           RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
           RUST_LIB_BACKTRACE: "1"
           RUST_BACKTRACE: "1"
         run: |
@@ -383,7 +384,7 @@ jobs:
           {
             echo "candidate_commit=$GIT_COMMIT"
             echo "backend=GoInspired"
-            echo "measurement=allocation_backtraces_without_byte_counting"
+            echo "measurement=allocation_backtraces_with_calls_and_bytes"
             echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
             echo "samples=$RUST_GMP_BENCH_SAMPLES"
             rustc --version
