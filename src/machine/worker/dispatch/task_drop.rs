@@ -27,6 +27,18 @@ impl Drop for DispatchTask {
 
         #[cfg(feature = "allocation-instrumentation")]
         {
+            let _permit_release =
+                crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
+                );
+            drop(self.permit.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.permit.take());
+
+        #[cfg(feature = "allocation-instrumentation")]
+        {
             let _entry_release =
                 crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
@@ -36,5 +48,17 @@ impl Drop for DispatchTask {
         }
         #[cfg(not(feature = "allocation-instrumentation"))]
         drop(self.entry.take());
+
+        #[cfg(feature = "allocation-instrumentation")]
+        {
+            let _completion_release =
+                crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::CompletionSenderRelease,
+                );
+            drop(self.completion.take());
+        }
+        #[cfg(not(feature = "allocation-instrumentation"))]
+        drop(self.completion.take());
     }
 }
