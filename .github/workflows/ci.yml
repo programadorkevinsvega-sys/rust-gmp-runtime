@@ -308,7 +308,7 @@ jobs:
         run: |
           {
             echo "backend=GoInspired"
-            echo "measurement=allocation_bytes_without_backtrace_tracing"
+            echo "measurement=allocation_calls_and_bytes_with_worker_stage_attribution"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
             echo "sample=${{ matrix.sample }}"
@@ -318,8 +318,10 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-bytes-environment.txt
-      - name: Compile yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Lint instrumented yield-resume benchmark
+        run: cargo clippy --bench stackful_yield_resume --features allocation-instrumentation -- -D warnings
+      - name: Compile instrumented yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure one allocation-byte sample
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -331,7 +333,7 @@ jobs:
           set -euo pipefail
           echo "candidate_commit=$GIT_COMMIT" | tee -a stackful-allocation-bytes-environment.txt
           echo "sample=${{ matrix.sample }}" | tee -a stackful-allocation-bytes-environment.txt
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-bytes.txt
+          cargo bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-bytes.txt
       - name: Preserve allocation byte counting evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -356,7 +358,7 @@ jobs:
         run: |
           {
             echo "backend=GoInspired"
-            echo "measurement=allocation_backtraces_without_byte_counting"
+            echo "measurement=allocation_backtraces_with_worker_stage_attribution"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
             echo "samples=3"
@@ -365,8 +367,8 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-tracing-environment.txt
-      - name: Compile yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --no-run
+      - name: Compile instrumented yield-resume benchmark
+        run: cargo bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure allocation backtrace tracing
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -387,7 +389,7 @@ jobs:
             rustc --version
             uname -srmo
           } | tee stackful-allocation-tracing-environment.txt
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-tracing.txt
+          cargo bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-tracing.txt
       - name: Preserve allocation backtrace tracing evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
