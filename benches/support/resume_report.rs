@@ -25,10 +25,10 @@ pub struct SampleSummary {
     pub terminal_reallocations: usize,
     pub unclassified_allocations: usize,
     pub stack_allocations: u64,
-    pub active_stacks: usize,
-    pub reserved_virtual_bytes: usize,
-    pub accessible_virtual_bytes: usize,
-    pub retained_free_slots: usize,
+    pub active_stacks: u64,
+    pub reserved_virtual_bytes: u64,
+    pub accessible_virtual_bytes: u64,
+    pub retained_free_slots: u64,
     pub resume_latencies: Option<Vec<u128>>,
 }
 
@@ -88,9 +88,7 @@ pub fn print_allocation_attribution(sample: usize) {
         ] {
             println!(
                 "stackful_allocation_thread sample={sample} thread=scheduler stage={stage} calls={} bytes={} reallocations={}",
-                counters.calls,
-                counters.bytes,
-                counters.reallocations,
+                counters.calls, counters.bytes, counters.reallocations,
             );
         }
         for worker in attribution.workers {
@@ -102,10 +100,7 @@ pub fn print_allocation_attribution(sample: usize) {
             ] {
                 println!(
                     "stackful_allocation_thread sample={sample} thread=worker-{} stage={stage} calls={} bytes={} reallocations={}",
-                    worker.worker_index,
-                    counters.calls,
-                    counters.bytes,
-                    counters.reallocations,
+                    worker.worker_index, counters.calls, counters.bytes, counters.reallocations,
                 );
             }
         }
