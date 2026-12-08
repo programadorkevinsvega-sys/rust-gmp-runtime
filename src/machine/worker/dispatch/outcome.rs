@@ -14,9 +14,9 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
                 let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::WaitingEventSend,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::WaitingEventSend,
+                );
                 completion.send(event)
             };
             #[cfg(not(feature = "allocation-instrumentation"))]
@@ -36,9 +36,9 @@ impl DispatchTask {
             #[cfg(feature = "allocation-instrumentation")]
             {
                 let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::WaitingSenderRelease,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::WaitingSenderRelease,
+                );
                 drop(completion);
             }
             #[cfg(not(feature = "allocation-instrumentation"))]
@@ -48,9 +48,9 @@ impl DispatchTask {
         #[cfg(feature = "allocation-instrumentation")]
         {
             let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    self.machine_id.index(),
-                    crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
-                );
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
+            );
             drop(self.permit.take());
         }
         #[cfg(not(feature = "allocation-instrumentation"))]
@@ -72,11 +72,11 @@ impl DispatchTask {
 
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
-                let _send_stage =
+                let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                     crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::YieldEventSend,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::YieldEventSend,
+                );
                 completion.send(event)
             };
             #[cfg(not(feature = "allocation-instrumentation"))]
@@ -101,11 +101,11 @@ impl DispatchTask {
 
             #[cfg(feature = "allocation-instrumentation")]
             {
-                let _release_stage =
+                let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                     crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::YieldSenderRelease,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::YieldSenderRelease,
+                );
                 drop(completion);
             }
             #[cfg(not(feature = "allocation-instrumentation"))]
@@ -115,11 +115,11 @@ impl DispatchTask {
         // The permit was disarmed by yield_from_context before the context switch.
         #[cfg(feature = "allocation-instrumentation")]
         {
-            let _release_stage =
+            let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                 crate::metrics::allocation_instrumentation::enter_worker_stage(
-                    self.machine_id.index(),
-                    crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
-                );
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
+            );
             drop(self.permit.take());
         }
         #[cfg(not(feature = "allocation-instrumentation"))]
@@ -135,11 +135,11 @@ impl DispatchTask {
         if let Some(completion) = self.completion.take() {
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
-                let _send_stage =
+                let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                     crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::CompletionEventSend,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::CompletionEventSend,
+                );
                 completion.send(DispatchEvent::Completed(outcome))
             };
             #[cfg(not(feature = "allocation-instrumentation"))]
@@ -150,11 +150,11 @@ impl DispatchTask {
             }
             #[cfg(feature = "allocation-instrumentation")]
             {
-                let _release_stage =
+                let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                     crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::CompletionSenderRelease,
-                    );
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::CompletionSenderRelease,
+                );
                 drop(completion);
             }
             #[cfg(not(feature = "allocation-instrumentation"))]
