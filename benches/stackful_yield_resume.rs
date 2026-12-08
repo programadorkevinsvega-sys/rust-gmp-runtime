@@ -6,6 +6,8 @@
 mod counting_allocator;
 #[path = "support/resume_metrics.rs"]
 mod resume_metrics;
+#[path = "support/resume_report.rs"]
+mod resume_report;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
 
