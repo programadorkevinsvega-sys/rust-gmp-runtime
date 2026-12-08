@@ -38,7 +38,8 @@ fn main()->Result<(),Box<dyn Error>> {
   let suspended_metrics=manager.metrics()?; let suspended_mem=process_memory::snapshot();
   let prefix=format!("f6-memory-cycle-{cycle}");
   let waiting_path=format!("{prefix}-waiting-vmas.tsv");
-  let waiting_ranges=manager.reserved_span_ranges()?;\n  let waiting_vmas=vma_snapshot::write_snapshot(&waiting_path,"waiting",&waiting_ranges)?;
+  let waiting_ranges=manager.reserved_span_ranges()?;
+  let waiting_vmas=vma_snapshot::write_snapshot(&waiting_path,"waiting",&waiting_ranges)?;
   if suspended!=count||waiting!=count||suspended_metrics.active_stacks!=count as u64{return Err(format!("cycle {cycle}: expected {count} Waiting; dispatches={suspended}, waiting={waiting}, active={}",suspended_metrics.active_stacks).into());}
   let resume_started=Instant::now();
   for r in &routines {r.wake()?;}
@@ -51,15 +52,18 @@ fn main()->Result<(),Box<dyn Error>> {
   let shutdown_ns=shutdown_started.elapsed().as_nanos();
   let before_purge=manager.metrics()?; let mem_before=process_memory::snapshot();
   let before_path=format!("{prefix}-before-purge-vmas.tsv");
-  let before_ranges=manager.reserved_span_ranges()?;\n  let before_vmas=vma_snapshot::write_snapshot(&before_path,"before_purge",&before_ranges)?;
+  let before_ranges=manager.reserved_span_ranges()?;
+  let before_vmas=vma_snapshot::write_snapshot(&before_path,"before_purge",&before_ranges)?;
   let purge_started=Instant::now(); let purged=manager.release_empty_spans()?; let purge_ns=purge_started.elapsed().as_nanos();
   let after_purge=manager.metrics()?; let mem_after_purge=process_memory::snapshot();
   let after_path=format!("{prefix}-after-purge-vmas.tsv");
-  let after_ranges=manager.reserved_span_ranges()?;\n  let after_vmas=vma_snapshot::write_snapshot(&after_path,"after_purge",&after_ranges)?;
+  let after_ranges=manager.reserved_span_ranges()?;
+  let after_vmas=vma_snapshot::write_snapshot(&after_path,"after_purge",&after_ranges)?;
   let delta=vma_snapshot::compare(&before_path,&after_path)?;
   let libc_trim=process_memory::trim_libc_heap(); let mem_after_libc=process_memory::snapshot();
   let libc_path=format!("{prefix}-after-libc-trim-vmas.tsv");
-  let libc_ranges=manager.reserved_span_ranges()?;\n  let libc_vmas=vma_snapshot::write_snapshot(&libc_path,"after_libc_trim",&libc_ranges)?;
+  let libc_ranges=manager.reserved_span_ranges()?;
+  let libc_vmas=vma_snapshot::write_snapshot(&libc_path,"after_libc_trim",&libc_ranges)?;
   let cycle_vma_delta=if let Some(previous)=previous_vma_path.as_ref(){vma_snapshot::compare(previous,&libc_path)?}else{"vma_cycle_comparison=baseline_unavailable".to_owned()};
   let rss_growth=previous_post_purge.and_then(|p|Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
   let pss_growth=previous_post_purge.and_then(|p|Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
