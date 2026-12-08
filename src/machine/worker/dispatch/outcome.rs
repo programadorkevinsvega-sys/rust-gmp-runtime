@@ -65,10 +65,10 @@ impl DispatchTask {
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::YieldEventConstruction,
                 );
-                DispatchEvent::Yielded(self.routine.clone(), completion.clone())
+                DispatchEvent::Yielded(self.routine().clone(), completion.clone())
             };
             #[cfg(not(feature = "allocation-instrumentation"))]
-            let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
+            let event = DispatchEvent::Yielded(self.routine().clone(), completion.clone());
 
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
