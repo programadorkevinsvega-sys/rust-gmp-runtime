@@ -287,9 +287,9 @@ mod tests {
         assert_eq!(observed.workers[0].stages[2].calls, 1);
         assert_eq!(observed.workers[0].stages[2].bytes, 32);
         assert_eq!(observed.workers[0].stages[2].reallocations, 1);
-        assert_eq!(observed.workers[1].stages[3].calls, 1);
-        assert_eq!(observed.workers[1].stages[3].bytes, 48);
-        assert_eq!(observed.workers[1].stages[3].reallocations, 0);
+        assert_eq!(observed.workers[1].stages[4].calls, 1);
+        assert_eq!(observed.workers[1].stages[4].bytes, 48);
+        assert_eq!(observed.workers[1].stages[4].reallocations, 0);
         assert_eq!(observed.unclassified.calls, 0);
         Ok(())
     }
