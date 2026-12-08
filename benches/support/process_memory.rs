@@ -112,12 +112,12 @@ pub(super) fn snapshot() -> ProcessMemory {
 #[derive(Clone, Copy, Default)]
 struct MallInfo2 {
     arena: usize,
-    ordblks: usize,
-    smblks: usize,
+    _ordblks: usize,
+    _smblks: usize,
     hblks: usize,
     hblkhd: usize,
-    usmblks: usize,
-    fsmblks: usize,
+    _usmblks: usize,
+    _fsmblks: usize,
     uordblks: usize,
     fordblks: usize,
     keepcost: usize,
@@ -154,10 +154,6 @@ pub(super) fn trim_libc_heap() -> bool {
     unsafe extern "C" {
         fn malloc_trim(pad: usize) -> i32;
     }
-    let mut memory = ProcessMemory {
-        glibc_allocator,
-        ..ProcessMemory::default()
-    };
     // SAFETY: malloc_trim has no pointer arguments and is safe to call with zero padding.
     unsafe { malloc_trim(0) != 0 }
 }
