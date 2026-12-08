@@ -67,13 +67,19 @@ impl Scheduler {
                                 "Processor pool index changed unexpectedly".into(),
                             )
                         })?;
-                        if let Some(item) = victim
-                            .steal_work_item()
-                            .map_err(SchedulerError::Processor)?
-                        {
-                            let machine_id = self.machine_ids[local_index];
-                            self.stats.selected(QueueSource::Stealing);
-                            return Ok(Some((item, machine_id)));
+                        self.stats.steal_attempted();
+                        match victim.steal_work_item() {
+                            Ok(Some(item)) => {
+                                self.stats.steal_successful();
+                                let machine_id = self.machine_ids[local_index];
+                                self.stats.selected(QueueSource::Stealing);
+                                return Ok(Some((item, machine_id)));
+                            }
+                            Ok(None) => self.stats.steal_failed(),
+                            Err(error) => {
+                                self.stats.steal_failed();
+                                return Err(SchedulerError::Processor(error));
+                            }
                         }
                     }
                 }
