@@ -11,7 +11,7 @@ struct Mapping {
  private_clean:u64,private_dirty:u64,shared_clean:u64,shared_dirty:u64,swap:u64,
 }
 impl Mapping {
- fn category(&self)->&'static str {
+ fn category(&self, stack_ranges:&[(usize,usize)])->&'static str {\n  let (start,end)=range_key(&self.range);\n  if stack_ranges.iter().any(|(a,b)|start<*b&&*a<end){\n   if self.permissions.starts_with(\"---\"){return \"go_inspired_stack_guard_or_inaccessible_reservation\";}\n   return \"go_inspired_stack_usable_or_retained_pages\";\n  }
   match self.pathname.as_str() {
    "[heap]"=>"libc_heap_or_allocator_heap",
    name if name.starts_with("[stack")=>"native_thread_stack",
@@ -43,10 +43,10 @@ fn parse_smaps()->Result<Vec<Mapping>,std::io::Error>{
  if let Some(m)=current{out.push(m);}Ok(out)
 }
 /// Writes each VMA with exact range, permissions, backing identity and resident accounting.
-pub fn write_snapshot(path:impl AsRef<Path>,phase:&str)->Result<usize,Box<dyn std::error::Error>>{
+pub fn write_snapshot(path:impl AsRef<Path>,phase:&str,stack_ranges:&[(usize,usize)])->Result<usize,Box<dyn std::error::Error>>{
  let mappings=parse_smaps()?;let mut file=BufWriter::new(File::create(path)?);
  writeln!(file,"phase\tcategory\trange\tpermissions\toffset\tdevice\tinode\tpathname\tsize_kib\trss_kib\tpss_kib\tpss_anon_kib\tpss_file_kib\tpss_shmem_kib\tanonymous_kib\tprivate_clean_kib\tprivate_dirty_kib\tshared_clean_kib\tshared_dirty_kib\tswap_kib")?;
- for m in &mappings {writeln!(file,"{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",phase,m.category(),m.range,m.permissions,m.offset,m.device,m.inode,m.pathname.replace('\t'," "),m.size,m.rss,m.pss,m.pss_anon,m.pss_file,m.pss_shmem,m.anonymous,m.private_clean,m.private_dirty,m.shared_clean,m.shared_dirty,m.swap)?;}
+ for m in &mappings {writeln!(file,"{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",phase,m.category(stack_ranges),m.range,m.permissions,m.offset,m.device,m.inode,m.pathname.replace('\t'," "),m.size,m.rss,m.pss,m.pss_anon,m.pss_file,m.pss_shmem,m.anonymous,m.private_clean,m.private_dirty,m.shared_clean,m.shared_dirty,m.swap)?;}
  file.flush()?;Ok(mappings.len())
 }
 #[derive(Default)]
