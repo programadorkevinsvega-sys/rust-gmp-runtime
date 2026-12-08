@@ -2,7 +2,7 @@ use crate::stack::StackError;
 
 use super::super::metrics::AtomicMetrics;
 use super::super::slot::SlotToken;
-use super::super::span::global_free_state;
+use super::super::slot::GLOBAL_FREE;
 use super::GlobalStackPool;
 
 impl GlobalStackPool {
@@ -58,7 +58,7 @@ impl GlobalStackPool {
             if let Err(original) =
                 token
                     .span
-                    .set_free_state(token.index, prior_state, global_free_state())
+                    .set_free_state(token.index, prior_state, GLOBAL_FREE)
             {
                 let rollback = rollback_states(&slots[..index], prior_state, metrics, count_u64);
                 return Err(match rollback {
@@ -85,7 +85,7 @@ fn rollback_states(
     for token in slots.iter().rev() {
         if let Err(error) = token
             .span
-            .set_free_state(token.index, global_free_state(), prior_state)
+            .set_free_state(token.index, GLOBAL_FREE, prior_state)
         {
             failure = combine(failure, error);
         }
