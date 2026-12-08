@@ -21,6 +21,12 @@ impl Mapping {
   }
  }
 }
+fn range_key(range: &str) -> (u64, u64) {
+    let mut parts = range.split('-');
+    let start = parts.next().and_then(|value| u64::from_str_radix(value, 16).ok()).unwrap_or(0);
+    let end = parts.next().and_then(|value| u64::from_str_radix(value, 16).ok()).unwrap_or(0);
+    (start, end)
+}
 fn parse_smaps()->Result<Vec<Mapping>,std::io::Error>{
  let file=File::open("/proc/self/smaps")?;let mut out=Vec::new();let mut current:Option<Mapping>=None;
  for line in BufReader::new(file).lines(){
@@ -67,7 +73,7 @@ pub fn compare(before:impl AsRef<Path>,after:impl AsRef<Path>)->Result<String,Bo
     let e=categories.entry(right.category.clone()).or_default();e.0+=1;e.1+=right.size;e.2+=right.rss;e.3+=right.pss;
     x=next_row(&mut a,&mut la)?;y=next_row(&mut b,&mut lb)?;
    },
-   (Some(left),Some(right)) if left.range<right.range=>{
+   (Some(left),Some(right)) if range_key(&left.range)<range_key(&right.range)=>{
     na+=1;removed+=1;if removed_examples.len()<32{removed_examples.push(left.range.clone());}
     size_delta-=left.size as i128;rss_delta-=left.rss as i128;pss_delta-=left.pss as i128;x=next_row(&mut a,&mut la)?;
    },
