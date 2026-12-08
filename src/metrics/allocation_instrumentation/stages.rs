@@ -14,6 +14,12 @@ pub enum AllocationStage {
     RoutineResume = 4,
     /// Publication of the yielded, waiting, or terminal worker outcome.
     OutcomePublication = 5,
+    /// Construction of the yielded continuation event.
+    YieldEventConstruction = 6,
+    /// Sending the yielded continuation event to the scheduler.
+    YieldEventSend = 7,
+    /// Sending a terminal completion event to the scheduler.
+    CompletionEventSend = 8,
 }
 
 impl AllocationStage {
@@ -30,6 +36,9 @@ impl AllocationStage {
             Self::RoutineStart => "routine_start",
             Self::RoutineResume => "routine_resume",
             Self::OutcomePublication => "outcome_publication",
+            Self::YieldEventConstruction => "yield_event_construction",
+            Self::YieldEventSend => "yield_event_send",
+            Self::CompletionEventSend => "completion_event_send",
         }
     }
 }
