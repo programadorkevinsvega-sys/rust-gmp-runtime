@@ -141,8 +141,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mem_after_libc = process_memory::snapshot();
         let libc_path = format!("{prefix}-after-libc-trim-vmas.tsv");
         let libc_ranges = manager.reserved_span_ranges()?;
-        let libc_vmas =
-            vma_snapshot::write_snapshot(&libc_path, "after_libc_trim", &libc_ranges)?;
+        let libc_vmas = vma_snapshot::write_snapshot(&libc_path, "after_libc_trim", &libc_ranges)?;
         let libc_delta = vma_snapshot::compare(&pressure_path, &libc_path)?;
         let cycle_vma_delta = if let Some(previous) = previous_vma_path.as_ref() {
             vma_snapshot::compare(previous, &libc_path)?
