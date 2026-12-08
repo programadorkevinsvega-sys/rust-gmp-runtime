@@ -108,7 +108,7 @@ impl GoInspiredStackManager {
         let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
         let mut ranges = Vec::new();
         ranges.try_reserve_exact(state.spans.len()).map_err(|error| StackError::SystemCall {
-            operation: \"reserve stack span range snapshot\",
+            operation: "reserve stack span range snapshot",
             source: std::io::Error::other(error),
         })?;
         for span in &state.spans {
