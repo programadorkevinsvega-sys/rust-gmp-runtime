@@ -4,11 +4,11 @@ use super::super::super::identity::MachineId;
 use super::super::super::join::{DispatchEvent, RoutineJoinError};
 
 impl DispatchTask {
-    pub(super) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
+    pub(in crate::machine::worker) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
         self.send_completion(outcome);
     }
 
-    pub(super) fn waiting(mut self) {
+    pub(in crate::machine::worker) fn waiting(mut self) {
         if let Some(completion) = self.completion.take() {
             let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
             if let Err(error) = completion.send(event) {
@@ -26,7 +26,7 @@ impl DispatchTask {
         drop(self.permit.take());
     }
 
-    pub(super) fn yielded(mut self) {
+    pub(in crate::machine::worker) fn yielded(mut self) {
         if let Some(completion) = self.completion.take() {
             #[cfg(feature = "allocation-instrumentation")]
             let event = {
@@ -59,7 +59,7 @@ impl DispatchTask {
         drop(self.permit.take());
     }
 
-    pub(super) fn fail(self, machine_id: MachineId, message: String) {
+    pub(in crate::machine::worker) fn fail(self, machine_id: MachineId, message: String) {
         let mut task = self;
         task.fail_if_pending(machine_id, message);
     }
