@@ -30,6 +30,8 @@ pub enum AllocationStage {
     DispatchTaskDrop = 12,
     /// Releasing a terminal completion sender.
     CompletionSenderRelease = 13,
+    /// Sending a waiting event to the scheduler.
+    WaitingEventSend = 14,
 }
 
 impl AllocationStage {
@@ -54,6 +56,7 @@ impl AllocationStage {
             Self::PermitRelease => "permit_release",
             Self::DispatchTaskDrop => "dispatch_task_drop",
             Self::CompletionSenderRelease => "completion_sender_release",
+            Self::WaitingEventSend => "waiting_event_send",
         }
     }
 }
