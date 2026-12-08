@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const STAGE_COUNT: usize = 5;
+const STAGE_COUNT: usize = 6;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
@@ -21,10 +21,12 @@ pub enum AllocationStage {
     ContinuationPublication = 1,
     /// Worker dispatch setup before entering the routine context.
     WorkerDispatch = 2,
-    /// Actual stackful routine execution, including a resumed context.
-    RoutineResume = 3,
+    /// First execution of a routine's one-shot entry closure.
+    RoutineStart = 3,
+    /// Execution after returning to a previously suspended stackful context.
+    RoutineResume = 4,
     /// Publication of the yielded, waiting, or terminal worker outcome.
-    OutcomePublication = 4,
+    OutcomePublication = 5,
 }
 
 impl AllocationStage {
@@ -38,6 +40,7 @@ impl AllocationStage {
             Self::SchedulerSelection => "scheduler_selection",
             Self::ContinuationPublication => "continuation_publication",
             Self::WorkerDispatch => "worker_dispatch",
+            Self::RoutineStart => "routine_start",
             Self::RoutineResume => "routine_resume",
             Self::OutcomePublication => "outcome_publication",
         }
