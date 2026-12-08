@@ -160,7 +160,7 @@ impl ProcessorStackCache {
         }
         if let Err(original) = token_ref.span.set_free_state(
             token_ref.index,
-            super::span::LIVE,
+            super::slot::LIVE,
             LOCAL_FREE,
         ) {
             return Err(rollback_accept(self, original, true, true));
