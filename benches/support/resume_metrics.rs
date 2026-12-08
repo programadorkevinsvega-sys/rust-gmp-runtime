@@ -106,13 +106,8 @@ pub fn measure_sample(
                 nonterminal_allocation_bytes =
                     nonterminal_allocation_bytes.saturating_add(allocated_bytes);
                 nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
-                if allocations != 0 || reallocations != 0 {
-                    print_allocation_traces(sample);
-                    print_allocation_attribution(sample);
-                    return Err(format!(
-                        "P0 allocation invariant failed: sample={sample} dispatch={dispatch} nonterminal_resume_allocations={allocations} allocated_bytes={allocated_bytes} reallocations={reallocations}; expected zero after warm-up"
-                    ).into());
-                }
+                // Keep the sample running so tracing and per-thread counters can
+                // collect evidence from every remaining resume before failing.
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
@@ -203,6 +198,15 @@ pub fn measure_sample(
             percentile(&latencies, 99),
             latencies[latencies.len() - 1],
         );
+    }
+    if nonterminal_allocation_calls != 0 || nonterminal_reallocations != 0 {
+        return Err(format!(
+            "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocations and reallocations on every nonterminal resume",
+            total_resumes - routines,
+            nonterminal_allocation_calls,
+            nonterminal_allocation_bytes,
+            nonterminal_reallocations,
+        ).into());
     }
     Ok(ns_per_resume)
 }
