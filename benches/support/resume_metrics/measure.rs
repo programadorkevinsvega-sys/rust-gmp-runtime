@@ -1,9 +1,11 @@
 use std::error::Error;
 
-#[path = "cpu.rs"]
+#[path = "../resume_metrics_cpu.rs"]
 mod cpu;
-#[path = "validation.rs"]
+#[path = "../resume_metrics_validation.rs"]
 mod validation;
+#[path = "../resume_metrics_dispatch.rs"]
+mod dispatch;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -14,7 +16,7 @@ use rust_gmp_runtime::stack::GoInspiredStackManager;
 use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
-    allocation_trace_requested, maybe_start_allocation_trace, print_allocation_traces,
+    allocation_trace_requested, print_allocation_traces,
 };
 use crate::stack_idle::wait_for_no_active_stacks;
 
@@ -51,83 +53,30 @@ pub fn measure_sample(
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
-    let mut initial_dispatches = 0;
-    let mut resumed_dispatches = 0;
-    let mut initial_allocation_calls = 0usize;
-    let mut resume_allocation_calls = 0usize;
-    let mut nonterminal_allocation_calls = 0usize;
-    let mut terminal_allocation_calls = 0usize;
-    let mut nonterminal_allocation_bytes = 0usize;
-    let mut terminal_allocation_bytes = 0usize;
-    let mut nonterminal_reallocations = 0usize;
-    let mut terminal_reallocations = 0usize;
-    let mut terminal_dispatches = 0usize;
-    let mut allocation_trace_started = false;
-    let mut resume_elapsed_ns = 0u128;
-    for dispatch in 0..expected_dispatches {
-        let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
-        let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
-        let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
-        maybe_start_allocation_trace(
-            sample,
-            starts_before,
-            routines,
-            resumes_before,
-            &mut allocation_trace_started,
-        );
-        let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
-        let bytes_before = ALLOCATION_BYTES.load(Ordering::Relaxed);
-        let reallocations_before = REALLOCATION_CALLS.load(Ordering::Relaxed);
-        let dispatch_started = Instant::now();
-        let dispatched = scheduler.run_until_idle(1)?;
-        let latency = dispatch_started.elapsed().as_nanos();
-        let allocations = ALLOCATION_CALLS
-            .load(Ordering::Relaxed)
-            .saturating_sub(allocations_before);
-        let allocated_bytes = ALLOCATION_BYTES
-            .load(Ordering::Relaxed)
-            .saturating_sub(bytes_before);
-        let reallocations = REALLOCATION_CALLS
-            .load(Ordering::Relaxed)
-            .saturating_sub(reallocations_before);
-        if dispatched != 1 {
-            return Err(format!(
-                "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
-            )
-            .into());
-        }
-        if ROUTINES_RESUMED.load(Ordering::Relaxed) > resumes_before {
-            resumed_dispatches += 1;
-            resume_elapsed_ns += latency;
-            resume_allocation_calls = resume_allocation_calls.saturating_add(allocations);
-            let terminal = ROUTINES_COMPLETED.load(Ordering::Relaxed) > completed_before;
-            if terminal {
-                terminal_dispatches += 1;
-                terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
-                terminal_allocation_bytes =
-                    terminal_allocation_bytes.saturating_add(allocated_bytes);
-                terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
-            } else {
-                nonterminal_allocation_calls =
-                    nonterminal_allocation_calls.saturating_add(allocations);
-                nonterminal_allocation_bytes =
-                    nonterminal_allocation_bytes.saturating_add(allocated_bytes);
-                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
-                // Continue collecting trace and attribution before failing.
-            }
-            if let Some(latencies) = resume_latency_ns.as_mut() {
-                latencies.push(latency);
-            }
-        } else if ROUTINES_STARTED.load(Ordering::Relaxed) > starts_before {
-            initial_dispatches += 1;
-            initial_allocation_calls = initial_allocation_calls.saturating_add(allocations);
-        } else {
-            return Err(format!(
-                "sample {sample}: dispatch {dispatch} was neither a start nor a resume"
-            )
-            .into());
-        }
-    }
+    let started = Instant::now();
+    let dispatch_metrics = dispatch::run_dispatches(
+        scheduler,
+        sample,
+        routines,
+        expected_dispatches,
+        resume_latency_ns,
+    )?;
+    let elapsed = started.elapsed();
+    let dispatch::DispatchMetrics {
+        initial_dispatches,
+        resumed_dispatches,
+        initial_allocation_calls,
+        resume_allocation_calls,
+        nonterminal_allocation_calls,
+        terminal_allocation_calls,
+        nonterminal_allocation_bytes,
+        terminal_allocation_bytes,
+        nonterminal_reallocations,
+        terminal_reallocations,
+        terminal_dispatches,
+        resume_elapsed_ns,
+        resume_latency_ns,
+    } = dispatch_metrics;
     let elapsed = started.elapsed();
     let cpu_after = process_cpu_ticks();
     let cpu_ticks = cpu_before
