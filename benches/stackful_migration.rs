@@ -127,7 +127,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             v[(v.len() * p).div_ceil(100).saturating_sub(1)]
         }
     };
-    let total_calls: usize = calls.iter().map(|v| *v as c_ulong).sum();
+    let total_calls: usize = calls.iter().copied().sum();
     let total_bytes: usize = bytes.iter().sum();
     let total_reallocs: usize = reallocs.iter().sum();
     println!(
