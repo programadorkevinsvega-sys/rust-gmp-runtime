@@ -55,6 +55,10 @@ name = "stackful_migration"
 harness = false
 
 [[bench]]
+name = "work_stealing"
+harness = false
+
+[[bench]]
 name = "machine_dispatch"
 harness = false
 
