@@ -90,8 +90,35 @@ pub fn print_sample_summary(mut summary: SampleSummary) {
 }
 
 #[cfg(feature = "allocation-instrumentation")]
-pub fn print_allocation_attribution(sample: usize) {
+pub fn print_allocation_attribution(
+    sample: usize,
+    expected_calls: usize,
+    expected_bytes: usize,
+    expected_reallocations: usize,
+) -> Result<(), String> {
     if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
+        let mut total_calls = 0usize;
+        let mut total_bytes = 0usize;
+        let mut total_reallocations = 0usize;
+        for counters in attribution
+            .scheduler_stages
+            .iter()
+            .chain(attribution.workers.iter().flat_map(|worker| worker.stages.iter()))
+            .chain(std::iter::once(&attribution.unclassified))
+        {
+            total_calls = total_calls.saturating_add(counters.calls);
+            total_bytes = total_bytes.saturating_add(counters.bytes);
+            total_reallocations = total_reallocations.saturating_add(counters.reallocations);
+        }
+        println!(
+            "stackful_allocation_reconciliation sample={sample} allocator_calls={expected_calls} attributed_calls={total_calls} allocator_bytes={expected_bytes} attributed_bytes={total_bytes} allocator_reallocations={expected_reallocations} attributed_reallocations={total_reallocations} exact_match={}",
+            total_calls == expected_calls && total_bytes == expected_bytes && total_reallocations == expected_reallocations,
+        );
+        if total_calls != expected_calls || total_bytes != expected_bytes || total_reallocations != expected_reallocations {
+            return Err(format!(
+                "sample {sample}: allocation attribution mismatch: allocator=({expected_calls},{expected_bytes},{expected_reallocations}) attributed=({total_calls},{total_bytes},{total_reallocations})"
+            ));
+        }
         for (stage, counters) in [
             ("scheduler_selection", attribution.scheduler_stages[0]),
             ("continuation_publication", attribution.scheduler_stages[1]),
@@ -134,7 +161,15 @@ pub fn print_allocation_attribution(sample: usize) {
             attribution.unclassified.reallocations,
         );
     }
+    Ok(())
 }
 
 #[cfg(not(feature = "allocation-instrumentation"))]
-pub fn print_allocation_attribution(_sample: usize) {}
+pub fn print_allocation_attribution(
+    _sample: usize,
+    _expected_calls: usize,
+    _expected_bytes: usize,
+    _expected_reallocations: usize,
+) -> Result<(), String> {
+    Ok(())
+}
