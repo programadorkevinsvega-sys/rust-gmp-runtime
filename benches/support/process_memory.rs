@@ -32,6 +32,22 @@ pub(super) struct ProcessMemory {
     pub glibc_allocator: Option<LibcAllocatorStats>,
 }
 
+/// Returns the glibc allocator accounting fields for explicit benchmark reporting.
+pub(super) fn allocator_stats(
+    memory: ProcessMemory,
+) -> Option<(u64, u64, u64, u64, u64, u64)> {
+    memory.glibc_allocator.map(|stats| {
+        (
+            stats.arena_bytes,
+            stats.allocated_bytes,
+            stats.free_bytes,
+            stats.mmapped_bytes,
+            stats.mmapped_blocks,
+            stats.releasable_top_bytes,
+        )
+    })
+}
+
 pub(super) fn snapshot() -> ProcessMemory {
     let glibc_allocator = libc_allocator_stats();
     if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
