@@ -107,10 +107,7 @@ pub(super) fn mapping_summary() -> String {
     let mut groups = BTreeMap::<String, Totals>::new();
     let mut current: Option<(String, Totals)> = None;
 
-    fn finish(
-        current: Option<(String, Totals)>,
-        groups: &mut BTreeMap<String, Totals>,
-    ) {
+    fn finish(current: Option<(String, Totals)>, groups: &mut BTreeMap<String, Totals>) {
         if let Some((name, totals)) = current {
             let group = groups.entry(name).or_default();
             group.mappings += totals.mappings;
@@ -126,19 +123,14 @@ pub(super) fn mapping_summary() -> String {
     for line in contents.lines() {
         let mut fields = line.split_whitespace();
         let first = fields.next().unwrap_or_default();
-        let is_header = first
-            .split_once('-')
-            .is_some_and(|(start, end)| {
-                u64::from_str_radix(start, 16).is_ok()
-                    && u64::from_str_radix(end, 16).is_ok()
-            });
+        let is_header = first.split_once('-').is_some_and(|(start, end)| {
+            u64::from_str_radix(start, 16).is_ok() && u64::from_str_radix(end, 16).is_ok()
+        });
         if is_header {
             finish(current.take(), &mut groups);
             let remaining = fields.collect::<Vec<_>>();
             let label = remaining.get(4..).unwrap_or_default().join(" ");
-            let group = if label == "[heap]" || label.starts_with("[stack") {
-                label
-            } else if label.starts_with('[') {
+            let group = if label == "[heap]" || label.starts_with("[stack") || label.starts_with('[') {
                 label
             } else if label.starts_with('/') {
                 "file-backed".to_owned()
