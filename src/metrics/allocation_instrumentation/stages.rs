@@ -20,6 +20,16 @@ pub enum AllocationStage {
     YieldEventSend = 7,
     /// Sending a terminal completion event to the scheduler.
     CompletionEventSend = 8,
+    /// Releasing the sender retained by a yielded event.
+    YieldSenderRelease = 9,
+    /// Releasing the sender retained by a waiting event.
+    WaitingSenderRelease = 10,
+    /// Dropping the execution permit after publishing an outcome.
+    PermitRelease = 11,
+    /// Dropping a dispatch task after its outcome has been published.
+    DispatchTaskDrop = 12,
+    /// Releasing a terminal completion sender.
+    CompletionSenderRelease = 13,
 }
 
 impl AllocationStage {
@@ -39,6 +49,11 @@ impl AllocationStage {
             Self::YieldEventConstruction => "yield_event_construction",
             Self::YieldEventSend => "yield_event_send",
             Self::CompletionEventSend => "completion_event_send",
+            Self::YieldSenderRelease => "yield_sender_release",
+            Self::WaitingSenderRelease => "waiting_sender_release",
+            Self::PermitRelease => "permit_release",
+            Self::DispatchTaskDrop => "dispatch_task_drop",
+            Self::CompletionSenderRelease => "completion_sender_release",
         }
     }
 }
