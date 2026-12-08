@@ -10,7 +10,7 @@ impl DispatchTask {
 
     pub(in crate::machine::worker) fn waiting(mut self) {
         if let Some(completion) = self.completion.take() {
-            let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
+            let event = DispatchEvent::Waiting(self.routine().clone(), completion.clone());
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
                 let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
@@ -171,8 +171,8 @@ impl DispatchTask {
         if self.completion.is_none() {
             return;
         }
-        let message = match self.routine.state() {
-            Ok(RoutineState::Created | RoutineState::Runnable) => match self.routine.discard() {
+        let message = match self.routine().state() {
+            Ok(RoutineState::Created | RoutineState::Runnable) => match self.routine().discard() {
                 Ok(()) => message,
                 Err(error) => format!("{message}; routine rollback failed: {error}"),
             },
@@ -184,7 +184,7 @@ impl DispatchTask {
         drop(self.permit.take());
         self.send_completion(Err(RoutineJoinError::WorkerFailed {
             machine_id,
-            routine_id: self.routine.id(),
+            routine_id: self.routine().id(),
             message,
         }));
     }
