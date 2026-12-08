@@ -14,8 +14,8 @@ impl Mapping {
  fn category(&self, stack_ranges:&[(usize,usize)])->&'static str {
   let (start,end)=range_key(&self.range);
   if stack_ranges.iter().any(|(a,b)|start<*b&&*a<end){
-   if self.permissions.starts_with(\"---\"){return \"go_inspired_stack_guard_or_inaccessible_reservation\";}
-   return \"go_inspired_stack_usable_or_retained_pages\";
+   if self.permissions.starts_with("---"){return "go_inspired_stack_guard_or_inaccessible_reservation";}
+   return "go_inspired_stack_usable_or_retained_pages";
   }
   match self.pathname.as_str() {
    "[heap]"=>"libc_heap_or_allocator_heap",
