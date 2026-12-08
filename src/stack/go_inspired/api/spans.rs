@@ -96,7 +96,7 @@ impl GoInspiredStackManager {
         self.flush_all_caches_and_release_empty_spans(caches)
     }
 
-    /// Releases every span with no active or locally cached slots.
+    /// Returns the address ranges owned by the Go-inspired stack spans.\n    ///\n    /// These ranges let Linux VMA snapshots distinguish stack reservations from\n    /// unrelated anonymous mappings without guessing from pathname labels.\n    ///\n    /// # Errors\n    ///\n    /// Returns an error if the pool lock is poisoned or a range overflows.\n    pub fn reserved_span_ranges(&self) -> Result<Vec<(usize, usize)>, StackError> {\n        let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;\n        let mut ranges = Vec::new();\n        ranges.try_reserve_exact(state.spans.len()).map_err(|error| StackError::SystemCall {\n            operation: \"reserve stack span range snapshot\",\n            source: std::io::Error::other(error),\n        })?;\n        for span in &state.spans {\n            let (start, length) = span.mapping_bounds();\n            let end = start.checked_add(length).ok_or(StackError::SizeOverflow)?;\n            ranges.push((start, end));\n        }\n        Ok(ranges)\n    }\n\n    /// Releases every span with no active or locally cached slots.
     ///
     /// Unlike [`Self::trim`], this ignores the configured warm-span retention
     /// target. Local caches must be flushed separately before this call.
