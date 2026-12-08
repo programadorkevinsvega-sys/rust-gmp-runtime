@@ -1,8 +1,8 @@
 use super::*;
 
 #[test]
-fn allocation_stages_are_thread_local_and_worker_scoped()
--> Result<(), Box<dyn std::error::Error>> {
+fn allocation_stages_are_thread_local_and_worker_scoped() -> Result<(), Box<dyn std::error::Error>>
+ {
     configure(2).map_err(std::io::Error::other)?;
     reset();
 
@@ -22,14 +22,13 @@ fn allocation_stages_are_thread_local_and_worker_scoped()
             .copied()
             .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
             .unwrap_or("non-string panic payload");
-        return Err(std::io::Error::other(format!(
-            "instrumentation worker panicked: {message}"
-        ))
-        .into());
+        return Err(
+            std::io::Error::other(format!("instrumentation worker panicked: {message}")).into(),
+        );
     }
 
-    let observed = snapshot()
-        .ok_or_else(|| std::io::Error::other("instrumentation registry unavailable"))?;
+    let observed =
+        snapshot().ok_or_else(|| std::io::Error::other("instrumentation registry unavailable"))?;
     assert_eq!(observed.workers[0].stages[2].calls, 1);
     assert_eq!(observed.workers[0].stages[2].bytes, 32);
     assert_eq!(observed.workers[0].stages[2].reallocations, 1);
