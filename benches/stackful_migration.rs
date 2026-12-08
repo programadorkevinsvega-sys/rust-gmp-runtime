@@ -15,7 +15,7 @@ use std::time::Instant;
 const WORKERS: usize = 4;
 const YIELDS: usize = 256;
 fn main() -> Result<(), Box<dyn Error>> {
-    let backend = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let backend = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
     let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
     routine.publish()?;
