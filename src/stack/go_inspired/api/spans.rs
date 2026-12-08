@@ -84,7 +84,19 @@ impl GoInspiredStackManager {
         self.release_empty_spans()
     }
 
-    /// Purges every fully idle span after flushing all supplied worker caches.\n    ///\n    /// The caller must coordinate a scheduler safe point and provide every live cache.\n    /// Active leases are never reclaimed.\n    ///\n    /// # Errors\n    ///\n    /// Returns an error for foreign caches, cache transfer failures, or unsafe span release.\n    pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {\n        self.flush_all_caches_and_release_empty_spans(caches)\n    }\n\n    /// Releases every span with no active or locally cached slots.
+    /// Purges every fully idle span after flushing all supplied worker caches.
+    ///
+    /// The caller must coordinate a scheduler safe point and provide every live cache.
+    /// Active leases are never reclaimed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for foreign caches, cache transfer failures, or unsafe span release.
+    pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {
+        self.flush_all_caches_and_release_empty_spans(caches)
+    }
+
+    /// Releases every span with no active or locally cached slots.
     ///
     /// Unlike [`Self::trim`], this ignores the configured warm-span retention
     /// target. Local caches must be flushed separately before this call.
