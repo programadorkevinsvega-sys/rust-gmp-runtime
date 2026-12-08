@@ -6,10 +6,10 @@ use crate::routine::{ExecutionPermit, Routine};
 use super::super::identity::MachineId;
 use super::super::join::DispatchEvent;
 
-#[path = "dispatch/outcome.rs"]
-mod outcome;
 #[path = "dispatch/failure.rs"]
 mod failure;
+#[path = "dispatch/outcome.rs"]
+mod outcome;
 #[path = "dispatch/task_drop.rs"]
 mod task_drop;
 
