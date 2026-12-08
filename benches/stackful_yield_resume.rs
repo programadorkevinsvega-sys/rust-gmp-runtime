@@ -27,6 +27,9 @@ const STACK_BYTES: usize = 64 * 1024;
 const WORKERS: usize = 4;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    #[cfg(feature = "allocation-instrumentation")]
+    rust_gmp_runtime::metrics::allocation_instrumentation::configure(WORKERS)
+        .map_err(std::io::Error::other)?;
     let routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
         .map(|value| value.parse::<usize>())
         .unwrap_or(Ok(DEFAULT_ROUTINES))?;
