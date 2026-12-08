@@ -1,4 +1,9 @@
 use std::error::Error;
+
+#[path = "cpu.rs"]
+mod cpu;
+#[path = "validation.rs"]
+mod validation;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -36,8 +41,8 @@ pub fn measure_sample(
     let total_resumes = routines * yields_per_routine;
     let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let _trace_requested = allocation_trace_requested();
-    let cpu_hz = process_cpu_clock_ticks_per_second();
-    let cpu_before = process_cpu_ticks();
+    let cpu_hz = cpu::clock_ticks_per_second();
+    let cpu_before = cpu::ticks();
     // Reset stage counters only after benchmark-owned buffers and CPU probes
     // are initialized, so the stage totals reconcile with the measured allocator.
     #[cfg(feature = "allocation-instrumentation")]
@@ -201,41 +206,14 @@ pub fn measure_sample(
         retained_free_slots: metrics.global_free_slots + metrics.local_free_slots,
         resume_latencies: resume_latency_ns,
     });
-    if nonterminal_allocation_calls != 0
-        || nonterminal_allocation_bytes != 0
-        || nonterminal_reallocations != 0
-    {
-        return Err(format!(
-            "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocation calls, zero allocated bytes, and zero reallocations on every nonterminal resume",
-            total_resumes - routines,
-            nonterminal_allocation_calls,
-            nonterminal_allocation_bytes,
-            nonterminal_reallocations,
-        ).into());
-    }
+    validation::ensure_zero_nonterminal_allocations(
+        sample,
+        total_resumes,
+        routines,
+        nonterminal_allocation_calls,
+        nonterminal_allocation_bytes,
+        nonterminal_reallocations,
+    )?;
     Ok(ns_per_resume)
 }
 
-fn process_cpu_ticks() -> Option<u64> {
-    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
-    let fields = stat
-        .rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .collect::<Vec<_>>();
-    let user = fields.get(11)?.parse::<u64>().ok()?;
-    let system = fields.get(12)?.parse::<u64>().ok()?;
-    Some(user.saturating_add(system))
-}
-
-fn process_cpu_clock_ticks_per_second() -> Option<u64> {
-    let output = std::process::Command::new("getconf")
-        .arg("CLK_TCK")
-        .output()
-        .ok()?;
-    std::str::from_utf8(&output.stdout)
-        .ok()?
-        .trim()
-        .parse()
-        .ok()
-}
