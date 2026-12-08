@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
-use super::model::{Mapping, Row};
+use super::model::Mapping;
 
 pub(super) fn parse_smaps() -> Result<Vec<Mapping>, std::io::Error> {
     let file = File::open("/proc/self/smaps")?;
