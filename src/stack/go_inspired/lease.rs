@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::cache::{ProcessorStackCache, record_failure};
 use super::manager::Inner;
 use super::slot::SlotToken;
-use super::span::live_state;
+use super::slot::LIVE;
 
 /// RAII lease to one stable-address slot owned by the Go-inspired manager.
 pub struct GoInspiredStack {
@@ -88,7 +88,7 @@ impl GoInspiredStack {
             operation: "release an absent Go-inspired stack lease",
             observed: "none".to_owned(),
         })?;
-        self.inner.release(token, live_state())?;
+        self.inner.release(token, LIVE)?;
         self.token = None;
         Ok(())
     }
@@ -97,7 +97,7 @@ impl GoInspiredStack {
 impl Drop for GoInspiredStack {
     fn drop(&mut self) {
         if let Some(token) = self.token.as_ref() {
-            if let Err(error) = self.inner.release(token, live_state()) {
+            if let Err(error) = self.inner.release(token, LIVE) {
                 let error = record_failure(&self.inner.metrics, error, false);
                 eprintln!("fatal: failed to return Go-inspired stack lease: {error}");
                 std::process::abort();
