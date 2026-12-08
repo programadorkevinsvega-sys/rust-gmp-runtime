@@ -98,8 +98,14 @@ fn run_scenario(
             .dispatches
             .failed
             .saturating_sub(before.dispatches.failed);
-        let steal_attempted = after.steals.attempted.saturating_sub(before.steals.attempted);
-        let steal_successful = after.steals.successful.saturating_sub(before.steals.successful);
+        let steal_attempted = after
+            .steals
+            .attempted
+            .saturating_sub(before.steals.attempted);
+        let steal_successful = after
+            .steals
+            .successful
+            .saturating_sub(before.steals.successful);
         let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
         let observed = executed.load(Ordering::Relaxed);
         let dispatches_by_worker = after
@@ -145,7 +151,13 @@ fn run_scenario(
             observed
         );
     }
-    report(name, &mut elapsed, total_steals, total_steal_attempts, total_steal_failures);
+    report(
+        name,
+        &mut elapsed,
+        total_steals,
+        total_steal_attempts,
+        total_steal_failures,
+    );
     Ok(())
 }
 
