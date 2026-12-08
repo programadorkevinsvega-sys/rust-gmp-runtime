@@ -6,6 +6,16 @@
 use std::fs;
 
 #[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct LibcAllocatorStats {
+    pub arena_bytes: u64,
+    pub allocated_bytes: u64,
+    pub free_bytes: u64,
+    pub mmapped_bytes: u64,
+    pub mmapped_blocks: u64,
+    pub releasable_top_bytes: u64,
+}
+
 pub(super) struct ProcessMemory {
     pub rss_kib: Option<u64>,
     pub pss_kib: Option<u64>,
@@ -19,11 +29,13 @@ pub(super) struct ProcessMemory {
     pub shared_dirty_kib: Option<u64>,
     pub swap_kib: Option<u64>,
     pub virtual_kib: Option<u64>,
+    pub glibc_allocator: Option<LibcAllocatorStats>,
 }
 
 pub(super) fn snapshot() -> ProcessMemory {
+    let glibc_allocator = libc_allocator_stats();
     if let Ok(contents) = fs::read_to_string("/proc/self/smaps_rollup") {
-        let mut memory = ProcessMemory::default();
+        let mut memory = ProcessMemory { glibc_allocator, ..ProcessMemory::default() };
         for line in contents.lines() {
             let Some((key, value)) = line.split_once(':') else {
                 continue;
@@ -60,7 +72,7 @@ pub(super) fn snapshot() -> ProcessMemory {
             return memory;
         }
     }
-    let mut memory = ProcessMemory::default();
+    let mut memory = ProcessMemory { glibc_allocator, ..ProcessMemory::default() };
     if let Ok(status) = fs::read_to_string("/proc/self/status") {
         for line in status.lines() {
             if let Some(value) = line.strip_prefix("VmRSS:") {
@@ -71,6 +83,48 @@ pub(super) fn snapshot() -> ProcessMemory {
         }
     }
     memory
+}
+
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct MallInfo2 {
+    arena: usize,
+    ordblks: usize,
+    smblks: usize,
+    hblks: usize,
+    hblkhd: usize,
+    usmblks: usize,
+    fsmblks: usize,
+    uordblks: usize,
+    fordblks: usize,
+    keepcost: usize,
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+unsafe extern "C" {
+    fn mallinfo2() -> MallInfo2;
+}
+
+/// Returns glibc allocator arena and mmap accounting without allocating.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn libc_allocator_stats() -> Option<LibcAllocatorStats> {
+    // SAFETY: mallinfo2 takes no pointers and returns the documented glibc value struct.
+    let stats = unsafe { mallinfo2() };
+    Some(LibcAllocatorStats {
+        arena_bytes: stats.arena as u64,
+        allocated_bytes: stats.uordblks as u64,
+        free_bytes: stats.fordblks as u64,
+        mmapped_bytes: stats.hblkhd as u64,
+        mmapped_blocks: stats.hblks as u64,
+        releasable_top_bytes: stats.keepcost as u64,
+    })
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn libc_allocator_stats() -> Option<LibcAllocatorStats> {
+    None
 }
 
 /// Returns fully free glibc heap pages to the kernel on Linux.
