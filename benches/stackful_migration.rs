@@ -1,4 +1,5 @@
 //! Measures actual Go-inspired stackful worker migration and per-dispatch costs.
+#[allow(dead_code)]
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
 use rust_gmp_runtime::queue::WorkItem;
