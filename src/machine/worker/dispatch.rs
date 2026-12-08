@@ -8,6 +8,8 @@ use super::super::join::DispatchEvent;
 
 #[path = "dispatch/outcome.rs"]
 mod outcome;
+#[path = "dispatch/failure.rs"]
+mod failure;
 #[path = "dispatch/task_drop.rs"]
 mod task_drop;
 
