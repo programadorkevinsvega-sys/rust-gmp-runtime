@@ -4,9 +4,9 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 
-#[path = "vma_snapshot/model.rs"]
+#[path = "vma_snapshot_model.rs"]
 mod model;
-#[path = "vma_snapshot/read.rs"]
+#[path = "vma_snapshot_read.rs"]
 mod read;
 
 use model::{Mapping, range_key};
