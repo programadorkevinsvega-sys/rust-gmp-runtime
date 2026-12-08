@@ -59,7 +59,7 @@ fn main()->Result<(),Box<dyn Error>> {
  let ids=sequence.lock().map_err(|e|std::io::Error::other(e.to_string()))?;
  if ids.len()!=YIELDS+1{return Err(format!("worker observations {}, expected {}",ids.len(),YIELDS+1).into());}
  let mut distribution=HashMap::new();
- for id in ids.iter(){*distribution.entry(id.clone()).or_insert(0usize)+=1;}
+ for id in ids.iter(){*distribution.entry(*id).or_insert(0usize)+=1;}
  let transitions=ids.windows(2).filter(|pair|pair[0]!=pair[1]).count();
  let same_worker=YIELDS.saturating_sub(transitions);
  let migration_allocations:usize=(1..=YIELDS).filter(|i|ids[*i]!=ids[*i-1]).map(|i|calls[i]).sum();
