@@ -8,7 +8,16 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+mod counters;
+mod snapshots;
+
+#[cfg(test)]
+#[path = "allocation_instrumentation/tests.rs"]
+mod tests;
+
+use counters::{StageCounters, WorkerCounters};
+pub use snapshots::{AllocationSnapshot, StageSnapshot, WorkerSnapshot};
+use std::sync::atomic::Ordering;
 
 const STAGE_COUNT: usize = 6;
 
@@ -47,41 +56,6 @@ impl AllocationStage {
     }
 }
 
-#[derive(Default)]
-struct StageCounters {
-    calls: AtomicUsize,
-    bytes: AtomicUsize,
-    reallocations: AtomicUsize,
-}
-
-impl StageCounters {
-    fn reset(&self) {
-        self.calls.store(0, Ordering::Relaxed);
-        self.bytes.store(0, Ordering::Relaxed);
-        self.reallocations.store(0, Ordering::Relaxed);
-    }
-
-    fn snapshot(&self) -> StageSnapshot {
-        StageSnapshot {
-            calls: self.calls.load(Ordering::Relaxed),
-            bytes: self.bytes.load(Ordering::Relaxed),
-            reallocations: self.reallocations.load(Ordering::Relaxed),
-        }
-    }
-}
-
-struct WorkerCounters {
-    stages: [StageCounters; STAGE_COUNT],
-}
-
-impl WorkerCounters {
-    fn new() -> Self {
-        Self {
-            stages: std::array::from_fn(|_| StageCounters::default()),
-        }
-    }
-}
-
 struct Registry {
     workers: Box<[WorkerCounters]>,
     scheduler_stages: [StageCounters; STAGE_COUNT],
@@ -92,38 +66,6 @@ static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
 thread_local! {
     static CURRENT_STAGE: Cell<Option<(usize, AllocationStage)>> = const { Cell::new(None) };
-}
-
-/// A snapshot of allocations observed in one worker and dispatch stage.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct StageSnapshot {
-    /// Successful allocation and reallocation calls.
-    pub calls: usize,
-    /// Total requested bytes across those calls.
-    pub bytes: usize,
-    /// Successful reallocations included in `calls`.
-    pub reallocations: usize,
-}
-
-/// Per-worker allocation data. The worker index identifies its native worker
-/// thread because each Machine is permanently bound to one OS thread.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WorkerSnapshot {
-    /// Zero-based Machine/worker index.
-    pub worker_index: usize,
-    /// Counters in stage-enum order; scheduler-only stages remain zero.
-    pub stages: [StageSnapshot; STAGE_COUNT],
-}
-
-/// A point-in-time copy of the allocation counters.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AllocationSnapshot {
-    /// Per-native-worker counters.
-    pub workers: Vec<WorkerSnapshot>,
-    /// Scheduler-pump thread counters, in stage-enum order.
-    pub scheduler_stages: [StageSnapshot; STAGE_COUNT],
-    /// Allocations made outside an instrumented scheduler or worker stage.
-    pub unclassified: StageSnapshot,
 }
 
 /// Initializes the fixed-size counter registry before workers start.
@@ -258,39 +200,3 @@ pub fn snapshot() -> Option<AllocationSnapshot> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn allocation_stages_are_thread_local_and_worker_scoped()
-    -> Result<(), Box<dyn std::error::Error>> {
-        configure(2).map_err(std::io::Error::other)?;
-        reset();
-
-        let other_worker = std::thread::spawn(|| {
-            let _stage = enter_worker_stage(1, AllocationStage::RoutineResume);
-            record_allocation(48, false);
-        });
-
-        {
-            let _stage = enter_worker_stage(0, AllocationStage::WorkerDispatch);
-            record_allocation(32, true);
-        }
-
-        other_worker
-            .join()
-            .map_err(|_| std::io::Error::other("instrumentation worker panicked"))?;
-
-        let observed = snapshot()
-            .ok_or_else(|| std::io::Error::other("instrumentation registry unavailable"))?;
-        assert_eq!(observed.workers[0].stages[2].calls, 1);
-        assert_eq!(observed.workers[0].stages[2].bytes, 32);
-        assert_eq!(observed.workers[0].stages[2].reallocations, 1);
-        assert_eq!(observed.workers[1].stages[4].calls, 1);
-        assert_eq!(observed.workers[1].stages[4].bytes, 48);
-        assert_eq!(observed.workers[1].stages[4].reallocations, 0);
-        assert_eq!(observed.unclassified.calls, 0);
-        Ok(())
-    }
-}
