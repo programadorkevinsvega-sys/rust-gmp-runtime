@@ -1,117 +1,17 @@
 //! Streaming per-VMA Linux memory inventory and address-space growth attribution.
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Write};
 use std::path::Path;
 
-#[derive(Clone, Debug, Default)]
-struct Mapping {
-    range: String,
-    permissions: String,
-    offset: String,
-    device: String,
-    inode: String,
-    pathname: String,
-    size: u64,
-    rss: u64,
-    pss: u64,
-    pss_anon: u64,
-    pss_file: u64,
-    pss_shmem: u64,
-    anonymous: u64,
-    private_clean: u64,
-    private_dirty: u64,
-    shared_clean: u64,
-    shared_dirty: u64,
-    swap: u64,
-}
-impl Mapping {
-    fn category(&self, stack_ranges: &[(usize, usize)]) -> &'static str {
-        let (start, end) = range_key(&self.range);
-        if stack_ranges.iter().any(|(a, b)| start < *b && *a < end) {
-            if self.permissions.starts_with("---") {
-                return "go_inspired_stack_guard_or_inaccessible_reservation";
-            }
-            return "go_inspired_stack_usable_or_retained_pages";
-        }
-        match self.pathname.as_str() {
-            "[heap]" => "libc_heap_or_allocator_heap",
-            name if name.starts_with("[stack") => "native_thread_stack",
-            name if name.starts_with('[') => "kernel_special",
-            name if name.starts_with('/') => "file_backed_library_or_file",
-            _ => "anonymous_unclassified_stack_allocator_or_runtime",
-        }
-    }
-}
-fn range_key(range: &str) -> (usize, usize) {
-    let mut parts = range.split('-');
-    let start = parts
-        .next()
-        .and_then(|value| usize::from_str_radix(value, 16).ok())
-        .unwrap_or(0);
-    let end = parts
-        .next()
-        .and_then(|value| usize::from_str_radix(value, 16).ok())
-        .unwrap_or(0);
-    (start, end)
-}
-fn parse_smaps() -> Result<Vec<Mapping>, std::io::Error> {
-    let file = File::open("/proc/self/smaps")?;
-    let mut out = Vec::new();
-    let mut current: Option<Mapping> = None;
-    for line in BufReader::new(file).lines() {
-        let line = line?;
-        let mut fields = line.split_whitespace();
-        let first = fields.next().unwrap_or_default();
-        let header = first.split_once('-').is_some_and(|(a, b)| {
-            u64::from_str_radix(a, 16).is_ok() && u64::from_str_radix(b, 16).is_ok()
-        });
-        if header {
-            if let Some(m) = current.take() {
-                out.push(m);
-            }
-            let rest: Vec<_> = fields.collect();
-            current = Some(Mapping {
-                range: first.into(),
-                permissions: rest.first().unwrap_or(&"").to_string(),
-                offset: rest.get(1).unwrap_or(&"").to_string(),
-                device: rest.get(2).unwrap_or(&"").to_string(),
-                inode: rest.get(3).unwrap_or(&"").to_string(),
-                pathname: rest.get(4..).unwrap_or_default().join(" "),
-                ..Mapping::default()
-            });
-            continue;
-        }
-        let Some(m) = current.as_mut() else { continue };
-        let Some((key, raw)) = line.split_once(':') else {
-            continue;
-        };
-        let value = raw
-            .split_whitespace()
-            .next()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(0);
-        match key {
-            "Size" => m.size = value,
-            "Rss" => m.rss = value,
-            "Pss" => m.pss = value,
-            "Pss_Anon" => m.pss_anon = value,
-            "Pss_File" => m.pss_file = value,
-            "Pss_Shmem" => m.pss_shmem = value,
-            "Anonymous" => m.anonymous = value,
-            "Private_Clean" => m.private_clean = value,
-            "Private_Dirty" => m.private_dirty = value,
-            "Shared_Clean" => m.shared_clean = value,
-            "Shared_Dirty" => m.shared_dirty = value,
-            "Swap" => m.swap = value,
-            _ => {}
-        }
-    }
-    if let Some(m) = current {
-        out.push(m);
-    }
-    Ok(out)
-}
+#[path = "vma_snapshot/model.rs"]
+mod model;
+#[path = "vma_snapshot/read.rs"]
+mod read;
+
+use model::{Mapping, range_key};
+use read::{next_row, parse_smaps};
+
 /// Writes each VMA with exact range, permissions, backing identity and resident accounting.
 pub fn write_snapshot(
     path: impl AsRef<Path>,
@@ -153,37 +53,7 @@ pub fn write_snapshot(
     file.flush()?;
     Ok(mappings.len())
 }
-#[derive(Default)]
-struct Row {
-    range: String,
-    size: u64,
-    rss: u64,
-    pss: u64,
-    category: String,
-}
-fn next_row(reader: &mut impl BufRead, line: &mut String) -> Result<Option<Row>, std::io::Error> {
-    loop {
-        line.clear();
-        if reader.read_line(line)? == 0 {
-            return Ok(None);
-        };
-        if line.starts_with("phase\t") {
-            continue;
-        }
-        let f: Vec<_> = line.trim_end().split('\t').collect();
-        if f.len() != 20 {
-            continue;
-        }
-        let n = |i: usize| f[i].parse::<u64>().unwrap_or(0);
-        return Ok(Some(Row {
-            range: f[2].to_owned(),
-            category: f[1].to_owned(),
-            size: n(8),
-            rss: n(9),
-            pss: n(10),
-        }));
-    }
-}
+
 /// Streaming merge comparison: bounded memory even for millions of VMAs.
 pub fn compare(
     before: impl AsRef<Path>,
