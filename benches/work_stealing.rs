@@ -9,15 +9,15 @@ use rust_gmp_runtime::processor::ProcessorId;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 const SAMPLE_COUNT: usize = 10;
 const TASK_COUNT: usize = 256;
 const WORKERS: usize = 4;
-const STACK_SIZE: usize = 32 * 1024;
+const STACK_SIZE: usize = 64 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let stacks = StackBackend::production(StackConfig::new(STACK_SIZE)?)?;
     let scheduler = Scheduler::new(WORKERS, TASK_COUNT, TASK_COUNT, TASK_COUNT)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     if processors.len() != WORKERS {
@@ -48,7 +48,7 @@ fn run_scenario(
     name: &str,
     distribution: &[usize; WORKERS],
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     processors: &[ProcessorId],
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = Vec::with_capacity(SAMPLE_COUNT);
@@ -59,7 +59,7 @@ fn run_scenario(
         let mut completions = Vec::with_capacity(TASK_COUNT);
         for (processor_index, count) in distribution.iter().copied().enumerate() {
             for _ in 0..count {
-                let routine = Routine::new(stacks, RoutineMetadata::new())?;
+                let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
                 routine.publish()?;
                 let counter = Arc::clone(&executed);
                 let mut item = WorkItem::new(routine, move || {
@@ -96,6 +96,9 @@ fn run_scenario(
             .dispatches
             .failed
             .saturating_sub(before.dispatches.failed);
+        let steal_attempted = after.steals.attempted.saturating_sub(before.steals.attempted);
+        let steal_successful = after.steals.successful.saturating_sub(before.steals.successful);
+        let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
         let observed = executed.load(Ordering::Relaxed);
         let dispatches_by_worker = after
             .dispatches_by_machine
@@ -115,6 +118,8 @@ fn run_scenario(
             || attempted != TASK_COUNT as u64
             || failed != 0
             || observed != TASK_COUNT
+            || steal_attempted != steal_successful + steal_failed
+            || steals != steal_successful
         {
             return Err(format!(
                 "{name} sample {sample}: dispatched={dispatched}, attempted={attempted}, completed={completed}, failed={failed}, executed={observed}"
@@ -128,6 +133,9 @@ fn run_scenario(
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
+            steal_attempted,
+            steal_successful,
+            steal_failed,
             TASK_COUNT as f64 / duration.as_secs_f64(),
             completed,
             observed
