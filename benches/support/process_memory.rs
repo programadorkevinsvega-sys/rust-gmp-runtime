@@ -33,9 +33,7 @@ pub(super) struct ProcessMemory {
 }
 
 /// Returns the glibc allocator accounting fields for explicit benchmark reporting.
-pub(super) fn allocator_stats(
-    memory: ProcessMemory,
-) -> Option<(u64, u64, u64, u64, u64, u64)> {
+pub(super) fn allocator_stats(memory: ProcessMemory) -> Option<(u64, u64, u64, u64, u64, u64)> {
     memory.glibc_allocator.map(|stats| {
         (
             stats.arena_bytes,
