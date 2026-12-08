@@ -102,8 +102,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         scheduler.shutdown()?;
         drop(scheduler);
-        // Worker TLS caches flush on worker exit; flush any cache owned by this
-        // coordinator thread before asking the backend to release all empty spans.
+        // Worker TLS caches flush on worker exit; flush coordinator cache before purge.
         backend.flush_current_thread_cache()?;
         let before_purge = manager.metrics()?;
         let memory_before_purge = process_memory::snapshot();
