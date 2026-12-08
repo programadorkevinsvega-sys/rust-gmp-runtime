@@ -107,23 +107,43 @@ fn main() -> Result<(), Box<dyn Error>> {
         let before_ranges = manager.reserved_span_ranges()?;
         let before_vmas =
             vma_snapshot::write_snapshot(&before_path, "before_purge", &before_ranges)?;
-        let purge_started = Instant::now();
-        let purged = manager.release_empty_spans()?;
-        let purge_ns = purge_started.elapsed().as_nanos();
-        let after_purge = manager.metrics()?;
-        let mem_after_purge = process_memory::snapshot();
-        let after_path = format!("{prefix}-after-purge-vmas.tsv");
-        let after_ranges = manager.reserved_span_ranges()?;
-        if !after_ranges.is_empty() {
-            return Err(format!("cycle {cycle}: stack spans remain after purge: {}", after_ranges.len()).into());
+
+        let default_trim_started = Instant::now();
+        let default_trimmed_spans = manager.trim()?;
+        let default_trim_ns = default_trim_started.elapsed().as_nanos();
+        let after_default_trim = manager.metrics()?;
+        let mem_after_default_trim = process_memory::snapshot();
+        let default_path = format!("{prefix}-after-default-trim-vmas.tsv");
+        let default_ranges = manager.reserved_span_ranges()?;
+        let default_vmas =
+            vma_snapshot::write_snapshot(&default_path, "after_default_trim", &default_ranges)?;
+        let default_delta = vma_snapshot::compare(&before_path, &default_path)?;
+
+        let pressure_trim_started = Instant::now();
+        let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
+        let pressure_trim_ns = pressure_trim_started.elapsed().as_nanos();
+        let after_pressure_trim = manager.metrics()?;
+        let mem_after_pressure_trim = process_memory::snapshot();
+        let pressure_path = format!("{prefix}-after-pressure-trim-vmas.tsv");
+        let pressure_ranges = manager.reserved_span_ranges()?;
+        if !pressure_ranges.is_empty() {
+            return Err(format!(
+                "cycle {cycle}: stack spans remain after pressure trim: {}",
+                pressure_ranges.len()
+            )
+            .into());
         }
-        let after_vmas = vma_snapshot::write_snapshot(&after_path, "after_purge", &after_ranges)?;
-        let delta = vma_snapshot::compare(&before_path, &after_path)?;
+        let pressure_vmas =
+            vma_snapshot::write_snapshot(&pressure_path, "after_pressure_trim", &pressure_ranges)?;
+        let pressure_delta = vma_snapshot::compare(&default_path, &pressure_path)?;
+
         let libc_trim = process_memory::trim_libc_heap();
         let mem_after_libc = process_memory::snapshot();
         let libc_path = format!("{prefix}-after-libc-trim-vmas.tsv");
         let libc_ranges = manager.reserved_span_ranges()?;
-        let libc_vmas = vma_snapshot::write_snapshot(&libc_path, "after_libc_trim", &libc_ranges)?;
+        let libc_vmas =
+            vma_snapshot::write_snapshot(&libc_path, "after_libc_trim", &libc_ranges)?;
+        let libc_delta = vma_snapshot::compare(&pressure_path, &libc_path)?;
         let cycle_vma_delta = if let Some(previous) = previous_vma_path.as_ref() {
             vma_snapshot::compare(previous, &libc_path)?
         } else {
@@ -138,7 +158,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         previous_post_purge = Some(mem_after_libc);
         previous_vma_path = Some(libc_path.clone());
         println!(
-            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} purged_spans={purged} purge_ns={purge_ns} memory_after_purge={mem_after_purge:?} vmas_after_purge={after_vmas} memory_after_libc_trim={mem_after_libc:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
+            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} vmas_after_default_trim={default_vmas} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
             suspended_metrics.active_stacks,
             suspended_metrics.reserved_virtual_bytes,
             suspended_metrics.accessible_virtual_bytes,
@@ -148,14 +168,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             started.elapsed().as_nanos()
         );
         if resumed != count
-            || after_purge.active_stacks != 0
-            || after_purge.reserved_virtual_bytes != 0
-            || after_purge.accessible_virtual_bytes != 0
-            || after_purge.global_free_slots != 0
-            || after_purge.local_free_slots != 0
+            || after_pressure_trim.active_stacks != 0
+            || after_pressure_trim.reserved_virtual_bytes != 0
+            || after_pressure_trim.accessible_virtual_bytes != 0
+            || after_pressure_trim.global_free_slots != 0
+            || after_pressure_trim.local_free_slots != 0
         {
             return Err(format!(
-                "cycle {cycle}: stack allocator not fully purged: {after_purge:?}"
+                "cycle {cycle}: stack allocator not fully purged: {after_pressure_trim:?}"
             )
             .into());
         }
