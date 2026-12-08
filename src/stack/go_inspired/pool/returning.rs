@@ -21,7 +21,7 @@ impl GlobalStackPool {
         if let Err(original) =
             token
                 .span
-                .set_free_state(token.index, prior_state, global_free_state())
+                .set_free_state(token.index, prior_state, GLOBAL_FREE)
         {
             return Err(
                 match AtomicMetrics::subtract(&metrics.global_free_slots, 1) {
