@@ -210,14 +210,25 @@ pub fn measure_sample(
 #[cfg(feature = "allocation-instrumentation")]
 fn print_allocation_attribution(sample: usize) {
     if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
+        for (stage, counters) in [
+            ("scheduler_selection", attribution.scheduler_stages[0]),
+            ("continuation_publication", attribution.scheduler_stages[1]),
+        ] {
+            println!(
+                "stackful_allocation_thread sample={sample} thread=scheduler stage={stage} calls={} bytes={} reallocations={}",
+                counters.calls,
+                counters.bytes,
+                counters.reallocations,
+            );
+        }
         for worker in attribution.workers {
             for (stage, counters) in [
-                ("worker_dispatch", worker.stages[0]),
-                ("routine_resume", worker.stages[1]),
-                ("outcome_publication", worker.stages[2]),
+                ("worker_dispatch", worker.stages[2]),
+                ("routine_resume", worker.stages[3]),
+                ("outcome_publication", worker.stages[4]),
             ] {
                 println!(
-                    "stackful_allocation_worker sample={sample} worker={} stage={stage} calls={} bytes={} reallocations={}",
+                    "stackful_allocation_thread sample={sample} thread=worker-{} stage={stage} calls={} bytes={} reallocations={}",
                     worker.worker_index,
                     counters.calls,
                     counters.bytes,
@@ -226,7 +237,7 @@ fn print_allocation_attribution(sample: usize) {
             }
         }
         println!(
-            "stackful_allocation_unclassified sample={sample} calls={} bytes={} reallocations={}",
+            "stackful_allocation_thread sample={sample} thread=unclassified stage=outside_dispatch calls={} bytes={} reallocations={}",
             attribution.unclassified.calls,
             attribution.unclassified.bytes,
             attribution.unclassified.reallocations,
