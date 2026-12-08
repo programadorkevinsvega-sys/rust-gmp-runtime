@@ -16,6 +16,7 @@ path = "src/lib.rs"
 
 [features]
 allocator-benchmark = []
+allocation-instrumentation = []
 
 [[bench]]
 name = "scheduler"
