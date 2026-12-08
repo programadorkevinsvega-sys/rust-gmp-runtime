@@ -91,7 +91,7 @@ impl GlobalStackPool {
             let token = state.free.pop().ok_or(StackError::MetricsOverflow)?;
             token
                 .span
-                .set_free_state(token.index, global_free_state(), LOCAL_FREE)?;
+                .set_free_state(token.index, GLOBAL_FREE, LOCAL_FREE)?;
             slots.push(token);
         }
         if count > 0 {
