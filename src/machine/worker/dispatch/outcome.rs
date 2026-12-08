@@ -1,4 +1,3 @@
-use super::super::super::identity::MachineId;
 use super::super::super::join::{DispatchEvent, RoutineJoinError};
 use super::DispatchTask;
 
