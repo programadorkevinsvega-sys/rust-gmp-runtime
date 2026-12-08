@@ -65,8 +65,18 @@ fn execute_task(
     thread_id: ThreadId,
     tls_machine_id: Option<MachineId>,
 ) -> Result<(), MachineError> {
+    #[cfg(feature = "allocation-instrumentation")]
+    let _dispatch_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+        machine_id.index(),
+        crate::metrics::allocation_instrumentation::AllocationStage::WorkerDispatch,
+    );
     let execution = execute_routine(&mut task, machine_id, control);
     control.mark_idle(thread_id, tls_machine_id)?;
+    #[cfg(feature = "allocation-instrumentation")]
+    let _outcome_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+        machine_id.index(),
+        crate::metrics::allocation_instrumentation::AllocationStage::OutcomePublication,
+    );
     match execution {
         Ok(Ok(RoutineDispatchOutcome::Completed)) => task.complete(Ok(())),
         Ok(Ok(RoutineDispatchOutcome::Yielded)) => task.yielded(),
@@ -97,6 +107,11 @@ fn execute_routine(
         })?;
     control.mark_running(routine.id())?;
     let entry = task.take_entry();
+    #[cfg(feature = "allocation-instrumentation")]
+    let _resume_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+        machine_id.index(),
+        crate::metrics::allocation_instrumentation::AllocationStage::RoutineResume,
+    );
     match routine.run_once_with_permit(entry, permit) {
         Ok(outcome) => Ok(Ok(outcome)),
         Err(error) => Ok(Err(error)),
