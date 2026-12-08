@@ -103,6 +103,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let shutdown_ns = shutdown_started.elapsed().as_nanos();
         let before_purge = manager.metrics()?;
         let mem_before = process_memory::snapshot();
+        let glibc_before = process_memory::allocator_stats(mem_before);
         let before_path = format!("{prefix}-before-purge-vmas.tsv");
         let before_ranges = manager.reserved_span_ranges()?;
         let before_vmas =
@@ -113,6 +114,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let default_trim_ns = default_trim_started.elapsed().as_nanos();
         let after_default_trim = manager.metrics()?;
         let mem_after_default_trim = process_memory::snapshot();
+        let glibc_after_default_trim = process_memory::allocator_stats(mem_after_default_trim);
         let default_path = format!("{prefix}-after-default-trim-vmas.tsv");
         let default_ranges = manager.reserved_span_ranges()?;
         let default_vmas =
@@ -124,6 +126,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let pressure_trim_ns = pressure_trim_started.elapsed().as_nanos();
         let after_pressure_trim = manager.metrics()?;
         let mem_after_pressure_trim = process_memory::snapshot();
+        let glibc_after_pressure_trim = process_memory::allocator_stats(mem_after_pressure_trim);
         let pressure_path = format!("{prefix}-after-pressure-trim-vmas.tsv");
         let pressure_ranges = manager.reserved_span_ranges()?;
         if !pressure_ranges.is_empty() {
@@ -139,6 +142,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         let libc_trim = process_memory::trim_libc_heap();
         let mem_after_libc = process_memory::snapshot();
+        let glibc_after_libc_trim = process_memory::allocator_stats(mem_after_libc);
         let libc_path = format!("{prefix}-after-libc-trim-vmas.tsv");
         let libc_ranges = manager.reserved_span_ranges()?;
         let libc_vmas = vma_snapshot::write_snapshot(&libc_path, "after_libc_trim", &libc_ranges)?;
@@ -157,7 +161,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         previous_post_purge = Some(mem_after_libc);
         previous_vma_path = Some(libc_path.clone());
         println!(
-            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} vmas_after_default_trim={default_vmas} active_after_default_trim={} reserved_after_default_trim={} free_slots_after_default_trim={} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
+            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} glibc_before={glibc_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} glibc_after_default_trim={glibc_after_default_trim:?} vmas_after_default_trim={default_vmas} active_after_default_trim={} reserved_after_default_trim={} free_slots_after_default_trim={} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} glibc_after_pressure_trim={glibc_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} glibc_after_libc_trim={glibc_after_libc_trim:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
             suspended_metrics.active_stacks,
             suspended_metrics.reserved_virtual_bytes,
             suspended_metrics.accessible_virtual_bytes,
