@@ -1,7 +1,6 @@
 //! Measures actual Go-inspired stackful worker migration and per-dispatch costs.
-#[allow(dead_code)]
-#[path = "support/counting_allocator.rs"]
-mod counting_allocator;
+#[path = "support/migration_allocator.rs"]
+mod migration_allocator;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
@@ -16,7 +15,6 @@ use std::time::Instant;
 const WORKERS: usize = 4;
 const YIELDS: usize = 256;
 fn main() -> Result<(), Box<dyn Error>> {
-    counting_allocator::configure_allocation_counting();
     let backend = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
     let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
@@ -56,11 +54,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut calls = Vec::with_capacity(YIELDS + 1);
     let mut bytes = Vec::with_capacity(YIELDS + 1);
     let mut reallocs = Vec::with_capacity(YIELDS + 1);
+    migration_allocator::reset();
     let started = Instant::now();
     for dispatch in 0..=YIELDS {
-        let c0 = counting_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
-        let b0 = counting_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
-        let r0 = counting_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
+        let c0 = migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
+        let b0 = migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
+        let r0 = migration_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
         let t = Instant::now();
         let completed = scheduler.run_until_idle(1)?;
         latency.push(t.elapsed().as_nanos());
