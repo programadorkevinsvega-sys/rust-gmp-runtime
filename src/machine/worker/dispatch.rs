@@ -6,6 +6,7 @@ use crate::routine::{ExecutionPermit, Routine};
 use super::super::identity::MachineId;
 use super::super::join::DispatchEvent;
 
+#[path = "dispatch/outcome.rs"]
 mod outcome;
 
 const COMMAND_QUEUE_CAPACITY: usize = 64;
