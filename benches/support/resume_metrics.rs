@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "resume_metrics/measure.rs"]
 mod measure;
 pub use measure::measure_sample;
 
