@@ -82,6 +82,13 @@ impl DispatchTask {
         }
     }
 
+    pub(super) fn take_routine(&mut self) -> Routine {
+        match self.routine.take() {
+            Some(routine) => routine,
+            None => std::process::abort(),
+        }
+    }
+
     pub(super) fn take_permit(&mut self) -> Option<ExecutionPermit> {
         self.permit.take()
     }
