@@ -11,7 +11,12 @@ struct Mapping {
  private_clean:u64,private_dirty:u64,shared_clean:u64,shared_dirty:u64,swap:u64,
 }
 impl Mapping {
- fn category(&self, stack_ranges:&[(usize,usize)])->&'static str {\n  let (start,end)=range_key(&self.range);\n  if stack_ranges.iter().any(|(a,b)|start<*b&&*a<end){\n   if self.permissions.starts_with(\"---\"){return \"go_inspired_stack_guard_or_inaccessible_reservation\";}\n   return \"go_inspired_stack_usable_or_retained_pages\";\n  }
+ fn category(&self, stack_ranges:&[(usize,usize)])->&'static str {
+  let (start,end)=range_key(&self.range);
+  if stack_ranges.iter().any(|(a,b)|start<*b&&*a<end){
+   if self.permissions.starts_with(\"---\"){return \"go_inspired_stack_guard_or_inaccessible_reservation\";}
+   return \"go_inspired_stack_usable_or_retained_pages\";
+  }
   match self.pathname.as_str() {
    "[heap]"=>"libc_heap_or_allocator_heap",
    name if name.starts_with("[stack")=>"native_thread_stack",
