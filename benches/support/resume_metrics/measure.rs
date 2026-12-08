@@ -56,7 +56,6 @@ pub fn measure_sample(
     let mut terminal_dispatches = 0usize;
     let mut allocation_trace_started = false;
     let mut resume_elapsed_ns = 0u128;
-
     for dispatch in 0..expected_dispatches {
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
@@ -121,7 +120,6 @@ pub fn measure_sample(
             .into());
         }
     }
-
     let elapsed = started.elapsed();
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
