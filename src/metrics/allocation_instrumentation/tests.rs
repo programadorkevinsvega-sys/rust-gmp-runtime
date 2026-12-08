@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn allocation_stages_are_thread_local_and_worker_scoped() -> Result<(), Box<dyn std::error::Error>>
- {
+{
     configure(2).map_err(std::io::Error::other)?;
     reset();
 
