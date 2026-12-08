@@ -68,7 +68,7 @@ fn main()->Result<(),Box<dyn Error>> {
  let mut migration_latency:Vec<u128>=(1..=YIELDS).filter(|i|ids[*i]!=ids[*i-1]).map(|i|latency[i]).collect();
  let mut sorted=latency.clone();sorted.sort_unstable();migration_latency.sort_unstable();
  let percentile=|v:&[u128],p:usize|->u128{if v.is_empty(){0}else{v[(v.len()*p).div_ceil(100).saturating_sub(1)]}};
- let total_calls:c_ulong= calls.iter().map(|v|*v as c_ulong).sum();
+ let total_calls:usize= calls.iter().map(|v|*v as c_ulong).sum();
  let total_bytes:usize=bytes.iter().sum();
  let total_reallocs:usize=reallocs.iter().sum();
  println!("stackful_migration backend=GoInspired workers_available={WORKERS} workers_used={} routines=1 dispatches={} migration_opportunities={} worker_changes_successful={} resumes_same_worker={} migration_failures=not_exposed_by_scheduler migrations_per_routine={} elapsed_ns={} ns_per_dispatch={} migration_latency_p50_ns={} migration_latency_p95_ns={} migration_latency_p99_ns={} migration_latency_max_ns={} dispatch_latency_p50_ns={} dispatch_latency_p95_ns={} dispatch_latency_p99_ns={} dispatch_latency_max_ns={} allocations_total={} bytes_total={} reallocations_total={} allocations_on_migration_dispatches={} bytes_on_migration_dispatches={} reallocations_on_migration_dispatches={} stack_local_survived=true worker_distribution={:?}",
@@ -81,4 +81,3 @@ fn main()->Result<(),Box<dyn Error>> {
  scheduler.shutdown()?;
  Ok(())
 }
-type c_ulong=usize;
