@@ -166,4 +166,3 @@ pub fn snapshot() -> Option<AllocationSnapshot> {
         unclassified: registry.unclassified.snapshot(),
     })
 }
-
