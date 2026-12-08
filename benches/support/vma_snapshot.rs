@@ -51,7 +51,7 @@ fn range_key(range: &str) -> (usize, usize) {
         .unwrap_or(0);
     let end = parts
         .next()
-        .and_then(|value| u64::from_str_radix(value, 16).ok())
+        .and_then(|value| usize::from_str_radix(value, 16).ok())
         .unwrap_or(0);
     (start, end)
 }
