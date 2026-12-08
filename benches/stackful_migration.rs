@@ -159,8 +159,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let metrics = scheduler.metrics_snapshot()?;
     println!(
-        "stackful_migration_scheduler_metrics dispatches_attempted={} dispatches_by_worker={:?}",
-        metrics.dispatches.attempted, metrics.dispatches_by_machine
+        "stackful_migration_scheduler_metrics dispatches_attempted={} dispatches_by_worker={:?} steal_attempted={} steal_successful={} steal_failed={}",
+        metrics.dispatches.attempted,
+        metrics.dispatches_by_machine,
+        metrics.steals.attempted,
+        metrics.steals.successful,
+        metrics.steals.failed,
     );
     scheduler.shutdown()?;
     Ok(())
