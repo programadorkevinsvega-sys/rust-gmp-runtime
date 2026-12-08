@@ -36,6 +36,10 @@ pub enum AllocationStage {
     YieldSendErrorRecovery = 15,
     /// Handling an exceptional dispatch failure before completion publication.
     OutcomeFailureHandling = 16,
+    /// Releasing the routine reference owned by a dispatch task.
+    RoutineFieldRelease = 17,
+    /// Releasing the initial entry closure owned by a dispatch task.
+    EntryFieldRelease = 18,
 }
 
 impl AllocationStage {
@@ -63,6 +67,8 @@ impl AllocationStage {
             Self::WaitingEventSend => "waiting_event_send",
             Self::YieldSendErrorRecovery => "yield_send_error_recovery",
             Self::OutcomeFailureHandling => "outcome_failure_handling",
+            Self::RoutineFieldRelease => "routine_field_release",
+            Self::EntryFieldRelease => "entry_field_release",
         }
     }
 }
