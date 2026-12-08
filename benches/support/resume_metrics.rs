@@ -108,6 +108,7 @@ pub fn measure_sample(
                 nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
                 if allocations != 0 || reallocations != 0 {
                     print_allocation_traces(sample);
+                    print_allocation_attribution(sample);
                     return Err(format!(
                         "P0 allocation invariant failed: sample={sample} dispatch={dispatch} nonterminal_resume_allocations={allocations} allocated_bytes={allocated_bytes} reallocations={reallocations}; expected zero after warm-up"
                     ).into());
@@ -140,38 +141,7 @@ pub fn measure_sample(
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
     print_allocation_traces(sample);
-    #[cfg(feature = "allocation-instrumentation")]
-    if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
-        for worker in attribution.workers {
-            println!(
-                "stackful_allocation_worker sample={sample} worker={} stage=worker_dispatch calls={} bytes={} reallocations={}",
-                worker.worker_index,
-                worker.stages[0].calls,
-                worker.stages[0].bytes,
-                worker.stages[0].reallocations,
-            );
-            println!(
-                "stackful_allocation_worker sample={sample} worker={} stage=routine_resume calls={} bytes={} reallocations={}",
-                worker.worker_index,
-                worker.stages[1].calls,
-                worker.stages[1].bytes,
-                worker.stages[1].reallocations,
-            );
-            println!(
-                "stackful_allocation_worker sample={sample} worker={} stage=outcome_publication calls={} bytes={} reallocations={}",
-                worker.worker_index,
-                worker.stages[2].calls,
-                worker.stages[2].bytes,
-                worker.stages[2].reallocations,
-            );
-        }
-        println!(
-            "stackful_allocation_unclassified sample={sample} calls={} bytes={} reallocations={}",
-            attribution.unclassified.calls,
-            attribution.unclassified.bytes,
-            attribution.unclassified.reallocations,
-        );
-    }
+    print_allocation_attribution(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
@@ -236,3 +206,33 @@ pub fn measure_sample(
     }
     Ok(ns_per_resume)
 }
+
+#[cfg(feature = "allocation-instrumentation")]
+fn print_allocation_attribution(sample: usize) {
+    if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
+        for worker in attribution.workers {
+            for (stage, counters) in [
+                ("worker_dispatch", worker.stages[0]),
+                ("routine_resume", worker.stages[1]),
+                ("outcome_publication", worker.stages[2]),
+            ] {
+                println!(
+                    "stackful_allocation_worker sample={sample} worker={} stage={stage} calls={} bytes={} reallocations={}",
+                    worker.worker_index,
+                    counters.calls,
+                    counters.bytes,
+                    counters.reallocations,
+                );
+            }
+        }
+        println!(
+            "stackful_allocation_unclassified sample={sample} calls={} bytes={} reallocations={}",
+            attribution.unclassified.calls,
+            attribution.unclassified.bytes,
+            attribution.unclassified.reallocations,
+        );
+    }
+}
+
+#[cfg(not(feature = "allocation-instrumentation"))]
+fn print_allocation_attribution(_sample: usize) {}
