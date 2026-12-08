@@ -124,8 +124,12 @@ pub fn measure_sample(
     }
     let elapsed = started.elapsed();
     let cpu_after = process_cpu_ticks();
-    let cpu_ticks = cpu_before.zip(cpu_after).map(|(before, after)| after.saturating_sub(before));
-    let cpu_time_ns = cpu_ticks.zip(cpu_hz).map(|(ticks, hz)| ticks as u128 * 1_000_000_000 / hz as u128);
+    let cpu_ticks = cpu_before
+        .zip(cpu_after)
+        .map(|(before, after)| after.saturating_sub(before));
+    let cpu_time_ns = cpu_ticks
+        .zip(cpu_hz)
+        .map(|(ticks, hz)| ticks as u128 * 1_000_000_000 / hz as u128);
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
@@ -206,10 +210,13 @@ pub fn measure_sample(
     Ok(ns_per_resume)
 }
 
-
 fn process_cpu_ticks() -> Option<u64> {
     let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
-    let fields = stat.rsplit_once(')')?.1.split_whitespace().collect::<Vec<_>>();
+    let fields = stat
+        .rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .collect::<Vec<_>>();
     let user = fields.get(11)?.parse::<u64>().ok()?;
     let system = fields.get(12)?.parse::<u64>().ok()?;
     Some(user.saturating_add(system))
@@ -220,5 +227,9 @@ fn process_cpu_clock_ticks_per_second() -> Option<u64> {
         .arg("CLK_TCK")
         .output()
         .ok()?;
-    std::str::from_utf8(&output.stdout).ok()?.trim().parse().ok()
+    std::str::from_utf8(&output.stdout)
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }
