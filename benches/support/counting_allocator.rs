@@ -18,7 +18,7 @@ static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
-static COUNT_ALLOCATION_BYTES: OnceLock<bool> = OnceLock::new();
+static COUNT_ALLOCATION_BYTES: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
@@ -28,9 +28,17 @@ pub fn allocation_trace_requested() -> bool {
     *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
 }
 
+/// Reads the byte-counting switch before the benchmark starts measuring.
+///
+/// Environment access may allocate, so it must never occur from the GlobalAlloc
+/// callback. The callback reads only this preinitialized atomic flag.
+pub fn configure_allocation_counting() {
+    let enabled = std::env::var_os("RUST_GMP_COUNT_ALLOCATION_BYTES").is_some();
+    COUNT_ALLOCATION_BYTES.store(enabled, Ordering::Release);
+}
+
 pub fn allocation_bytes_requested() -> bool {
-    *COUNT_ALLOCATION_BYTES
-        .get_or_init(|| std::env::var_os("RUST_GMP_COUNT_ALLOCATION_BYTES").is_some())
+    COUNT_ALLOCATION_BYTES.load(Ordering::Acquire)
 }
 
 pub fn maybe_start_allocation_trace(
