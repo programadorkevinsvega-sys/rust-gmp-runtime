@@ -101,7 +101,21 @@ impl DispatchTask {
 
     pub(super) fn yielded(mut self) {
         if let Some(completion) = self.completion.take() {
+            #[cfg(feature = "allocation-instrumentation")]
+            let event = {
+                let _stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::YieldEventConstruction,
+                );
+                DispatchEvent::Yielded(self.routine.clone(), completion.clone())
+            };
+            #[cfg(not(feature = "allocation-instrumentation"))]
             let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
+            #[cfg(feature = "allocation-instrumentation")]
+            let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::YieldEventSend,
+            );
             if let Err(error) = completion.send(event) {
                 if let DispatchEvent::Yielded(routine, sender) = error.0 {
                     if let Err(error) = routine.discard() {
@@ -124,6 +138,11 @@ impl DispatchTask {
 
     fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
         if let Some(completion) = self.completion.take() {
+            #[cfg(feature = "allocation-instrumentation")]
+            let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                self.machine_id.index(),
+                crate::metrics::allocation_instrumentation::AllocationStage::CompletionEventSend,
+            );
             if let Err(error) = completion.send(DispatchEvent::Completed(outcome)) {
                 drop(error.0);
             }
