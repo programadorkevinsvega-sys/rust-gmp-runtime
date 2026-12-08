@@ -53,6 +53,8 @@ fn run_scenario(
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = Vec::with_capacity(SAMPLE_COUNT);
     let mut total_steals = 0_u64;
+    let mut total_steal_attempts = 0_u64;
+    let mut total_steal_failures = 0_u64;
     for sample in 0..SAMPLE_COUNT {
         let before = scheduler.metrics_snapshot()?;
         let executed = Arc::new(AtomicUsize::new(0));
@@ -127,9 +129,11 @@ fn run_scenario(
             .into());
         }
         total_steals = total_steals.saturating_add(steals);
+        total_steal_attempts = total_steal_attempts.saturating_add(steal_attempted);
+        total_steal_failures = total_steal_failures.saturating_add(steal_failed);
         elapsed.push(duration);
         println!(
-            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} steal_attempted={} steal_successful={} steal_failed={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
@@ -141,16 +145,22 @@ fn run_scenario(
             observed
         );
     }
-    report(name, &mut elapsed, total_steals);
+    report(name, &mut elapsed, total_steals, total_steal_attempts, total_steal_failures);
     Ok(())
 }
 
-fn report(name: &str, samples: &mut [Duration], steals: u64) {
+fn report(
+    name: &str,
+    samples: &mut [Duration],
+    steals: u64,
+    steal_attempts: u64,
+    steal_failures: u64,
+) {
     samples.sort_unstable();
     let p95_index = (samples.len() * 95).div_ceil(100).saturating_sub(1);
     let median = samples[samples.len() / 2].as_nanos();
     println!(
-        "work_stealing summary scenario={name} samples={} median_ns={median} p95_ns={} max_observed_ns={} total_steals={steals}",
+        "work_stealing summary scenario={name} samples={} median_ns={median} p95_ns={} max_observed_ns={} total_steals={steals} total_steal_attempts={steal_attempts} total_steal_failures={steal_failures}",
         samples.len(),
         samples[p95_index].as_nanos(),
         samples[samples.len() - 1].as_nanos()
