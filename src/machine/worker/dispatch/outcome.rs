@@ -1,4 +1,4 @@
-use crate::routine::{RoutineState};
+use crate::routine::RoutineState;
 use super::DispatchTask;
 use super::super::super::identity::MachineId;
 use super::super::super::join::{DispatchEvent, RoutineJoinError};
