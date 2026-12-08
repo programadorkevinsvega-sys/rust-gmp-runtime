@@ -78,10 +78,12 @@ pub fn print_allocation_traces(sample: usize) {
     }
 }
 
-fn record_allocation(size: usize) {
+fn record_allocation(size: usize, reallocation: bool) {
     if IN_TRACE.with(Cell::get) {
         return;
     }
+    #[cfg(feature = "allocation-instrumentation")]
+    rust_gmp_runtime::metrics::allocation_instrumentation::record_allocation(size, reallocation);
     if allocation_bytes_requested() {
         ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     }
@@ -91,7 +93,16 @@ fn record_allocation(size: usize) {
         let limit = TRACE_LIMIT.load(Ordering::Relaxed);
         if index < limit {
             IN_TRACE.with(|flag| flag.set(true));
-            let trace = format!("{:?}", Backtrace::force_capture());
+            #[cfg(feature = "allocation-instrumentation")]
+            let attribution = rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
+                .map(|(worker, stage)| format!("worker={worker} stage={}", stage.label()))
+                .unwrap_or_else(|| "worker=unclassified stage=unclassified".to_owned());
+            #[cfg(not(feature = "allocation-instrumentation"))]
+            let attribution = "worker=untracked stage=untracked";
+            let trace = format!(
+                "allocation_bytes={size} {attribution}\n{:?}",
+                Backtrace::force_capture()
+            );
             TRACE_OUTPUT
                 .get_or_init(|| Mutex::new(Vec::new()))
                 .lock()
@@ -116,7 +127,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the allocator contract and layout unchanged to System.
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
-            record_allocation(layout.size());
+            record_allocation(layout.size(), false);
         }
         pointer
     }
@@ -131,7 +142,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
         if !replacement.is_null() && !IN_TRACE.with(Cell::get) {
             REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-            record_allocation(new_size);
+            record_allocation(new_size, true);
         }
         replacement
     }
