@@ -89,7 +89,7 @@ impl Inner {
                     .ok_or(StackError::MetricsOverflow)?
             }
         };
-        self.activate(token, super::span::GLOBAL_FREE)
+        self.activate(token, super::slot::GLOBAL_FREE)
     }
 
     pub fn activate(
