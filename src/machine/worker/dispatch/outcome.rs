@@ -4,10 +4,7 @@ use super::DispatchTask;
 use crate::routine::RoutineState;
 
 impl DispatchTask {
-    pub(in crate::machine::worker) fn complete(
-        mut self,
-        outcome: Result<(), RoutineJoinError>,
-    ) {
+    pub(in crate::machine::worker) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
         self.send_completion(outcome);
     }
 
@@ -16,8 +13,7 @@ impl DispatchTask {
             let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
             #[cfg(feature = "allocation-instrumentation")]
             let send_result = {
-                let _send_stage =
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
+                let _send_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                         self.machine_id.index(),
                         crate::metrics::allocation_instrumentation::AllocationStage::WaitingEventSend,
                     );
@@ -39,8 +35,7 @@ impl DispatchTask {
             }
             #[cfg(feature = "allocation-instrumentation")]
             {
-                let _release_stage =
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
+                let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                         self.machine_id.index(),
                         crate::metrics::allocation_instrumentation::AllocationStage::WaitingSenderRelease,
                     );
@@ -52,8 +47,7 @@ impl DispatchTask {
 
         #[cfg(feature = "allocation-instrumentation")]
         {
-            let _release_stage =
-                crate::metrics::allocation_instrumentation::enter_worker_stage(
+            let _release_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
                     self.machine_id.index(),
                     crate::metrics::allocation_instrumentation::AllocationStage::PermitRelease,
                 );
@@ -168,12 +162,10 @@ impl DispatchTask {
             return;
         }
         let message = match self.routine.state() {
-            Ok(RoutineState::Created | RoutineState::Runnable) => {
-                match self.routine.discard() {
-                    Ok(()) => message,
-                    Err(error) => format!("{message}; routine rollback failed: {error}"),
-                }
-            }
+            Ok(RoutineState::Created | RoutineState::Runnable) => match self.routine.discard() {
+                Ok(()) => message,
+                Err(error) => format!("{message}; routine rollback failed: {error}"),
+            },
             Ok(_) => message,
             Err(error) => format!("{message}; routine state unavailable: {error}"),
         };
