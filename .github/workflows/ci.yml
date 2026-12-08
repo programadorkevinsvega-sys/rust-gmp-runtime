@@ -318,7 +318,7 @@ jobs:
             echo "backend=GoInspired"
             echo "measurement=allocation_calls_and_bytes_with_worker_stage_attribution"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
-            echo "routines=128"
+            echo "routines=1024"
             echo "sample=${{ matrix.sample }}"
             echo "samples_per_process=1"
             echo "rustc=$(rustc --version)"
@@ -333,7 +333,7 @@ jobs:
       - name: Measure one allocation-byte sample
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
           RUST_GMP_BENCH_SAMPLES: "1"
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
