@@ -74,10 +74,12 @@ impl DispatchTask {
         )
     }
 
+    #[inline]
     pub(super) fn routine(&self) -> &Routine {
-        self.routine
-            .as_ref()
-            .expect("dispatch task routine reference was already released")
+        match self.routine.as_ref() {
+            Some(routine) => routine,
+            None => std::process::abort(),
+        }
     }
 
     pub(super) fn take_permit(&mut self) -> Option<ExecutionPermit> {
