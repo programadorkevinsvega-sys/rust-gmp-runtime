@@ -136,7 +136,7 @@ pub fn measure_sample(
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
     print_allocation_traces(sample);
-    print_allocation_attribution(sample);
+    crate::resume_report::print_allocation_attribution(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
@@ -156,49 +156,38 @@ pub fn measure_sample(
 
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
-    println!(
-        "stackful_yield_resume sample={sample} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
-        elapsed.as_nanos(),
-        expected_dispatches,
+    crate::resume_report::print_sample_summary(crate::resume_report::SampleSummary {
+        sample,
+        elapsed_ns: elapsed.as_nanos(),
+        dispatches: expected_dispatches,
         initial_dispatches,
-        resumed_dispatches,
-        elapsed.as_nanos() / expected_dispatches as u128,
+        resumes: resumed_dispatches,
+        ns_per_dispatch: elapsed.as_nanos() / expected_dispatches as u128,
         ns_per_resume,
         allocation_calls,
         allocation_bytes,
-        allocation_bytes_requested(),
+        allocation_bytes_enabled: allocation_bytes_requested(),
         reallocations,
         initial_allocation_calls,
         resume_allocation_calls,
-        resume_allocation_calls as f64 / total_resumes as f64,
+        total_resumes,
         nonterminal_allocation_calls,
-        nonterminal_allocation_calls as f64 / (total_resumes - routines) as f64,
         nonterminal_allocation_bytes,
         nonterminal_reallocations,
         terminal_allocation_calls,
-        terminal_allocation_calls as f64 / routines as f64,
+        routines,
         terminal_allocation_bytes,
         terminal_reallocations,
         unclassified_allocations,
-        metrics
+        stack_allocations: metrics
             .allocations
             .saturating_sub(stack_allocation_baseline),
-        metrics.active_stacks,
-        metrics.reserved_virtual_bytes,
-        metrics.accessible_virtual_bytes,
-        metrics.global_free_slots + metrics.local_free_slots,
-    );
-    if let Some(mut latencies) = resume_latency_ns {
-        latencies.sort_unstable();
-        println!(
-            "stackful_yield_resume_resume_distribution sample={sample} count={} latency_unit=dispatch_ns percentile_method=nearest_rank p50={} p95={} p99={} max_latency_observed={}",
-            latencies.len(),
-            percentile(&latencies, 50),
-            percentile(&latencies, 95),
-            percentile(&latencies, 99),
-            latencies[latencies.len() - 1],
-        );
-    }
+        active_stacks: metrics.active_stacks,
+        reserved_virtual_bytes: metrics.reserved_virtual_bytes,
+        accessible_virtual_bytes: metrics.accessible_virtual_bytes,
+        retained_free_slots: metrics.global_free_slots + metrics.local_free_slots,
+        resume_latencies: resume_latency_ns,
+    });
     if nonterminal_allocation_calls != 0 || nonterminal_reallocations != 0 {
         return Err(format!(
             "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocations and reallocations on every nonterminal resume",
@@ -211,44 +200,3 @@ pub fn measure_sample(
     Ok(ns_per_resume)
 }
 
-#[cfg(feature = "allocation-instrumentation")]
-fn print_allocation_attribution(sample: usize) {
-    if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
-        for (stage, counters) in [
-            ("scheduler_selection", attribution.scheduler_stages[0]),
-            ("continuation_publication", attribution.scheduler_stages[1]),
-        ] {
-            println!(
-                "stackful_allocation_thread sample={sample} thread=scheduler stage={stage} calls={} bytes={} reallocations={}",
-                counters.calls,
-                counters.bytes,
-                counters.reallocations,
-            );
-        }
-        for worker in attribution.workers {
-            for (stage, counters) in [
-                ("worker_dispatch", worker.stages[2]),
-                ("routine_start", worker.stages[3]),
-                ("routine_resume", worker.stages[4]),
-                ("outcome_publication", worker.stages[5]),
-            ] {
-                println!(
-                    "stackful_allocation_thread sample={sample} thread=worker-{} stage={stage} calls={} bytes={} reallocations={}",
-                    worker.worker_index,
-                    counters.calls,
-                    counters.bytes,
-                    counters.reallocations,
-                );
-            }
-        }
-        println!(
-            "stackful_allocation_thread sample={sample} thread=unclassified stage=outside_dispatch calls={} bytes={} reallocations={}",
-            attribution.unclassified.calls,
-            attribution.unclassified.bytes,
-            attribution.unclassified.reallocations,
-        );
-    }
-}
-
-#[cfg(not(feature = "allocation-instrumentation"))]
-fn print_allocation_attribution(_sample: usize) {}
