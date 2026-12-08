@@ -490,6 +490,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
+          components: clippy
+      - name: Lint migration metrics benchmark
+        run: cargo clippy --bench stackful_migration -- -D warnings
       - name: Measure repeated worker migration and per-dispatch allocation costs
         env:
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
