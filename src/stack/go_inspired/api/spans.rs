@@ -1,6 +1,12 @@
 use super::*;
 
 impl GoInspiredStackManager {
+    /// Returns the page-aligned usable stack capacity, excluding guard pages and padding.
+    pub fn stack_size(&self) -> usize { self.inner.layout.stack_size }
+
+    /// Returns the configured warm-span retention target for `trim()`.
+    pub fn retained_spans(&self) -> usize { self.inner.layout.retained_spans }
+
     /// Releases completely idle spans beyond the configured retention count.
     ///
     /// A span referenced by a lease or local cache is never released.
