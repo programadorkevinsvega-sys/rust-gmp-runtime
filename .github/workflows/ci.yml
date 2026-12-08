@@ -73,6 +73,14 @@ jobs:
           toolchain: 1.85.0
       - name: Run complete test suite with all features
         run: cargo test --all-features
+      - name: Repeat stackful worker-migration stress three times
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "migration_stress_attempt=$attempt"
+            cargo test --all-features scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stack
+          done
 
   docs:
     name: Documentation
@@ -342,7 +350,7 @@ jobs:
           path: |
             stackful-allocation-bytes-environment.txt
             stackful-allocation-bytes.txt
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
 
   stackful-allocation-tracing:
