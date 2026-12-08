@@ -109,10 +109,6 @@ pub(super) fn snapshot() -> ProcessMemory {
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[repr(C)]
-        let mut memory = ProcessMemory {
-            glibc_allocator,
-            ..ProcessMemory::default()
-        };
 #[derive(Clone, Copy, Default)]
 struct MallInfo2 {
     arena: usize,
