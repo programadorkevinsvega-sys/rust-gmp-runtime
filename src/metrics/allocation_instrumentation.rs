@@ -23,7 +23,6 @@ use std::sync::atomic::Ordering;
 
 const STAGE_COUNT: usize = 6;
 
-
 struct Registry {
     workers: Box<[WorkerCounters]>,
     scheduler_stages: [StageCounters; STAGE_COUNT],
