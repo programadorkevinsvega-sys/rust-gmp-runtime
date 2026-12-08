@@ -6,7 +6,6 @@
 use std::fs;
 
 #[derive(Clone, Copy, Debug, Default)]
-#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct LibcAllocatorStats {
     pub arena_bytes: u64,
     pub allocated_bytes: u64,
@@ -16,6 +15,7 @@ pub(super) struct LibcAllocatorStats {
     pub releasable_top_bytes: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct ProcessMemory {
     pub rss_kib: Option<u64>,
     pub pss_kib: Option<u64>,
