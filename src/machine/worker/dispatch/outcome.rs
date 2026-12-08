@@ -19,7 +19,7 @@ impl DispatchTask {
                 let _send_stage =
                     crate::metrics::allocation_instrumentation::enter_worker_stage(
                         self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::YieldEventSend,
+                        crate::metrics::allocation_instrumentation::AllocationStage::WaitingEventSend,
                     );
                 completion.send(event)
             };
