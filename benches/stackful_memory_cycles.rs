@@ -17,6 +17,8 @@ fn main()->Result<(),Box<dyn Error>> {
  let backend=StackBackend::GoInspired(manager.clone());
  let baseline=process_memory::snapshot();
  println!("memory_audit backend=GoInspired cycles={CYCLES} routines={count} workers={WORKERS} stack_bytes={} baseline={baseline:?}",manager.stack_size());
+ let mut previous_post_purge: Option<process_memory::ProcessMemory> = None;
+ let mut previous_vma_path: Option<String> = None;
  for cycle in 1..=CYCLES {
   let started=Instant::now();
   let scheduler=Scheduler::new(WORKERS,count.saturating_add(8),count.saturating_add(8),count.saturating_add(8))?;
@@ -50,7 +52,13 @@ fn main()->Result<(),Box<dyn Error>> {
   let libc_trim=process_memory::trim_libc_heap(); let mem_after_libc=process_memory::snapshot();
   let libc_path=format!("{prefix}-after-libc-trim-vmas.tsv");
   let libc_vmas=vma_snapshot::write_snapshot(&libc_path,"after_libc_trim")?;
-  println!("memory_cycle cycle={cycle} suspended={waiting} resumed={resumed} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} purged_spans={purged} purge_ns={purge_ns} memory_after_purge={mem_after_purge:?} vmas_after_purge={after_vmas} memory_after_libc_trim={mem_after_libc:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {delta} elapsed_ns={}",suspended_metrics.active_stacks,suspended_metrics.reserved_virtual_bytes,suspended_metrics.accessible_virtual_bytes,before_purge.active_stacks,before_purge.reserved_virtual_bytes,before_purge.global_free_slots+before_purge.local_free_slots,started.elapsed().as_nanos());
+  let cycle_vma_delta=if let Some(previous)=previous_vma_path.as_ref(){vma_snapshot::compare(previous,&libc_path)?}else{"vma_cycle_comparison=baseline_unavailable".to_owned()};
+  let rss_growth=previous_post_purge.and_then(|p|Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
+  let pss_growth=previous_post_purge.and_then(|p|Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
+  let vmsize_growth=previous_post_purge.and_then(|p|Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
+  previous_post_purge=Some(mem_after_libc);
+  previous_vma_path=Some(libc_path.clone());
+  println!("memory_cycle cycle={cycle} suspended={waiting} resumed={resumed} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} purged_spans={purged} purge_ns={purge_ns} memory_after_purge={mem_after_purge:?} vmas_after_purge={after_vmas} memory_after_libc_trim={mem_after_libc:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",suspended_metrics.active_stacks,suspended_metrics.reserved_virtual_bytes,suspended_metrics.accessible_virtual_bytes,before_purge.active_stacks,before_purge.reserved_virtual_bytes,before_purge.global_free_slots+before_purge.local_free_slots,started.elapsed().as_nanos());
   if resumed!=count||after_purge.active_stacks!=0||after_purge.reserved_virtual_bytes!=0||after_purge.accessible_virtual_bytes!=0||after_purge.global_free_slots!=0||after_purge.local_free_slots!=0{return Err(format!("cycle {cycle}: stack allocator not fully purged: {after_purge:?}").into());}
  }
  println!("memory_audit result=success cycles={CYCLES} routines_per_cycle={count}");
