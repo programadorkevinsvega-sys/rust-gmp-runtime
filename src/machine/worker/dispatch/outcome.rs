@@ -84,11 +84,10 @@ impl DispatchTask {
 
             if let Err(error) = send_result {
                 #[cfg(feature = "allocation-instrumentation")]
-                let _error_stage =
-                    crate::metrics::allocation_instrumentation::enter_worker_stage(
-                        self.machine_id.index(),
-                        crate::metrics::allocation_instrumentation::AllocationStage::YieldSendErrorRecovery,
-                    );
+                let _error_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
+                    self.machine_id.index(),
+                    crate::metrics::allocation_instrumentation::AllocationStage::YieldSendErrorRecovery,
+                );
                 if let DispatchEvent::Yielded(routine, sender) = error.0 {
                     if let Err(error) = routine.discard() {
                         eprintln!(
