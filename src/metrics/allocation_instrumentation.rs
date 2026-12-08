@@ -148,7 +148,9 @@ pub fn configure(worker_count: usize) -> Result<(), &'static str> {
         scheduler_stages: std::array::from_fn(|_| StageCounters::default()),
         unclassified: StageCounters::default(),
     };
-    let _ = REGISTRY.set(registry);
+    if let Err(duplicate) = REGISTRY.set(registry) {
+        drop(duplicate);
+    }
     match REGISTRY.get() {
         Some(registry) if registry.workers.len() == worker_count => Ok(()),
         Some(_) => Err("allocation instrumentation already has a different worker count"),
