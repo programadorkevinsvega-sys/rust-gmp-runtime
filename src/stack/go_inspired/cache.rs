@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::manager::Inner;
 use super::metrics::AtomicMetrics;
 use super::slot::SlotToken;
-use super::span::local_free_state;
+use super::slot::LOCAL_FREE;
 
 /// Exclusive local cache owned by the Go-inspired backend for one worker thread.
 pub struct ProcessorStackCache {
@@ -161,7 +161,7 @@ impl ProcessorStackCache {
         if let Err(original) = token_ref.span.set_free_state(
             token_ref.index,
             super::span::LIVE,
-            local_free_state(),
+            LOCAL_FREE,
         ) {
             return Err(rollback_accept(self, original, true, true));
         }
