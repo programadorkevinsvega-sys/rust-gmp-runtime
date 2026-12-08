@@ -169,6 +169,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             .into());
         }
 
+        if cycle == CYCLES
+            && [
+                post_purge_rss_growth_kib,
+                post_purge_pss_growth_kib,
+                post_purge_virtual_growth_kib,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|growth| growth > POST_WARMUP_GROWTH_LIMIT_KIB)
+        {
+            return Err(format!(
+                "post-warmup process memory growth exceeded {POST_WARMUP_GROWTH_LIMIT_KIB} KiB: rss={post_purge_rss_growth_kib:?}, pss={post_purge_pss_growth_kib:?}, virtual={post_purge_virtual_growth_kib:?}"
+            )
+            .into());
+        }
+
         previous_post_purge = after_purge_memory;
     }
 
