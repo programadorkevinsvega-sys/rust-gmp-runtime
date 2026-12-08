@@ -42,6 +42,7 @@ pub fn measure_sample(
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
+    let cpu_before = process_cpu_ticks();
     let started = Instant::now();
     let mut initial_dispatches = 0;
     let mut resumed_dispatches = 0;
@@ -121,6 +122,8 @@ pub fn measure_sample(
         }
     }
     let elapsed = started.elapsed();
+    let cpu_after = process_cpu_ticks();
+    let cpu_ticks = cpu_before.zip(cpu_after).map(|(before, after)| after.saturating_sub(before));
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
@@ -155,6 +158,7 @@ pub fn measure_sample(
     crate::resume_report::print_sample_summary(crate::resume_report::SampleSummary {
         sample,
         elapsed_ns: elapsed.as_nanos(),
+        cpu_ticks,
         dispatches: expected_dispatches,
         initial_dispatches,
         resumes: resumed_dispatches,
@@ -197,4 +201,13 @@ pub fn measure_sample(
         ).into());
     }
     Ok(ns_per_resume)
+}
+
+
+fn process_cpu_ticks() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let fields = stat.rsplit_once(')')?.1.split_whitespace().collect::<Vec<_>>();
+    let user = fields.get(11)?.parse::<u64>().ok()?;
+    let system = fields.get(12)?.parse::<u64>().ok()?;
+    Some(user.saturating_add(system))
 }
