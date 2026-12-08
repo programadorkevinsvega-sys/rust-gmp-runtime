@@ -197,4 +197,3 @@ pub fn measure_sample(
     }
     Ok(ns_per_resume)
 }
-
