@@ -37,14 +37,13 @@ pub fn maybe_start_allocation_trace(
     sample: usize,
     starts_before: usize,
     routines: usize,
-    resumes_before: usize,
+    _resumes_before: usize,
     started: &mut bool,
 ) {
     if allocation_trace_requested()
         && sample == 0
         && !*started
         && starts_before == routines
-        && resumes_before > 0
     {
         start_allocation_trace(8);
         *started = true;
