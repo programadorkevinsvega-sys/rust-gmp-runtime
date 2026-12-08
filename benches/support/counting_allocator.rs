@@ -40,11 +40,7 @@ pub fn maybe_start_allocation_trace(
     _resumes_before: usize,
     started: &mut bool,
 ) {
-    if allocation_trace_requested()
-        && sample == 0
-        && !*started
-        && starts_before == routines
-    {
+    if allocation_trace_requested() && sample == 0 && !*started && starts_before == routines {
         start_allocation_trace(8);
         *started = true;
     }
@@ -93,15 +89,16 @@ fn record_allocation(size: usize, reallocation: bool) {
         if index < limit {
             IN_TRACE.with(|flag| flag.set(true));
             #[cfg(feature = "allocation-instrumentation")]
-            let attribution = rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
-                .map(|(worker, stage)| {
-                    if worker == usize::MAX {
-                        format!("thread=scheduler stage={}", stage.label())
-                    } else {
-                        format!("worker={worker} stage={}", stage.label())
-                    }
-                })
-                .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
+            let attribution =
+                rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
+                    .map(|(worker, stage)| {
+                        if worker == usize::MAX {
+                            format!("thread=scheduler stage={}", stage.label())
+                        } else {
+                            format!("worker={worker} stage={}", stage.label())
+                        }
+                    })
+                    .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
             #[cfg(not(feature = "allocation-instrumentation"))]
             let attribution = "worker=untracked stage=untracked";
             let trace = format!(
