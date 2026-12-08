@@ -2,10 +2,14 @@ use super::*;
 
 impl GoInspiredStackManager {
     /// Returns the page-aligned usable stack capacity, excluding guard pages and padding.
-    pub fn stack_size(&self) -> usize { self.inner.layout.usable_size }
+    pub fn stack_size(&self) -> usize {
+        self.inner.layout.usable_size
+    }
 
     /// Returns the configured warm-span retention target for `trim()`.
-    pub fn retained_spans(&self) -> usize { self.inner.layout.retained_spans }
+    pub fn retained_spans(&self) -> usize {
+        self.inner.layout.retained_spans
+    }
 
     /// Releases completely idle spans beyond the configured retention count.
     ///
@@ -107,10 +111,12 @@ impl GoInspiredStackManager {
     pub fn reserved_span_ranges(&self) -> Result<Vec<(usize, usize)>, StackError> {
         let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
         let mut ranges = Vec::new();
-        ranges.try_reserve_exact(state.spans.len()).map_err(|error| StackError::SystemCall {
-            operation: "reserve stack span range snapshot",
-            source: std::io::Error::other(error),
-        })?;
+        ranges
+            .try_reserve_exact(state.spans.len())
+            .map_err(|error| StackError::SystemCall {
+                operation: "reserve stack span range snapshot",
+                source: std::io::Error::other(error),
+            })?;
         for span in &state.spans {
             let (start, length) = span.mapping_bounds();
             let end = start.checked_add(length).ok_or(StackError::SizeOverflow)?;
