@@ -254,3 +254,40 @@ pub fn snapshot() -> Option<AllocationSnapshot> {
         unclassified: registry.unclassified.snapshot(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allocation_stages_are_thread_local_and_worker_scoped()
+    -> Result<(), Box<dyn std::error::Error>> {
+        configure(2).map_err(std::io::Error::other)?;
+        reset();
+
+        let other_worker = std::thread::spawn(|| {
+            let _stage = enter_worker_stage(1, AllocationStage::RoutineResume);
+            record_allocation(48, false);
+        });
+
+        {
+            let _stage = enter_worker_stage(0, AllocationStage::WorkerDispatch);
+            record_allocation(32, true);
+        }
+
+        other_worker
+            .join()
+            .map_err(|_| std::io::Error::other("instrumentation worker panicked"))?;
+
+        let observed = snapshot()
+            .ok_or_else(|| std::io::Error::other("instrumentation registry unavailable"))?;
+        assert_eq!(observed.workers[0].stages[2].calls, 1);
+        assert_eq!(observed.workers[0].stages[2].bytes, 32);
+        assert_eq!(observed.workers[0].stages[2].reallocations, 1);
+        assert_eq!(observed.workers[1].stages[3].calls, 1);
+        assert_eq!(observed.workers[1].stages[3].bytes, 48);
+        assert_eq!(observed.workers[1].stages[3].reallocations, 0);
+        assert_eq!(observed.unclassified.calls, 0);
+        Ok(())
+    }
+}
