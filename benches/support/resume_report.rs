@@ -5,6 +5,7 @@ pub struct SampleSummary {
     pub sample: usize,
     pub elapsed_ns: u128,
     pub cpu_ticks: Option<u64>,
+    pub cpu_time_ns: Option<u128>,
     pub dispatches: usize,
     pub initial_dispatches: usize,
     pub resumes: usize,
@@ -35,10 +36,12 @@ pub struct SampleSummary {
 
 pub fn print_sample_summary(mut summary: SampleSummary) {
     println!(
-        "stackful_yield_resume sample={} elapsed_ns={} cpu_ticks={:?} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} dispatches_per_second={:.3} resumes_per_second={:.3} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={} elapsed_ns={} cpu_ticks={:?} cpu_time_ns={:?} cpu_cores_utilized_percent={:.3} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} dispatches_per_second={:.3} resumes_per_second={:.3} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         summary.sample,
         summary.elapsed_ns,
         summary.cpu_ticks,
+        summary.cpu_time_ns,
+        summary.cpu_time_ns.map(|cpu| cpu as f64 * 100.0 / summary.elapsed_ns.max(1) as f64).unwrap_or(0.0),
         summary.dispatches,
         summary.initial_dispatches,
         summary.resumes,
