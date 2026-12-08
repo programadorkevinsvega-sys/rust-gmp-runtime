@@ -21,7 +21,7 @@ pub use snapshots::{AllocationSnapshot, StageSnapshot, WorkerSnapshot};
 pub use stages::AllocationStage;
 use std::sync::atomic::Ordering;
 
-const STAGE_COUNT: usize = 9;
+const STAGE_COUNT: usize = 14;
 
 struct Registry {
     workers: Box<[WorkerCounters]>,
