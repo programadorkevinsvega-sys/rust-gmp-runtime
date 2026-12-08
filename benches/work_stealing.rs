@@ -17,7 +17,7 @@ const WORKERS: usize = 4;
 const STACK_SIZE: usize = 64 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let stacks = StackBackend::production(StackConfig::new(STACK_SIZE)?)?;
+    let stacks = StackBackend::go_inspired(StackConfig::new(STACK_SIZE)?)?;
     let scheduler = Scheduler::new(WORKERS, TASK_COUNT, TASK_COUNT, TASK_COUNT)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     if processors.len() != WORKERS {
