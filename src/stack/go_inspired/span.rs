@@ -78,7 +78,11 @@ impl Span {
             .is_some_and(|slot| slot.state.load(Ordering::Acquire) == GLOBAL_FREE)
     }
 
-    pub fn mapping_bounds(&self) -> (usize, usize) {\n        self.mapping.bounds()\n    }\n\n    pub fn slot_count(&self) -> usize {
+    pub fn mapping_bounds(&self) -> (usize, usize) {
+        self.mapping.bounds()
+    }
+
+    pub fn slot_count(&self) -> usize {
         self.slots.len()
     }
 
