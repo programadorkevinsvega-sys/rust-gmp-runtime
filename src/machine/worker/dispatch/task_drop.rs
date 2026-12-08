@@ -7,13 +7,12 @@ impl Drop for DispatchTask {
             self.machine_id.index(),
             crate::metrics::allocation_instrumentation::AllocationStage::DispatchTaskDrop,
         );
-        if self.completion.is_none() {
-            return;
+        if self.completion.is_some() {
+            self.fail_if_pending(
+                self.machine_id,
+                "worker exited before dispatch completed".into(),
+            );
         }
-        self.fail_if_pending(
-            self.machine_id,
-            "worker exited before dispatch completed".into(),
-        );
         #[cfg(feature = "allocation-instrumentation")]
         {
             let _routine_release =
