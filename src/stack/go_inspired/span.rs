@@ -177,22 +177,6 @@ impl Span {
     }
 }
 
-pub(super) fn global_free_state() -> u8 {
-    GLOBAL_FREE
-}
-
-pub(super) fn new_state() -> u8 {
-    NEW
-}
-
-pub(super) fn local_free_state() -> u8 {
-    LOCAL_FREE
-}
-
-pub(super) fn live_state() -> u8 {
-    LIVE
-}
-
 fn allocation_error(
     operation: &'static str,
     error: std::collections::TryReserveError,
