@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
-use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState, WaitReason};
+use rust_gmp_runtime::routine::{
+    ExecutionPermit, Routine, RoutineMetadata, RoutineState, WaitReason,
+};
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
@@ -37,11 +39,17 @@ fn report(stage: &str, values: &mut [u128]) {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let samples = std::env::var("RUST_GMP_SUSPEND_WAKE_SAMPLES")
-        .ok().and_then(|value| value.parse::<usize>().ok()).unwrap_or(DEFAULT_SAMPLES);
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(DEFAULT_SAMPLES);
     let routines_per_sample = std::env::var("RUST_GMP_SUSPEND_WAKE_ROUTINES")
-        .ok().and_then(|value| value.parse::<usize>().ok())
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(DEFAULT_ROUTINES_PER_SAMPLE);
-    if samples == 0 || routines_per_sample == 0 || routines_per_sample > MAX_ROUTINES_PER_SAMPLE {
+    if samples == 0
+        || routines_per_sample == 0
+        || routines_per_sample > MAX_ROUTINES_PER_SAMPLE
+    {
         return Err("samples and routines must be nonzero; routines must not exceed 10000".into());
     }
 
@@ -73,7 +81,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 observed.fetch_add(1, Ordering::Relaxed);
             });
-            let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+            let completion = item
+                .take_completion_handle()
+                .ok_or("completion handle missing")?;
             scheduler.submit(item)?;
 
             let started = Instant::now();
@@ -82,14 +92,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             suspend_latencies.push(started.elapsed().as_nanos());
             if routine.state()? != RoutineState::Waiting {
-                return Err(format!("routine {} did not enter Waiting", routine.id().get()).into());
+                return Err(
+                    format!("routine {} did not enter Waiting", routine.id().get()).into(),
+                );
             }
 
             let wake_started = Instant::now();
             routine.wake()?;
             wake_latencies.push(wake_started.elapsed().as_nanos());
             if routine.state()? != RoutineState::Runnable {
-                return Err(format!("routine {} was not made Runnable by wake", routine.id().get()).into());
+                return Err(
+                    format!("routine {} was not made Runnable by wake", routine.id().get())
+                        .into(),
+                );
             }
 
             let resume_started = Instant::now();
@@ -99,7 +114,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             resume_latencies.push(resume_started.elapsed().as_nanos());
             completion.join()?;
             if routine.state()? != RoutineState::Dead {
-                return Err(format!("routine {} did not complete after resume", routine.id().get()).into());
+                return Err(
+                    format!("routine {} did not complete after resume", routine.id().get())
+                        .into(),
+                );
             }
         }
         println!(
@@ -112,7 +130,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!(
             "exactly-once execution invariant failed: observed={} expected={total}",
             executions.load(Ordering::Relaxed),
-        ).into());
+        )
+        .into());
     }
     if scheduler.queued_len()? != 0 {
         return Err("scheduler retained work after all wake/resume cycles".into());
