@@ -190,7 +190,7 @@ impl Worker {
         if target_notified || peer_notified {
             return Ok(());
         }
-        for offset in 1..worker_count - 1 {
+        for offset in 1..(worker_count - 1) {
             let fallback = (peer + offset) % worker_count;
             if fallback != self.id.index() && self.notify_worker(fallback) {
                 return Ok(());
