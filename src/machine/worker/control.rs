@@ -1,4 +1,5 @@
 use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::ThreadId;
 
 use super::super::error::MachineError;
@@ -22,6 +23,10 @@ pub(in crate::machine) struct WorkerControl {
     id: MachineId,
     status: Mutex<WorkerStatus>,
     changed: Condvar,
+    local_queue_pops: AtomicU64,
+    injector_batches: AtomicU64,
+    steal_attempts: AtomicU64,
+    steal_successes: AtomicU64,
 }
 
 impl WorkerControl {
@@ -38,6 +43,10 @@ impl WorkerControl {
                 completed_dispatches: 0,
             }),
             changed: Condvar::new(),
+            local_queue_pops: AtomicU64::new(0),
+            injector_batches: AtomicU64::new(0),
+            steal_attempts: AtomicU64::new(0),
+            steal_successes: AtomicU64::new(0),
         }
     }
 
@@ -60,6 +69,22 @@ impl WorkerControl {
         };
         self.changed.notify_all();
         Ok(())
+    }
+
+    pub(super) fn record_local_pop(&self) {
+        self.local_queue_pops.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_injector_batch(&self) {
+        self.injector_batches.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_steal_attempt(&self) {
+        self.steal_attempts.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_steal_success(&self) {
+        self.steal_successes.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(super) fn mark_failed(&self, message: String) -> Result<(), MachineError> {
@@ -146,6 +171,10 @@ impl WorkerControl {
             park_transitions: status.park_transitions,
             wake_transitions: status.wake_transitions,
             completed_dispatches: status.completed_dispatches,
+            local_queue_pops: self.local_queue_pops.load(Ordering::Relaxed),
+            injector_batches: self.injector_batches.load(Ordering::Relaxed),
+            steal_attempts: self.steal_attempts.load(Ordering::Relaxed),
+            steal_successes: self.steal_successes.load(Ordering::Relaxed),
         })
     }
 
