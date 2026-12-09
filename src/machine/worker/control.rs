@@ -1,5 +1,5 @@
-use std::sync::{Condvar, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::thread::ThreadId;
 
 use super::super::error::MachineError;
