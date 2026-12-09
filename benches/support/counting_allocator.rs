@@ -65,6 +65,7 @@ pub fn start_allocation_trace(limit: usize) {
     TRACE_ENABLED.store(limit > 0, Ordering::Release);
 }
 
+#[allow(dead_code)] // Shared counting-allocator API; only tracing benchmark targets call this.
 pub fn take_allocation_traces() -> Vec<String> {
     TRACE_ENABLED.store(false, Ordering::Release);
     let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
@@ -75,6 +76,7 @@ pub fn take_allocation_traces() -> Vec<String> {
     )
 }
 
+#[allow(dead_code)] // Shared counting-allocator API; only tracing benchmark targets call this.
 pub fn print_allocation_traces(sample: usize) {
     for (index, trace) in take_allocation_traces().iter().enumerate() {
         println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
