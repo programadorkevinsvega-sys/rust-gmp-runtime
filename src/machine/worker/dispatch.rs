@@ -18,7 +18,7 @@ mod task_drop;
 
 const COMMAND_QUEUE_CAPACITY: usize = 1;
 
-/// A worker-owned FIFO deque plus its concurrent multi-producer ingress.
+/// A FIFO deque owned exclusively by its native worker, with a shared stealer.
 pub(super) struct WorkerRunQueue {
     pub(super) local: LocalDeque<DispatchTask>,
     stealer: Stealer<DispatchTask>,
