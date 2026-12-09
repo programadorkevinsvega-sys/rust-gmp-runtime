@@ -73,10 +73,12 @@ impl MachineManager {
         self.workers.iter().map(|worker| worker.id)
     }
 
-    /// Transfers an already-claimed routine to a selected Machine.
+    /// Publishes an already-claimed routine to a selected worker's ingress queue.
     ///
-    /// The caller (normally Scheduler) owns selection and must obtain the
-    /// exclusive permit from Routine before calling this method. Machine only
+    /// The target Machine chooses the initial ingress queue, not an execution
+    /// affinity: any peer worker may steal the task from the target's local
+    /// runqueue. The caller (normally Scheduler) owns admission and must obtain
+    /// the exclusive permit from Routine before calling this method. Machine
     /// transports and executes the supplied work; it never publishes or claims
     /// the routine on this path.
     ///
