@@ -74,6 +74,7 @@ fn run_scenario(
     let mut total_steal_failures = 0_u64;
     for sample in 0..SAMPLE_COUNT {
         let before = scheduler.metrics_snapshot()?;
+        let before_workers = scheduler.worker_snapshots()?;
         let executed = Arc::new(AtomicUsize::new(0));
         let mut completions = Vec::with_capacity(TASK_COUNT);
         for (processor_index, count) in distribution.iter().copied().enumerate() {
@@ -99,6 +100,7 @@ fn run_scenario(
         }
         let duration = started.elapsed();
         let after = scheduler.metrics_snapshot()?;
+        let after_workers = scheduler.worker_snapshots()?;
         let steals = after
             .selected
             .stealing
@@ -124,20 +126,22 @@ fn run_scenario(
             .successful
             .saturating_sub(before.steals.successful);
         let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
-        let worker_local_pops = after.workers.local_queue_pops
-            .saturating_sub(before.workers.local_queue_pops);
-        let worker_injector_batches = after.workers.injector_batches
-            .saturating_sub(before.workers.injector_batches);
-        let worker_steal_attempts = after.workers.steal_attempts
-            .saturating_sub(before.workers.steal_attempts);
-        let worker_steal_successes = after.workers.steal_successes
-            .saturating_sub(before.workers.steal_successes);
+        let worker_local_pops = after_workers.iter().zip(before_workers.iter())
+            .map(|(after, before)| after.local_queue_pops.saturating_sub(before.local_queue_pops))
+            .sum::<u64>();
+        let worker_injector_batches = after_workers.iter().zip(before_workers.iter())
+            .map(|(after, before)| after.injector_batches.saturating_sub(before.injector_batches))
+            .sum::<u64>();
+        let worker_steal_attempts = after_workers.iter().zip(before_workers.iter())
+            .map(|(after, before)| after.steal_attempts.saturating_sub(before.steal_attempts))
+            .sum::<u64>();
+        let worker_steal_successes = after_workers.iter().zip(before_workers.iter())
+            .map(|(after, before)| after.steal_successes.saturating_sub(before.steal_successes))
+            .sum::<u64>();
         let observed = executed.load(Ordering::Relaxed);
-        let dispatches_by_worker = after
-            .dispatches_by_machine
-            .iter()
-            .zip(before.dispatches_by_machine.iter())
-            .map(|(after, before)| after.saturating_sub(*before))
+        let dispatches_by_worker = after_workers.iter()
+            .zip(before_workers.iter())
+            .map(|(after, before)| after.completed_dispatches.saturating_sub(before.completed_dispatches))
             .collect::<Vec<_>>();
         let worker_total = dispatches_by_worker.iter().sum::<u64>();
         let migrated_dispatches = dispatches_by_worker.iter().skip(1).sum::<u64>();
