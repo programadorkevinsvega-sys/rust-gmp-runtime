@@ -124,6 +124,14 @@ fn run_scenario(
             .successful
             .saturating_sub(before.steals.successful);
         let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
+        let worker_local_pops = after.workers.local_queue_pops
+            .saturating_sub(before.workers.local_queue_pops);
+        let worker_injector_batches = after.workers.injector_batches
+            .saturating_sub(before.workers.injector_batches);
+        let worker_steal_attempts = after.workers.steal_attempts
+            .saturating_sub(before.workers.steal_attempts);
+        let worker_steal_successes = after.workers.steal_successes
+            .saturating_sub(before.workers.steal_successes);
         let observed = executed.load(Ordering::Relaxed);
         let dispatches_by_worker = after
             .dispatches_by_machine
@@ -156,7 +164,7 @@ fn run_scenario(
         total_steal_failures = total_steal_failures.saturating_add(steal_failed);
         elapsed.push(duration);
         println!(
-            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} steal_attempted={} steal_successful={} steal_failed={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} scheduler_steals={} scheduler_steal_attempted={} scheduler_steal_successful={} scheduler_steal_failed={} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
