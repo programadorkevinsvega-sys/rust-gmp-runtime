@@ -1,5 +1,5 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
-use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
+use crossbeam_deque::{Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -21,7 +21,6 @@ const COMMAND_QUEUE_CAPACITY: usize = 1;
 /// A worker-owned FIFO deque plus its concurrent multi-producer ingress.
 pub(super) struct WorkerRunQueue {
     pub(super) local: LocalDeque<DispatchTask>,
-    pub(super) injector: Arc<Injector<DispatchTask>>,
     stealer: Stealer<DispatchTask>,
 }
 
@@ -31,7 +30,6 @@ impl WorkerRunQueue {
         let stealer = local.stealer();
         Self {
             local,
-            injector: Arc::new(Injector::new()),
             stealer,
         }
     }
