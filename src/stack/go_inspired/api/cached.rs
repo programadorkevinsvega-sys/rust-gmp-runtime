@@ -1,5 +1,5 @@
-use super::*;
 use super::super::slot::LOCAL_FREE;
+use super::*;
 
 impl GoInspiredStackManager {
     /// Allocates from an explicit local cache, refilling it in batches as needed.
