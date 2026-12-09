@@ -411,14 +411,17 @@ jobs:
           retention-days: 90
 
   stackful-suspended-cardinality:
-    name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }}
+    name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 5
+      # Million-continuation runs are memory intensive; serialize enough to avoid
+      # runner contention invalidating the three independent measurements.
+      max-parallel: 2
       matrix:
         scale: [1000, 10000, 50000, 100000, 500000, 1000000]
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Initialize durable evidence before validation
@@ -426,6 +429,7 @@ jobs:
           {
             echo "backend=GoInspired"
             echo "scale=${{ matrix.scale }}"
+            echo "independent_attempt=${{ matrix.attempt }}"
             echo "stack_bytes=16384"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "rustc=$(rustc --version)"
@@ -470,7 +474,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.scale }}
+          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.scale }}-run-${{ matrix.attempt }}
           path: |
             stackful-cardinality-environment.txt
             stackful-suspended-cardinality.txt
