@@ -28,7 +28,7 @@ impl WorkQueue {
             }
         }
     }
-    
+
     /// Returns the current queue length.
     ///
     /// # Errors
@@ -43,7 +43,7 @@ impl WorkQueue {
     pub fn is_empty(&self) -> Result<bool, QueueError> {
         self.len().map(|len| len == 0)
     }
-    
+
     /// Returns cumulative lock contention and wait-time measurements.
     pub fn lock_metrics_snapshot(&self) -> QueueLockMetrics {
         QueueLockMetrics {
@@ -68,7 +68,7 @@ impl WorkQueue {
             steal_ns_total: 0,
         }
     }
-    
+
     /// Returns the configured maximum number of items.
     pub fn capacity(&self) -> usize {
         self.capacity.get()
