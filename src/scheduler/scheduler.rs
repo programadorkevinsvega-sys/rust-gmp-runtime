@@ -156,6 +156,14 @@ impl Scheduler {
         Ok(true)
     }
 
+    pub(super) fn notify_work_available(&self) {
+        let _guard = match self.work_lock.lock() {
+            Ok(guard) => guard,
+            Err(error) => error.into_inner(),
+        };
+        self.work_available.notify_one();
+    }
+
     fn begin_dispatch(&self) -> Result<ActiveDispatch<'_>, SchedulerError> {
         let mut lifecycle = self
             .lifecycle
