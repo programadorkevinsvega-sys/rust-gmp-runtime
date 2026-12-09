@@ -1,11 +1,24 @@
 //! Scheduler queue inspection and coordinated shutdown.
 use crate::machine::MachineState;
+use crate::runtime::MachineProcessorSnapshot;
 use crate::metrics::{QueueDepths, SchedulerMetricsSnapshot, WorkerActivity};
 mod drain;
 
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
+    /// Returns per-worker lifecycle and runqueue counters in stable worker order.
+    ///
+    /// # Errors
+    /// Returns an error if the runtime manager or a worker snapshot cannot be read.
+    pub fn worker_snapshots(&self) -> Result<Vec<MachineProcessorSnapshot>, SchedulerError> {
+        self.runtime
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .machines()
+            .map_err(SchedulerError::Machine)
+    }
+
     /// Returns the total queued work across local, global, injection and continuation queues.
     ///
     /// # Errors
