@@ -1,8 +1,8 @@
 use crate::stack::StackError;
 
 use super::super::metrics::AtomicMetrics;
-use super::super::slot::SlotToken;
 use super::super::slot::GLOBAL_FREE;
+use super::super::slot::SlotToken;
 use super::GlobalStackPool;
 
 impl GlobalStackPool {
@@ -18,10 +18,9 @@ impl GlobalStackPool {
             .try_reserve(1)
             .map_err(|error| allocation_error("grow global stack pool", error))?;
         AtomicMetrics::add(&metrics.global_free_slots, 1)?;
-        if let Err(original) =
-            token
-                .span
-                .set_free_state(token.index, prior_state, GLOBAL_FREE)
+        if let Err(original) = token
+            .span
+            .set_free_state(token.index, prior_state, GLOBAL_FREE)
         {
             return Err(
                 match AtomicMetrics::subtract(&metrics.global_free_slots, 1) {
@@ -55,10 +54,9 @@ impl GlobalStackPool {
         }
 
         for (index, token) in slots.iter().enumerate() {
-            if let Err(original) =
-                token
-                    .span
-                    .set_free_state(token.index, prior_state, GLOBAL_FREE)
+            if let Err(original) = token
+                .span
+                .set_free_state(token.index, prior_state, GLOBAL_FREE)
             {
                 let rollback = rollback_states(&slots[..index], prior_state, metrics, count_u64);
                 return Err(match rollback {
