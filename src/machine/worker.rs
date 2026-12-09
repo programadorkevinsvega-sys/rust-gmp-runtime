@@ -171,13 +171,18 @@ impl Worker {
         let peer = (self.id.index() + 1 + peer_offset) % worker_count;
         let peer_notified = self.notify_worker(peer);
         if target_notified || peer_notified {
-            Ok(())
-        } else {
-            Err(MachineError::WorkerChannelClosed {
-                machine_id: self.id,
-                message: "no worker accepted a runqueue wake notification".into(),
-            })
+            return Ok(());
         }
+        for offset in 1..worker_count - 1 {
+            let fallback = (peer + offset) % worker_count;
+            if fallback != self.id.index() && self.notify_worker(fallback) {
+                return Ok(());
+            }
+        }
+        Err(MachineError::WorkerChannelClosed {
+            machine_id: self.id,
+            message: "no worker accepted a runqueue wake notification".into(),
+        })
     }
 
     pub(super) fn dispatch<F>(
