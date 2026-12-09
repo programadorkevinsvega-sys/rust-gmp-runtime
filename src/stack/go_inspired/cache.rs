@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::manager::Inner;
 use super::metrics::AtomicMetrics;
-use super::slot::SlotToken;
 use super::slot::LOCAL_FREE;
+use super::slot::SlotToken;
 
 /// Exclusive local cache owned by the Go-inspired backend for one worker thread.
 pub struct ProcessorStackCache {
@@ -158,11 +158,11 @@ impl ProcessorStackCache {
         if let Err(original) = AtomicMetrics::add(&metrics.local_free_slots, 1) {
             return Err(rollback_accept(self, original, true, false));
         }
-        if let Err(original) = token_ref.span.set_free_state(
-            token_ref.index,
-            super::slot::LIVE,
-            LOCAL_FREE,
-        ) {
+        if let Err(original) =
+            token_ref
+                .span
+                .set_free_state(token_ref.index, super::slot::LIVE, LOCAL_FREE)
+        {
             return Err(rollback_accept(self, original, true, true));
         }
         self.slots.push(token_ref.clone());
