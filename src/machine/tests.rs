@@ -150,6 +150,7 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
 }
 
 
+
 #[test]
 fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn Error>> {
     const NESTED_TASKS: usize = 96;
@@ -178,22 +179,28 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
                 routine.publish().expect("nested routine publication");
                 let permit = routine.try_start().expect("nested routine claim");
                 let executed = Arc::clone(&worker_executed);
-                let handle = worker_manager.dispatch_claimed_to(
-                    MachineId::new(0),
-                    routine,
-                    permit,
-                    move || {
-                        executed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    },
-                ).expect("nested worker dispatch");
-                worker_handles.lock().expect("nested handle registry").push(handle);
+                let handle = worker_manager
+                    .dispatch_claimed_to(
+                        MachineId::new(0),
+                        routine,
+                        permit,
+                        move || {
+                            executed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        },
+                    )
+                    .expect("nested worker dispatch");
+                worker_handles
+                    .lock()
+                    .expect("nested handle registry")
+                    .push(handle);
             }
         },
     )?;
 
     outer_handle.join()?;
     let handles = {
-        let mut handles = nested_handles.lock()
+        let mut handles = nested_handles
+            .lock()
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         std::mem::take(&mut *handles)
     };
@@ -203,19 +210,39 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
     }
 
     let snapshots = manager.machines()?;
-    let steal_attempts = snapshots.iter().map(|snapshot| snapshot.steal_attempts).sum::<u64>();
-    let steals = snapshots.iter().map(|snapshot| snapshot.steal_successes).sum::<u64>();
-    let local_pops = snapshots.iter().map(|snapshot| snapshot.local_queue_pops).sum::<u64>();
-    let workers_served = snapshots.iter()
+    let steal_attempts = snapshots
+        .iter()
+        .map(|snapshot| snapshot.steal_attempts)
+        .sum::<u64>();
+    let steals = snapshots
+        .iter()
+        .map(|snapshot| snapshot.steal_successes)
+        .sum::<u64>();
+    let local_pops = snapshots
+        .iter()
+        .map(|snapshot| snapshot.local_queue_pops)
+        .sum::<u64>();
+    let workers_served = snapshots
+        .iter()
         .filter(|snapshot| snapshot.completed_dispatches > 0)
         .count();
-    assert_eq!(nested_executed.load(std::sync::atomic::Ordering::Relaxed), NESTED_TASKS);
+
+    assert_eq!(
+        nested_executed.load(std::sync::atomic::Ordering::Relaxed),
+        NESTED_TASKS
+    );
     assert!(workers_served >= 2, "uneven peer load must be shared by multiple workers");
     assert!(steal_attempts >= steals);
-    assert!(steals > 0, "workers must execute tasks stolen from a peer runqueue");
+    assert!(
+        steals > 0,
+        "workers must execute tasks stolen from a peer runqueue"
+    );
     assert!(local_pops > 0, "owner must pop tasks from its own runqueue");
     assert_eq!(
-        snapshots.iter().map(|snapshot| snapshot.completed_dispatches).sum::<u64>(),
+        snapshots
+            .iter()
+            .map(|snapshot| snapshot.completed_dispatches)
+            .sum::<u64>(),
         (NESTED_TASKS + 1) as u64,
     );
     Ok(())
