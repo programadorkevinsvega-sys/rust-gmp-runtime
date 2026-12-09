@@ -26,7 +26,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stack_bytes == 0 {
         return Err("memory-cycle stack size must be greater than zero".into());
     }
-
     let manager = GoInspiredStackManager::new(StackConfig::new(stack_bytes)?)?;
     let backend = StackBackend::GoInspired(manager.clone());
     let baseline = process_memory::snapshot();
