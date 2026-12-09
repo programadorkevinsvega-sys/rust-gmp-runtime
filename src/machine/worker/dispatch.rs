@@ -20,9 +20,9 @@ const COMMAND_QUEUE_CAPACITY: usize = 1;
 
 /// A worker-owned FIFO deque plus its concurrent multi-producer ingress.
 pub(super) struct WorkerRunQueue {
-    pub(super) local: LocalDeque<DispatchTask>,
-    pub(super) injector: Arc<Injector<DispatchTask>>,
-    pub(super) stealer: Stealer<DispatchTask>,
+    pub(in crate::machine) local: LocalDeque<DispatchTask>,
+    pub(in crate::machine) injector: Arc<Injector<DispatchTask>>,
+    pub(in crate::machine) stealer: Stealer<DispatchTask>,
 }
 
 impl WorkerRunQueue {
