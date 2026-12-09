@@ -627,3 +627,52 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+
+  stackful-worker-spin-ping-pong:
+    name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        spin: [0, 32, 128]
+        sample: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+          components: clippy
+      - name: Record host and spin policy
+        run: |
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "spin_iterations=${{ matrix.spin }}"
+            echo "sample=${{ matrix.sample }}"
+            rustc --version
+            uname -srmo
+            lscpu
+          } | tee worker-spin-ping-pong-environment.txt
+      - name: Lint ping-pong benchmark
+        run: cargo clippy --bench stackful_ping_pong -- -D warnings
+      - name: Compile ping-pong benchmark
+        run: cargo bench --bench stackful_ping_pong --no-run
+      - name: Measure two-routine ping-pong
+        env:
+          RUST_GMP_WORKER_SPIN_ITERATIONS: ${{ matrix.spin }}
+          RUST_GMP_PING_PONG_HANDOFFS: "10000"
+        run: |
+          set -euo pipefail
+          cargo bench --bench stackful_ping_pong 2>&1 | tee worker-spin-ping-pong.txt
+      - name: Preserve raw spin/park evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: worker-spin-ping-pong-${{ github.event.pull_request.head.sha || github.sha }}-spin-${{ matrix.spin }}-sample-${{ matrix.sample }}
+          path: |
+            worker-spin-ping-pong-environment.txt
+            worker-spin-ping-pong.txt
+          if-no-files-found: warn
+          retention-days: 90
