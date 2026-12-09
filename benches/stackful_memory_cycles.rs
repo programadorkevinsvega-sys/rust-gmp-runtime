@@ -8,7 +8,7 @@ mod stack_idle;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
+use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig};
 const DEFAULT_ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
@@ -26,7 +26,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stack_bytes == 0 {
         return Err("memory-cycle stack size must be greater than zero".into());
     }
-    let manager = GoInspiredStackManager::new(StackConfig::new(stack_bytes)?)?;
+    let manager = GoInspiredStackManager::new_benchmarked(
+        StackConfig::new(stack_bytes)?,
+        GoInspiredOptions::default(),
+    )?;
     let backend = StackBackend::GoInspired(manager.clone());
     let baseline = process_memory::snapshot();
     println!(
