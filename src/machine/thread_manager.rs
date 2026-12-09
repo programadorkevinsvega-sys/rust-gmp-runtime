@@ -75,11 +75,11 @@ impl MachineManager {
         self.workers.iter().map(|worker| worker.id)
     }
 
-    /// Publishes an already-claimed routine to a selected worker's ingress queue.
+    /// Publishes an already-claimed routine to the shared lock-free ingress.
     ///
-    /// The target Machine chooses the initial ingress queue, not an execution
-    /// affinity: any peer worker may steal the task from the target's local
-    /// runqueue. The caller (normally Scheduler) owns admission and must obtain
+    /// The target Machine is the initial wake hint, not an execution affinity:
+    /// any awakened worker may drain ingress, and peers may steal from another
+    /// worker's local runqueue. The caller (normally Scheduler) owns admission and must obtain
     /// the exclusive permit from Routine before calling this method. Machine
     /// transports and executes the supplied work; it never publishes or claims
     /// the routine on this path.
