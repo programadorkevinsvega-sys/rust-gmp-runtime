@@ -21,6 +21,15 @@ pub struct WorkQueue {
     lock_contended: AtomicU64,
     lock_wait_ns_total: AtomicU64,
     lock_wait_ns_max: AtomicU64,
+    push_operations: AtomicU64,
+    pop_operations: AtomicU64,
+    steal_operations: AtomicU64,
+    #[cfg(feature = "scheduler-instrumentation")]
+    push_ns_total: AtomicU64,
+    #[cfg(feature = "scheduler-instrumentation")]
+    pop_ns_total: AtomicU64,
+    #[cfg(feature = "scheduler-instrumentation")]
+    steal_ns_total: AtomicU64,
 }
 impl WorkQueue {
     /// Creates a queue with a fixed non-zero capacity.
@@ -36,6 +45,15 @@ impl WorkQueue {
             lock_contended: AtomicU64::new(0),
             lock_wait_ns_total: AtomicU64::new(0),
             lock_wait_ns_max: AtomicU64::new(0),
+            push_operations: AtomicU64::new(0),
+            pop_operations: AtomicU64::new(0),
+            steal_operations: AtomicU64::new(0),
+            #[cfg(feature = "scheduler-instrumentation")]
+            push_ns_total: AtomicU64::new(0),
+            #[cfg(feature = "scheduler-instrumentation")]
+            pop_ns_total: AtomicU64::new(0),
+            #[cfg(feature = "scheduler-instrumentation")]
+            steal_ns_total: AtomicU64::new(0),
         })
     }
     /// Admits an item or returns the exact item to the caller on every failure.
@@ -44,6 +62,8 @@ impl WorkQueue {
     /// Returns the original item with a reason for non-Runnable state, duplicate
     /// identity, capacity overflow, lifecycle inspection failure, or poisoned lock.
     pub fn try_push(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
+        #[cfg(feature = "scheduler-instrumentation")]
+        let operation_started = Instant::now();
         let id = item.routine_id();
         let state = match item.routine().state() {
             Ok(state) => state,
@@ -103,6 +123,12 @@ impl WorkQueue {
         }
         inner.ids.insert(id);
         inner.items.push_back(item);
+        self.push_operations.fetch_add(1, Ordering::Relaxed);
+        #[cfg(feature = "scheduler-instrumentation")]
+        self.push_ns_total.fetch_add(
+            operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            Ordering::Relaxed,
+        );
         Ok(())
     }
     /// Removes the oldest item and releases its duplicate-index entry.
@@ -110,6 +136,8 @@ impl WorkQueue {
     /// # Errors
     /// Returns LockPoisoned or InvariantViolation.
     pub fn try_pop(&self) -> Result<Option<WorkItem>, QueueError> {
+        #[cfg(feature = "scheduler-instrumentation")]
+        let operation_started = Instant::now();
         let mut inner = self.lock_inner()?;
         let Some(front) = inner.items.front() else {
             return Ok(None);
@@ -123,6 +151,12 @@ impl WorkQueue {
             .pop_front()
             .ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
+        self.pop_operations.fetch_add(1, Ordering::Relaxed);
+        #[cfg(feature = "scheduler-instrumentation")]
+        self.pop_ns_total.fetch_add(
+            operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            Ordering::Relaxed,
+        );
         Ok(Some(item))
     }
     /// Removes the newest item for bounded work stealing and releases its duplicate index.
@@ -130,6 +164,8 @@ impl WorkQueue {
     /// # Errors
     /// Returns LockPoisoned or InvariantViolation.
     pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
+        #[cfg(feature = "scheduler-instrumentation")]
+        let operation_started = Instant::now();
         let mut inner = self.lock_inner()?;
         let Some(back) = inner.items.back() else {
             return Ok(None);
@@ -143,6 +179,12 @@ impl WorkQueue {
             .pop_back()
             .ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
+        self.steal_operations.fetch_add(1, Ordering::Relaxed);
+        #[cfg(feature = "scheduler-instrumentation")]
+        self.steal_ns_total.fetch_add(
+            operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            Ordering::Relaxed,
+        );
         Ok(Some(item))
     }
     /// Returns the current queue length.
@@ -189,6 +231,21 @@ impl WorkQueue {
             contended_acquisitions: self.lock_contended.load(Ordering::Relaxed),
             wait_ns_total: self.lock_wait_ns_total.load(Ordering::Relaxed),
             wait_ns_max: self.lock_wait_ns_max.load(Ordering::Relaxed),
+            push_operations: self.push_operations.load(Ordering::Relaxed),
+            pop_operations: self.pop_operations.load(Ordering::Relaxed),
+            steal_operations: self.steal_operations.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
+            push_ns_total: self.push_ns_total.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
+            pop_ns_total: self.pop_ns_total.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
+            steal_ns_total: self.steal_ns_total.load(Ordering::Relaxed),
+            #[cfg(not(feature = "scheduler-instrumentation"))]
+            push_ns_total: 0,
+            #[cfg(not(feature = "scheduler-instrumentation"))]
+            pop_ns_total: 0,
+            #[cfg(not(feature = "scheduler-instrumentation"))]
+            steal_ns_total: 0,
         }
     }
 
