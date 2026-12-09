@@ -35,6 +35,16 @@ impl WorkerRunQueue {
     }
 }
 
+
+/// Shared lock-free ingress for tasks published by external producers.
+pub(super) struct WorkerInjector(Arc<Injector<DispatchTask>>);
+
+impl WorkerInjector {
+    pub(super) fn new() -> Self {
+        Self(Arc::new(Injector::new()))
+    }
+}
+
 /// Peer-stealer topology shared with every native worker.
 #[derive(Clone)]
 pub(super) struct WorkerTopology {
