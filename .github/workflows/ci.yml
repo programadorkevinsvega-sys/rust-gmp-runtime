@@ -60,6 +60,8 @@ jobs:
     steps:
       - run: echo "Only documentation changed; Rust builds, tests, lint, and benchmarks are intentionally skipped."
   format:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Formatting
     runs-on: ubuntu-latest
     steps:
@@ -72,6 +74,8 @@ jobs:
         run: cargo fmt --all -- --check
 
   forbidden:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Forbidden patterns
     runs-on: ubuntu-latest
     steps:
@@ -84,6 +88,8 @@ jobs:
         run: ./scripts/check-forbidden.sh
 
   architecture:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Architectural boundaries
     runs-on: ubuntu-latest
     steps:
@@ -92,6 +98,8 @@ jobs:
         run: bash scripts/check-architecture-boundaries.sh
 
   clippy:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Clippy
     runs-on: ubuntu-latest
     steps:
@@ -108,6 +116,8 @@ jobs:
         run: cargo clippy --bench stack_backend_integration -- -D warnings
 
   tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Tests
     runs-on: ubuntu-latest
     steps:
@@ -127,6 +137,8 @@ jobs:
           done
 
   docs:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Documentation
     runs-on: ubuntu-latest
     steps:
@@ -140,6 +152,8 @@ jobs:
         run: cargo doc --no-deps
 
   scheduler-benchmark-build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Scheduler benchmark build
     runs-on: ubuntu-latest
     steps:
@@ -151,6 +165,8 @@ jobs:
         run: cargo bench --bench scheduler --no-run
 
   scheduler-benchmark-execution:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
     steps:
@@ -173,6 +189,8 @@ jobs:
           retention-days: 90
 
   stack-backend-integration-build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stack backend integration benchmark build
     runs-on: ubuntu-latest
     steps:
@@ -184,6 +202,8 @@ jobs:
         run: cargo bench --bench stack_backend_integration --no-run
 
   stack-backend-integration-execution:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stack backend integration benchmark execution
     runs-on: ubuntu-latest
     steps:
@@ -207,6 +227,8 @@ jobs:
 
 
   stackful-yield-resume-latency:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -289,6 +311,8 @@ jobs:
           retention-days: 90
 
   stackful-allocation-calls:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -342,6 +366,8 @@ jobs:
           retention-days: 90
 
   stackful-allocation-bytes:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -398,6 +424,8 @@ jobs:
           retention-days: 90
 
   stackful-allocation-tracing:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful allocation tracing (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -455,6 +483,8 @@ jobs:
           retention-days: 90
 
   stackful-suspended-cardinality:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -526,6 +556,8 @@ jobs:
           retention-days: 90
 
   work-stealing-metrics:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Work-stealing metrics (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -555,6 +587,8 @@ jobs:
           retention-days: 90
 
   stackful-migration:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful migration metrics (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -586,6 +620,8 @@ jobs:
           retention-days: 90
 
   stackful-memory-cycles:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Stackful memory audit · cycle matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -630,6 +666,8 @@ jobs:
           retention-days: 90
 
   allocator-tournament-build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Allocator tournament build
     runs-on: ubuntu-latest
     steps:
@@ -646,6 +684,8 @@ jobs:
         run: cargo clippy --bench vma_fragmentation --features allocator-benchmark -- -D warnings
 
   vma-fragmentation-benchmark:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: VMA fragmentation measurements
     runs-on: ubuntu-24.04
     steps:
@@ -677,6 +717,8 @@ jobs:
 
 
   stackful-worker-spin-ping-pong:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
