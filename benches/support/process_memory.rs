@@ -87,7 +87,6 @@ pub(super) fn trim_libc_heap() -> bool {
 /// The rollup snapshot cannot attribute retained virtual address space to the
 /// heap, anonymous mappings, or file-backed mappings. Keep this compact
 /// breakdown in the CI artifact so post-purge reservations can be investigated.
-#[allow(dead_code, reason = "used by the memory-cycle benchmark, not the cardinality benchmark")]
 pub(super) fn mapping_summary() -> String {
     use std::collections::BTreeMap;
 
