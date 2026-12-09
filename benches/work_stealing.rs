@@ -126,28 +126,60 @@ fn run_scenario(
             .successful
             .saturating_sub(before.steals.successful);
         let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
-        let worker_local_pops = after_workers.iter().zip(before_workers.iter())
-            .map(|(after, before)| after.local_queue_pops.saturating_sub(before.local_queue_pops))
+        let worker_local_pops = after_workers
+            .iter()
+            .zip(before_workers.iter())
+            .map(|(after, before)| {
+                after
+                    .local_queue_pops
+                    .saturating_sub(before.local_queue_pops)
+            })
             .sum::<u64>();
-        let worker_injector_batches = after_workers.iter().zip(before_workers.iter())
-            .map(|(after, before)| after.injector_batches.saturating_sub(before.injector_batches))
+        let worker_injector_batches = after_workers
+            .iter()
+            .zip(before_workers.iter())
+            .map(|(after, before)| {
+                after
+                    .injector_batches
+                    .saturating_sub(before.injector_batches)
+            })
             .sum::<u64>();
-        let worker_steal_attempts = after_workers.iter().zip(before_workers.iter())
+        let worker_steal_attempts = after_workers
+            .iter()
+            .zip(before_workers.iter())
             .map(|(after, before)| after.steal_attempts.saturating_sub(before.steal_attempts))
             .sum::<u64>();
-        let worker_steal_successes = after_workers.iter().zip(before_workers.iter())
+        let worker_steal_successes = after_workers
+            .iter()
+            .zip(before_workers.iter())
             .map(|(after, before)| after.steal_successes.saturating_sub(before.steal_successes))
             .sum::<u64>();
         let observed = executed.load(Ordering::Relaxed);
-        let dispatches_by_worker = after_workers.iter()
+        let dispatches_by_worker = after_workers
+            .iter()
             .zip(before_workers.iter())
-            .map(|(after, before)| after.completed_dispatches.saturating_sub(before.completed_dispatches))
+            .map(|(after, before)| {
+                after
+                    .completed_dispatches
+                    .saturating_sub(before.completed_dispatches)
+            })
             .collect::<Vec<_>>();
         let worker_total = dispatches_by_worker.iter().sum::<u64>();
         let migrated_dispatches = dispatches_by_worker.iter().skip(1).sum::<u64>();
-        let workers_served = dispatches_by_worker.iter().filter(|count| **count > 0).count();
-        let minimum_worker_dispatches = dispatches_by_worker.iter().copied().min().unwrap_or_default();
-        let maximum_worker_dispatches = dispatches_by_worker.iter().copied().max().unwrap_or_default();
+        let workers_served = dispatches_by_worker
+            .iter()
+            .filter(|count| **count > 0)
+            .count();
+        let minimum_worker_dispatches = dispatches_by_worker
+            .iter()
+            .copied()
+            .min()
+            .unwrap_or_default();
+        let maximum_worker_dispatches = dispatches_by_worker
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or_default();
         if worker_total != TASK_COUNT as u64
             || migrated_dispatches == 0
             || workers_served < 2
