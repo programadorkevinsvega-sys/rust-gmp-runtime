@@ -20,9 +20,9 @@ const COMMAND_QUEUE_CAPACITY: usize = 1;
 
 /// A worker-owned FIFO deque plus its concurrent multi-producer ingress.
 pub(super) struct WorkerRunQueue {
-    pub(in crate::machine) local: LocalDeque<DispatchTask>,
-    pub(in crate::machine) injector: Arc<Injector<DispatchTask>>,
-    pub(in crate::machine) stealer: Stealer<DispatchTask>,
+    pub(super) local: LocalDeque<DispatchTask>,
+    pub(super) injector: Arc<Injector<DispatchTask>>,
+    stealer: Stealer<DispatchTask>,
 }
 
 impl WorkerRunQueue {
@@ -30,6 +30,20 @@ impl WorkerRunQueue {
         let local = LocalDeque::new_fifo();
         let stealer = local.stealer();
         Self { local, injector: Arc::new(Injector::new()), stealer }
+    }
+}
+
+
+/// Peer-stealer topology shared with every native worker.
+pub(super) struct WorkerTopology {
+    pub(super) stealers: Vec<Stealer<DispatchTask>>,
+}
+
+impl WorkerTopology {
+    pub(super) fn from_queues(queues: &[WorkerRunQueue]) -> Self {
+        Self {
+            stealers: queues.iter().map(|queue| queue.stealer.clone()).collect(),
+        }
     }
 }
 
