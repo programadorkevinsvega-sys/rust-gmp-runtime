@@ -9,7 +9,7 @@ use super::error::MachineError;
 use super::identity::MachineId;
 use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
-use super::worker::{Worker, WorkerRunQueue};
+use super::worker::{Worker, WorkerRunQueue, WorkerTopology};
 
 /// Owns native worker threads and their command/lifecycle state.
 ///
@@ -41,7 +41,7 @@ impl MachineManager {
             workers: Vec::with_capacity(worker_count),
         };
         let queues = (0..worker_count).map(|_| WorkerRunQueue::new()).collect::<Vec<_>>();
-        let stealers = queues.iter().map(|queue| queue.stealer.clone()).collect::<Vec<_>>();
+        let topology = WorkerTopology::from_queues(&queues);
         let (wake_channels, wake_signals) = Worker::create_wake_channels(worker_count);
         for (index, (queue, channel)) in queues.into_iter().zip(wake_channels).enumerate() {
             let id = MachineId::new(index);
@@ -49,7 +49,7 @@ impl MachineManager {
                 id,
                 Arc::clone(&bootstrap),
                 queue,
-                stealers.clone(),
+                WorkerTopology { stealers: topology.stealers.clone() },
                 channel,
                 Arc::clone(&wake_signals),
             ) {
