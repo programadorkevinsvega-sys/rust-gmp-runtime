@@ -9,7 +9,7 @@ use super::error::MachineError;
 use super::identity::MachineId;
 use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
-use super::worker::{Worker, WorkerRunQueue};
+use super::worker::Worker;
 
 /// Owns native worker threads and their command/lifecycle state.
 ///
