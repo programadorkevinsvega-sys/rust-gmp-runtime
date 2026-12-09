@@ -1,8 +1,8 @@
 use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 use crossbeam_deque::{Injector, Steal, Stealer, Worker as LocalDeque};
 use std::cell::Cell;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use crate::machine::ReusableReceiver;
 
