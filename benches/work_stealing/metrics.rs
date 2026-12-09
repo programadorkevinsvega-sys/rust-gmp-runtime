@@ -66,7 +66,9 @@ fn print_shared(
     println!(
         "work_stealing_shared_queue_metrics scenario={scenario} sample={sample} queue={queue} lock_acquisitions={} lock_contended={} lock_wait_ns={} push_ops={} push_ns={} pop_ops={} pop_ns={}",
         after.acquisitions.saturating_sub(before.acquisitions),
-        after.contended_acquisitions.saturating_sub(before.contended_acquisitions),
+        after
+            .contended_acquisitions
+            .saturating_sub(before.contended_acquisitions),
         after.wait_ns_total.saturating_sub(before.wait_ns_total),
         after.push_operations.saturating_sub(before.push_operations),
         after.push_ns_total.saturating_sub(before.push_ns_total),
