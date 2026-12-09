@@ -43,6 +43,10 @@ name = "stackful_yield_resume"
 harness = false
 
 [[bench]]
+name = "stackful_ping_pong"
+harness = false
+
+[[bench]]
 name = "stackful_suspension_scale"
 harness = false
 
