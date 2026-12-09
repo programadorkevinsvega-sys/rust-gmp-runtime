@@ -95,44 +95,40 @@ impl Scheduler {
     /// Blocks the calling thread while idle and dispatches work as producers
     /// publish it. Returns after coordinated shutdown closes admission.
     ///
-    /// The Scheduler lifecycle mutex gates both the empty-queue check and
-    /// producer publication. Waiting atomically releases that mutex, so a
-    /// publication cannot occur between the final empty check and sleeping
-    /// without also notifying this condition variable.
+    /// A dedicated notification mutex is shared by publishers and this wait
+    /// path. The pump rechecks closure, wake-pending state and queue depth while
+    /// holding it; publishers acquire the same mutex before notifying. This
+    /// closes the notify-before-park window without nesting the scheduler
+    /// lifecycle lock with Routine lifecycle locks.
     ///
     /// This method uses the caller as the scheduling pump; it does not create
     /// a background coordinator thread. Machine workers independently block
     /// on their command receivers while idle.
     ///
     /// # Errors
-    /// Returns an error if queue selection, dispatch, or lifecycle
-    /// synchronization fails.
+    /// Returns an error if queue selection, dispatch, or synchronization fails.
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
         loop {
             self.process_wakeups()?;
-            let lifecycle = self
-                .lifecycle
-                .lock()
-                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            if lifecycle.closed {
+            if self.wake_closed.load(std::sync::atomic::Ordering::Acquire) {
                 return Ok(());
             }
-            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire) {
-                drop(lifecycle);
-                continue;
+
+            let wake_guard = self.work_lock.lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            if self.wake_closed.load(std::sync::atomic::Ordering::Acquire) {
+                drop(wake_guard);
+                return Ok(());
             }
-            if self.queued_len()? == 0 {
-                let lifecycle = self
-                    .work_available
-                    .wait(lifecycle)
+            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire)
+                || self.queued_len()? == 0
+            {
+                let wake_guard = self.work_available.wait(wake_guard)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-                if lifecycle.closed {
-                    return Ok(());
-                }
-                drop(lifecycle);
+                drop(wake_guard);
                 continue;
             }
-            drop(lifecycle);
+            drop(wake_guard);
             match self.run_until_idle(usize::MAX) {
                 Ok(_) => {}
                 Err(SchedulerError::Shutdown) => return Ok(()),
