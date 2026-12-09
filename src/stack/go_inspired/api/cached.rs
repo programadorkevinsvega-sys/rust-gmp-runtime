@@ -1,4 +1,5 @@
 use super::*;
+use super::super::slot::LOCAL_FREE;
 
 impl GoInspiredStackManager {
     /// Allocates from an explicit local cache, refilling it in batches as needed.
@@ -36,6 +37,6 @@ impl GoInspiredStackManager {
             AtomicMetrics::subtract(&self.inner.metrics.local_free_slots, 1)?;
             token
         };
-        self.inner.activate(token, local_free_state())
+        self.inner.activate(token, LOCAL_FREE)
     }
 }
