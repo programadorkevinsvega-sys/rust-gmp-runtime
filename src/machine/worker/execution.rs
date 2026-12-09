@@ -95,6 +95,9 @@ fn worker_loop(
                     execute_task(task, id, control, thread_id, machine_tls_id)?;
                     dispatched += 1;
                 }
+                if dispatched == DISPATCH_QUANTUM && !local.is_empty() {
+                    notify_peer_stealers(id, wake_signals);
+                }
                 if dispatched == DISPATCH_QUANTUM
                     && (!local.is_empty() || !injector.is_empty())
                     && !wake_pending.swap(true, Ordering::AcqRel)
@@ -156,7 +159,7 @@ fn take_next_task(
         }
         for _ in 0..3 {
             control.record_steal_attempt();
-            match stealers[victim].steal() {
+            match stealers[victim].steal_batch_and_pop(local) {
                 Steal::Success(task) => {
                     control.record_steal_success();
                     *steal_cursor = (victim + 1) % count;
