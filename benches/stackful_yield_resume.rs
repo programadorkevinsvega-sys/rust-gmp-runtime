@@ -12,7 +12,9 @@ mod resume_report;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
 
-use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile};
+use resume_metrics::{
+    ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile,
+};
 use std::error::Error;
 use std::hint::black_box;
 use std::sync::atomic::Ordering;
