@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 #[path = "counting_allocator.rs"]
 mod counting_allocator;
 
