@@ -95,6 +95,40 @@ impl<T> Drop for ReusableSender<T> {
 }
 
 impl<T> ReusableReceiver<T> {
+    /// Receives a value after a bounded busy-spin, then parks on the condition variable.
+    ///
+    /// Spinning is deliberately bounded and configured by the worker. The final
+    /// empty check and Condvar wait happen while holding the same mutex used by
+    /// senders, closing the wake-before-park window.
+    pub(crate) fn recv_with_spin(&self, spin_iterations: usize) -> Result<T, RecvError> {
+        for _ in 0..spin_iterations {
+            match self.shared.state.try_lock() {
+                Ok(mut state) => {
+                    if let Some(value) = state.queue.pop_front() {
+                        self.shared.not_full.notify_one();
+                        return Ok(value);
+                    }
+                    if state.closed {
+                        return Err(RecvError);
+                    }
+                }
+                Err(std::sync::TryLockError::Poisoned(error)) => {
+                    let mut state = error.into_inner();
+                    if let Some(value) = state.queue.pop_front() {
+                        self.shared.not_full.notify_one();
+                        return Ok(value);
+                    }
+                    if state.closed {
+                        return Err(RecvError);
+                    }
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {}
+            }
+            std::hint::spin_loop();
+        }
+        self.recv()
+    }
+
     pub(crate) fn recv(&self) -> Result<T, RecvError> {
         let mut state = lock_state(&self.shared);
         loop {
