@@ -1,12 +1,12 @@
-use super::{QueueInner, WorkQueue};
 use super::super::QueueError;
 use super::super::metrics::QueueLockMetrics;
+use super::{QueueInner, WorkQueue};
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 use std::time::Instant;
 
 impl WorkQueue {
-fn lock_inner(&self) -> Result<MutexGuard<'_, QueueInner>, QueueError> {
+    pub(super) fn lock_inner(&self) -> Result<MutexGuard<'_, QueueInner>, QueueError> {
         match self.inner.try_lock() {
             Ok(guard) => {
                 self.lock_acquisitions.fetch_add(1, Ordering::Relaxed);
@@ -28,8 +28,8 @@ fn lock_inner(&self) -> Result<MutexGuard<'_, QueueInner>, QueueError> {
             }
         }
     }
-
-/// Returns the current queue length.
+    
+    /// Returns the current queue length.
     ///
     /// # Errors
     /// Returns LockPoisoned if the queue mutex is poisoned.
@@ -43,8 +43,8 @@ fn lock_inner(&self) -> Result<MutexGuard<'_, QueueInner>, QueueError> {
     pub fn is_empty(&self) -> Result<bool, QueueError> {
         self.len().map(|len| len == 0)
     }
-
-/// Returns cumulative lock contention and wait-time measurements.
+    
+    /// Returns cumulative lock contention and wait-time measurements.
     pub fn lock_metrics_snapshot(&self) -> QueueLockMetrics {
         QueueLockMetrics {
             acquisitions: self.lock_acquisitions.load(Ordering::Relaxed),
@@ -68,7 +68,7 @@ fn lock_inner(&self) -> Result<MutexGuard<'_, QueueInner>, QueueError> {
             steal_ns_total: 0,
         }
     }
-
+    
     /// Returns the configured maximum number of items.
     pub fn capacity(&self) -> usize {
         self.capacity.get()
