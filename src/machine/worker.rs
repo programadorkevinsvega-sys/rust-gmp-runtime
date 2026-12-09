@@ -202,12 +202,6 @@ impl Worker {
             .command_gate
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.control.is_stopping()? {
-            return Err(MachineError::WorkerChannelClosed {
-                machine_id: self.id,
-                message: "worker is stopping".into(),
-            });
-        }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
         self.injector.push(task);
         if let Err(error) = self.notify_target_and_peer() {
@@ -228,12 +222,6 @@ impl Worker {
             .command_gate
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if self.control.is_stopping()? {
-            return Err(MachineError::WorkerChannelClosed {
-                machine_id: self.id,
-                message: "worker is stopping".into(),
-            });
-        }
         self.injector.push(DispatchTask::new_continuation(
             self.id,
             routine,
