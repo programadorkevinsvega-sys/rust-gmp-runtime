@@ -148,3 +148,65 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
     );
     Ok(())
 }
+
+
+#[test]
+fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn Error>> {
+    const NESTED_TASKS: usize = 96;
+    let manager = Arc::new(MachineManager::start(3, Arc::new(NoopBootstrap))?);
+    let stacks = Arc::new(crate::stack::StackManager::new(
+        crate::stack::StackConfig::new(32 * 1024)?,
+    )?);
+    let nested_handles = Arc::new(std::sync::Mutex::new(Vec::with_capacity(NESTED_TASKS)));
+
+    let outer = new_routine(&stacks)?;
+    outer.publish()?;
+    let outer_permit = outer.try_start()?;
+    let worker_manager = Arc::clone(&manager);
+    let worker_stacks = Arc::clone(&stacks);
+    let worker_handles = Arc::clone(&nested_handles);
+    let outer_handle = manager.dispatch_claimed_to(
+        MachineId::new(0),
+        outer,
+        outer_permit,
+        move || {
+            for _ in 0..NESTED_TASKS {
+                let routine = Routine::new(&worker_stacks, RoutineMetadata::new())
+                    .expect("nested routine construction");
+                routine.publish().expect("nested routine publication");
+                let permit = routine.try_start().expect("nested routine claim");
+                let handle = worker_manager.dispatch_claimed_to(
+                    MachineId::new(0),
+                    routine,
+                    permit,
+                    || {},
+                ).expect("nested worker dispatch");
+                worker_handles.lock().expect("nested handle registry").push(handle);
+            }
+        },
+    )?;
+
+    outer_handle.join()?;
+    let handles = {
+        let mut handles = nested_handles.lock()
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        std::mem::take(&mut *handles)
+    };
+    assert_eq!(handles.len(), NESTED_TASKS);
+    for handle in handles {
+        handle.join()?;
+    }
+
+    let snapshots = manager.machines()?;
+    let steal_attempts = snapshots.iter().map(|snapshot| snapshot.steal_attempts).sum::<u64>();
+    let steals = snapshots.iter().map(|snapshot| snapshot.steal_successes).sum::<u64>();
+    let local_pops = snapshots.iter().map(|snapshot| snapshot.local_queue_pops).sum::<u64>();
+    assert!(steal_attempts >= steals);
+    assert!(steals > 0, "workers must execute tasks stolen from a peer runqueue");
+    assert!(local_pops > 0, "owner must pop tasks from its own runqueue");
+    assert_eq!(
+        snapshots.iter().map(|snapshot| snapshot.completed_dispatches).sum::<u64>(),
+        (NESTED_TASKS + 1) as u64,
+    );
+    Ok(())
+}
