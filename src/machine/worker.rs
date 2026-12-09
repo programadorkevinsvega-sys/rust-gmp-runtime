@@ -18,7 +18,8 @@ mod dispatch;
 mod execution;
 
 pub(super) use control::WorkerControl;
-use dispatch::{DispatchTask, WorkerCommand, WorkerRunQueue, WorkerWakeChannel, WorkerWakeSignal, command_channel};
+pub(super) use dispatch::{WorkerRunQueue, WorkerWakeChannel, WorkerWakeSignal};
+use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
 #[derive(Debug)]
 pub(super) struct Worker {
@@ -53,6 +54,7 @@ impl Worker {
         let thread_control = Arc::clone(&control);
         let injector = Arc::clone(&queue.injector);
         let thread_injector = Arc::clone(&queue.injector);
+        let self_wake = channel.sender.clone();
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
@@ -65,6 +67,7 @@ impl Worker {
                     thread_injector,
                     stealers,
                     channel.pending,
+                    self_wake,
                 )
             })
             .map_err(|source| MachineError::ThreadSpawn {
