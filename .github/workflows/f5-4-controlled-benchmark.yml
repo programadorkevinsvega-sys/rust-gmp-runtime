@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: f5-4-hosted-scheduler-benchmark
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
