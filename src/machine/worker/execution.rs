@@ -29,8 +29,16 @@ pub(super) fn run_worker(
     wake_signals: Arc<Vec<WorkerWakeSignal>>,
 ) -> Result<(), MachineError> {
     let result = worker_loop(
-        id, bootstrap.as_ref(), &control, commands, &mut local,
-        &injector, &stealers, &wake_pending, &self_wake, &wake_signals,
+        id,
+        bootstrap.as_ref(),
+        &control,
+        commands,
+        &mut local,
+        &injector,
+        &stealers,
+        &wake_pending,
+        &self_wake,
+        &wake_signals,
     );
     if let Err(error) = &result {
         control.mark_failed(error.to_string())?;
@@ -62,7 +70,9 @@ fn worker_loop(
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
     let spin_iterations = std::env::var("RUST_GMP_WORKER_SPIN_ITERATIONS")
-        .ok().and_then(|value| value.parse::<usize>().ok()).unwrap_or(0);
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
     let mut steal_cursor = (id.index() + 1) % stealers.len().max(1);
 
     while let Ok(command) = commands.recv_with_spin(spin_iterations) {
@@ -72,7 +82,13 @@ fn worker_loop(
                 let mut dispatched = 0usize;
                 while dispatched < DISPATCH_QUANTUM {
                     let Some(task) = take_next_task(
-                        id, local, injector, stealers, &mut steal_cursor, control, wake_signals,
+                        id,
+                        local,
+                        injector,
+                        stealers,
+                        &mut steal_cursor,
+                        control,
+                        wake_signals,
                     ) else {
                         break;
                     };
@@ -94,8 +110,13 @@ fn worker_loop(
     let receive_metrics = commands.metrics_snapshot();
     eprintln!(
         "worker_receive_metrics machine={} spin_iterations_configured={} spin_attempts={} spin_hits={} park_calls={} park_wait_ns={} wake_notifications={}",
-        id.index(), spin_iterations, receive_metrics.spin_attempts, receive_metrics.spin_hits,
-        receive_metrics.park_calls, receive_metrics.park_wait_ns, receive_metrics.wake_notifications,
+        id.index(),
+        spin_iterations,
+        receive_metrics.spin_attempts,
+        receive_metrics.spin_hits,
+        receive_metrics.park_calls,
+        receive_metrics.park_wait_ns,
+        receive_metrics.wake_notifications,
     );
     drop(binding);
     control.mark_terminated()?;
@@ -199,10 +220,15 @@ fn execute_routine(
     control: &WorkerControl,
 ) -> Result<Result<RoutineDispatchOutcome, RoutineRunError>, MachineError> {
     let routine = task.routine().clone();
-    let permit = task.take_permit().ok_or_else(|| MachineError::WorkerFailed {
-        machine_id,
-        message: format!("dispatch for routine {} arrived without an execution permit", routine.id().get()),
-    })?;
+    let permit = task
+        .take_permit()
+        .ok_or_else(|| MachineError::WorkerFailed {
+            machine_id,
+            message: format!(
+                "dispatch for routine {} arrived without an execution permit",
+                routine.id().get()
+            ),
+        })?;
     control.mark_running(routine.id())?;
     let entry = task.take_entry();
     #[cfg(feature = "allocation-instrumentation")]
@@ -224,7 +250,10 @@ fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
     CURRENT_MACHINE_ID.with(|current| match current.get() {
         Some(previous) => Err(MachineError::WorkerFailed {
             machine_id: id,
-            message: format!("worker thread already registered as Machine {}", previous.index()),
+            message: format!(
+                "worker thread already registered as Machine {}",
+                previous.index()
+            ),
         }),
         None => {
             current.set(Some(id));
