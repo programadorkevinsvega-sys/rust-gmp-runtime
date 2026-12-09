@@ -11,7 +11,7 @@ mod resume_report;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
 
-use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, percentile};
+use resume_metrics::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile};
 use std::error::Error;
 use std::hint::black_box;
 use std::sync::atomic::Ordering;
@@ -108,6 +108,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
 
         let stack_syscall_baseline = manager.metrics()?;
+        let baseline = StackMetricsBaseline {
+            allocations: stack_allocation_baseline,
+            mmap_calls: stack_syscall_baseline.mmap_calls,
+            mprotect_calls: stack_syscall_baseline.mprotect_calls,
+        };
         let ns_per_resume_sample = resume_metrics::measure_sample(
             &scheduler,
             &manager,
@@ -115,9 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             routines,
             sample,
             YIELDS_PER_ROUTINE,
-            stack_allocation_baseline,
-            stack_syscall_baseline.mmap_calls,
-            stack_syscall_baseline.mprotect_calls,
+            baseline,
         )?;
         ns_per_resume.push(ns_per_resume_sample);
 
