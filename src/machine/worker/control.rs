@@ -1,5 +1,5 @@
 use std::sync::{Condvar, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::ThreadId;
 
 use super::super::error::MachineError;
@@ -23,6 +23,7 @@ pub(in crate::machine) struct WorkerControl {
     id: MachineId,
     status: Mutex<WorkerStatus>,
     changed: Condvar,
+    accepting: AtomicBool,
     local_queue_pops: AtomicU64,
     injector_batches: AtomicU64,
     steal_attempts: AtomicU64,
@@ -43,6 +44,7 @@ impl WorkerControl {
                 completed_dispatches: 0,
             }),
             changed: Condvar::new(),
+            accepting: AtomicBool::new(true),
             local_queue_pops: AtomicU64::new(0),
             injector_batches: AtomicU64::new(0),
             steal_attempts: AtomicU64::new(0),
@@ -88,6 +90,7 @@ impl WorkerControl {
     }
 
     pub(super) fn mark_failed(&self, message: String) -> Result<(), MachineError> {
+        self.accepting.store(false, Ordering::Release);
         let mut status = self.lock()?;
         status.state = MachineState::Failed { message };
         self.changed.notify_all();
@@ -95,6 +98,7 @@ impl WorkerControl {
     }
 
     pub(super) fn mark_terminated(&self) -> Result<(), MachineError> {
+        self.accepting.store(false, Ordering::Release);
         let mut status = self.lock()?;
         status.state = MachineState::Terminated;
         self.changed.notify_all();
@@ -135,17 +139,11 @@ impl WorkerControl {
     }
 
     pub(super) fn is_stopping(&self) -> Result<bool, MachineError> {
-        let status = self.lock()?;
-        Ok(
-            status.stop_requested
-                || matches!(
-                    &status.state,
-                    MachineState::Stopping | MachineState::Terminated | MachineState::Failed { .. }
-                ),
-        )
+        Ok(!self.accepting.load(Ordering::Acquire))
     }
 
     pub(super) fn request_stop(&self) -> Result<bool, MachineError> {
+        self.accepting.store(false, Ordering::Release);
         let mut status = match self.status.lock() {
             Ok(status) => status,
             Err(error) => {
