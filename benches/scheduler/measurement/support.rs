@@ -114,5 +114,11 @@ pub(super) fn lock_metrics_delta(
             .saturating_sub(before.contended_acquisitions),
         wait_ns_total: after.wait_ns_total.saturating_sub(before.wait_ns_total),
         wait_ns_max: after.wait_ns_max,
+        push_operations: after.push_operations.saturating_sub(before.push_operations),
+        pop_operations: after.pop_operations.saturating_sub(before.pop_operations),
+        steal_operations: after.steal_operations.saturating_sub(before.steal_operations),
+        push_ns_total: after.push_ns_total.saturating_sub(before.push_ns_total),
+        pop_ns_total: after.pop_ns_total.saturating_sub(before.pop_ns_total),
+        steal_ns_total: after.steal_ns_total.saturating_sub(before.steal_ns_total),
     }
 }
