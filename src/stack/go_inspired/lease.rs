@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::cache::{ProcessorStackCache, record_failure};
 use super::manager::Inner;
-use super::slot::SlotToken;
 use super::slot::LIVE;
+use super::slot::SlotToken;
 
 /// RAII lease to one stable-address slot owned by the Go-inspired manager.
 pub struct GoInspiredStack {
