@@ -36,7 +36,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         "stackful_memory_cycles backend=GoInspired cycles={CYCLES} routines_per_cycle={routines_per_cycle} requested_stack_bytes={stack_bytes} effective_stack_bytes={} workers={WORKERS} baseline={baseline:?}",
         manager.stack_size()
     );
-
     let mut previous_post_purge = baseline;
     for cycle in 1..=CYCLES {
         let cycle_started = Instant::now();
@@ -48,7 +47,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
         let mut live_routines = Vec::with_capacity(routines_per_cycle);
         let mut completions = Vec::with_capacity(routines_per_cycle);
-
         for _ in 0..routines_per_cycle {
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
             routine.publish()?;
@@ -64,7 +62,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             scheduler.submit(item)?;
             live_routines.push(routine);
         }
-
         let suspended_dispatches = scheduler.run_until_idle(routines_per_cycle)?;
         let waiting = live_routines
             .iter()
