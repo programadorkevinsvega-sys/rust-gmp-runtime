@@ -12,7 +12,9 @@ mod vma_snapshot;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig};
+use rust_gmp_runtime::stack::{
+    GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig,
+};
 const ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
@@ -160,9 +162,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         } else {
             "vma_cycle_comparison=baseline_unavailable".to_owned()
         };
-        let rss_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.rss_kib, mem_after_libc.rss_kib));
-        let pss_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.pss_kib, mem_after_libc.pss_kib));
-        let vmsize_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.virtual_kib, mem_after_libc.virtual_kib));
+        let rss_growth = previous_post_purge
+            .and_then(|p| memory_cycle_validation::growth(p.rss_kib, mem_after_libc.rss_kib));
+        let pss_growth = previous_post_purge
+            .and_then(|p| memory_cycle_validation::growth(p.pss_kib, mem_after_libc.pss_kib));
+        let vmsize_growth = previous_post_purge.and_then(|p| {
+            memory_cycle_validation::growth(p.virtual_kib, mem_after_libc.virtual_kib)
+        });
         previous_post_purge = Some(mem_after_libc);
         previous_vma_path = Some(libc_path.clone());
         println!(
@@ -179,7 +185,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             started.elapsed().as_nanos()
         );
         memory_cycle_validation::ensure_post_warmup_growth(
-            cycle, CYCLES, rss_growth, pss_growth, vmsize_growth,
+            cycle,
+            CYCLES,
+            rss_growth,
+            pss_growth,
+            vmsize_growth,
         )?;
         if resumed != count
             || after_pressure_trim.active_stacks != 0
