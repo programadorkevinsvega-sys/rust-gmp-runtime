@@ -41,7 +41,7 @@ impl MachineManager {
             workers: Vec::with_capacity(worker_count),
         };
         let queues = (0..worker_count).map(|_| WorkerRunQueue::new()).collect::<Vec<_>>();
-        let topology = WorkerTopology::from_queues(&queues);
+        let topology = Worker::create_topology(&queues);
         let (wake_channels, wake_signals) = Worker::create_wake_channels(worker_count);
         for (index, (queue, channel)) in queues.into_iter().zip(wake_channels).enumerate() {
             let id = MachineId::new(index);
@@ -49,7 +49,7 @@ impl MachineManager {
                 id,
                 Arc::clone(&bootstrap),
                 queue,
-                WorkerTopology { stealers: topology.stealers.clone() },
+                topology.clone(),
                 channel,
                 Arc::clone(&wake_signals),
             ) {
