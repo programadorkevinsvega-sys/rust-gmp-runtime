@@ -1,8 +1,8 @@
 use crate::machine::ReusableSender;
 use crossbeam_deque::{Injector, Steal};
 use std::panic::UnwindSafe;
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
@@ -18,7 +18,9 @@ mod dispatch;
 mod execution;
 
 pub(super) use control::WorkerControl;
-pub(super) use dispatch::{WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal};
+pub(super) use dispatch::{
+    WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal,
+};
 use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
 pub(super) struct Worker {
@@ -40,12 +42,17 @@ impl Worker {
         WorkerTopology::from_queues(queues)
     }
 
-    pub(super) fn create_wake_channels(count: usize) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
+    pub(super) fn create_wake_channels(
+        count: usize,
+    ) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
         let channels = (0..count).map(|_| command_channel()).collect::<Vec<_>>();
-        let signals = channels.iter().map(|channel| WorkerWakeSignal {
-            sender: channel.sender.clone(),
-            pending: Arc::clone(&channel.pending),
-        }).collect::<Vec<_>>();
+        let signals = channels
+            .iter()
+            .map(|channel| WorkerWakeSignal {
+                sender: channel.sender.clone(),
+                pending: Arc::clone(&channel.pending),
+            })
+            .collect::<Vec<_>>();
         (channels, Arc::new(signals))
     }
 
@@ -107,15 +114,21 @@ impl Worker {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
         }
-        let _gate = self.command_gate.write()
+        let _gate = self
+            .command_gate
+            .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.commands.send(WorkerCommand::Stop)
-            .map_err(|error| MachineError::WorkerChannelClosed {
-                machine_id: self.id,
-                message: format!("worker stop notification failed: {}", match error.0 {
+        self.commands
+            .send(WorkerCommand::Stop)
+            .map_err(|error| {
+                let message = match error.0 {
                     WorkerCommand::Wake => "unexpected wake command returned",
                     WorkerCommand::Stop => "unexpected stop command returned",
-                }),
+                };
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: format!("worker stop notification failed: {message}"),
+                }
             })
     }
 
@@ -151,7 +164,9 @@ impl Worker {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        let _gate = self.command_gate.read()
+        let _gate = self
+            .command_gate
+            .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.control.is_stopping()? {
             return Err(MachineError::WorkerChannelClosed {
@@ -175,7 +190,9 @@ impl Worker {
         permit: crate::routine::ExecutionPermit,
         completion: ReusableSender<crate::machine::DispatchEvent>,
     ) -> Result<(), MachineError> {
-        let _gate = self.command_gate.read()
+        let _gate = self
+            .command_gate
+            .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.control.is_stopping()? {
             return Err(MachineError::WorkerChannelClosed {
@@ -183,7 +200,12 @@ impl Worker {
                 message: "worker is stopping".into(),
             });
         }
-        self.injector.push(DispatchTask::new_continuation(self.id, routine, permit, completion));
+        self.injector.push(DispatchTask::new_continuation(
+            self.id,
+            routine,
+            permit,
+            completion,
+        ));
         if let Err(error) = self.notify_all_workers() {
             self.discard_injected_work();
             return Err(error);
@@ -221,7 +243,8 @@ impl Worker {
 
 impl std::fmt::Debug for Worker {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("Worker")
+        formatter
+            .debug_struct("Worker")
             .field("id", &self.id)
             .field("control", &self.control)
             .field("joinable", &self.join.is_some())
