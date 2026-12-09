@@ -1,9 +1,7 @@
 #[path = "counting_allocator.rs"]
 mod counting_allocator;
 
-pub use counting_allocator::{
-    ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, configure_allocation_counting,
-};
+pub use counting_allocator::*;
 
 /// Resets per-process allocation measurements before the migration benchmark.
 pub fn reset() {
