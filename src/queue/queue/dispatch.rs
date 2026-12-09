@@ -1,6 +1,8 @@
 use super::super::{QueueError, WorkItem};
 use super::WorkQueue;
 use std::sync::atomic::Ordering;
+#[cfg(feature = "scheduler-instrumentation")]
+use std::time::Instant;
 
 impl WorkQueue {
     /// Removes the oldest item and releases its duplicate-index entry.
