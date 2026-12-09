@@ -44,4 +44,12 @@ pub struct MachineSnapshot {
     pub wake_transitions: u64,
     /// Number of completed Routine dispatches.
     pub completed_dispatches: u64,
+    /// Number of tasks removed by the owning worker from its local deque.
+    pub local_queue_pops: u64,
+    /// Number of successful batches moved from the external injector.
+    pub injector_batches: u64,
+    /// Number of attempts to steal from peer workers.
+    pub steal_attempts: u64,
+    /// Number of tasks successfully stolen from peer workers.
+    pub steal_successes: u64,
 }
