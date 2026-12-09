@@ -38,9 +38,9 @@ impl WorkQueue {
     /// # Errors
     /// Returns LockPoisoned or InvariantViolation.
     pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
+        let mut inner = self.lock_inner()?;
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
-        let mut inner = self.lock_inner()?;
         let Some(back) = inner.items.back() else {
             return Ok(None);
         };
