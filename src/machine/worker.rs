@@ -117,6 +117,10 @@ impl Worker {
         self.control.snapshot()
     }
 
+    pub(super) fn is_accepting(&self) -> Result<bool, MachineError> {
+        Ok(!self.control.is_stopping()?)
+    }
+
     pub(super) fn request_stop(&self) -> Result<(), MachineError> {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
