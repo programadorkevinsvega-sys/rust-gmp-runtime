@@ -68,8 +68,6 @@ impl WorkQueue {
     /// Returns the original item with a reason for non-Runnable state, duplicate
     /// identity, capacity overflow, lifecycle inspection failure, or poisoned lock.
     pub fn try_push(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        #[cfg(feature = "scheduler-instrumentation")]
-        let operation_started = Instant::now();
         let id = item.routine_id();
         let state = match item.routine().state() {
             Ok(state) => state,
@@ -113,6 +111,8 @@ impl WorkQueue {
                 ));
             }
         };
+        #[cfg(feature = "scheduler-instrumentation")]
+        let operation_started = Instant::now();
         if inner.ids.contains(&id) {
             return Err(RejectedWorkItem::new(
                 QueueError::DuplicateRoutine(id),
