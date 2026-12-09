@@ -84,6 +84,18 @@ impl Scheduler {
             workers.completed_dispatches = workers
                 .completed_dispatches
                 .saturating_add(machine.completed_dispatches);
+            workers.local_queue_pops = workers
+                .local_queue_pops
+                .saturating_add(machine.local_queue_pops);
+            workers.injector_batches = workers
+                .injector_batches
+                .saturating_add(machine.injector_batches);
+            workers.steal_attempts = workers
+                .steal_attempts
+                .saturating_add(machine.steal_attempts);
+            workers.steal_successes = workers
+                .steal_successes
+                .saturating_add(machine.steal_successes);
             match &machine.state {
                 MachineState::Starting => workers.starting += 1,
                 MachineState::Idle => workers.parked += 1,
