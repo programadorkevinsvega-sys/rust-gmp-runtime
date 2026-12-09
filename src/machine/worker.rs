@@ -2,7 +2,7 @@ use crate::machine::ReusableSender;
 use crossbeam_deque::{Injector, Stealer};
 use std::panic::UnwindSafe;
 use std::sync::{Arc, RwLock};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
