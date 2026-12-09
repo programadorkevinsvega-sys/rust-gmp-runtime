@@ -41,7 +41,7 @@ pub fn measure_sample(
     }
     let expected_dispatches = routines * (yields_per_routine + 1);
     let total_resumes = routines * yields_per_routine;
-    let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    let resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
     let _trace_requested = allocation_trace_requested();
     let cpu_hz = cpu::clock_ticks_per_second();
     let cpu_before = cpu::ticks();
