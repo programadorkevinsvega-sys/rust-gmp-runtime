@@ -145,9 +145,16 @@ fn run_scenario(
             .collect::<Vec<_>>();
         let worker_total = dispatches_by_worker.iter().sum::<u64>();
         let migrated_dispatches = dispatches_by_worker.iter().skip(1).sum::<u64>();
-        if worker_total != TASK_COUNT as u64 || migrated_dispatches == 0 {
+        let workers_served = dispatches_by_worker.iter().filter(|count| **count > 0).count();
+        let minimum_worker_dispatches = dispatches_by_worker.iter().copied().min().unwrap_or_default();
+        let maximum_worker_dispatches = dispatches_by_worker.iter().copied().max().unwrap_or_default();
+        if worker_total != TASK_COUNT as u64
+            || migrated_dispatches == 0
+            || workers_served < 2
+            || (name == "balanced" && workers_served != WORKERS)
+        {
             return Err(format!(
-                "{name} sample {sample}: dispatches_by_worker={dispatches_by_worker:?}, migrated_dispatches={migrated_dispatches}, expected all tasks to be dispatched and at least one to migrate away from the admission workers"
+                "{name} sample {sample}: dispatches_by_worker={dispatches_by_worker:?}, migrated_dispatches={migrated_dispatches}, workers_served={workers_served}, expected all tasks dispatched, no worker starvation and balanced load served by all workers"
             ).into());
         }
         if dispatched != TASK_COUNT
@@ -168,7 +175,7 @@ fn run_scenario(
         total_steal_failures = total_steal_failures.saturating_add(steal_failed);
         elapsed.push(duration);
         println!(
-            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} scheduler_steals={} scheduler_steal_attempted={} scheduler_steal_successful={} scheduler_steal_failed={} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} scheduler_steals={} scheduler_steal_attempted={} scheduler_steal_successful={} scheduler_steal_failed={} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} workers_served={workers_served} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
