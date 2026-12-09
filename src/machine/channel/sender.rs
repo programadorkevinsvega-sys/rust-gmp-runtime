@@ -1,4 +1,5 @@
-use super::errors::lock_state;
+use super::errors::{lock_state, wait};
+use std::sync::atomic::Ordering;
 use super::{ReusableSender, SendError};
 use std::sync::Arc;
 
