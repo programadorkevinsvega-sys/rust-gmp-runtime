@@ -151,6 +151,10 @@ jobs:
           for attempt in 1 2 3; do
             echo "migration_stress_attempt=$attempt"
             cargo test --all-features scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stack
+            echo "worker_runqueue_steal_attempt=$attempt"
+            cargo test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue
+            echo "wake_race_attempt=$attempt"
+            cargo test --all-features wake_racing_with_wait_registration_is_published_once
           done
 
   docs:
