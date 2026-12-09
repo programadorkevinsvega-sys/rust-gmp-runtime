@@ -112,7 +112,7 @@ fn take_next_task(
     }
     match injector.steal_batch_and_pop(local) {
         Steal::Success(task) => return Some(task),
-        Steal::Retry => return local.pop(),
+        Steal::Retry => {}
         Steal::Empty => {}
     }
     if let Some(task) = local.pop() {
@@ -124,12 +124,15 @@ fn take_next_task(
         if victim == id.index() {
             continue;
         }
-        match stealers[victim].steal() {
-            Steal::Success(task) => {
-                *steal_cursor = (victim + 1) % count;
-                return Some(task);
+        for _ in 0..3 {
+            match stealers[victim].steal() {
+                Steal::Success(task) => {
+                    *steal_cursor = (victim + 1) % count;
+                    return Some(task);
+                }
+                Steal::Retry => continue,
+                Steal::Empty => break,
             }
-            Steal::Retry | Steal::Empty => {}
         }
     }
     *steal_cursor = (*steal_cursor + 1) % count;
