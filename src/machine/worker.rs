@@ -1,7 +1,7 @@
 use crate::machine::ReusableSender;
 use crossbeam_deque::{Injector, Steal};
 use std::panic::UnwindSafe;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
@@ -30,6 +30,7 @@ pub(super) struct Worker {
     command_gate: RwLock<()>,
     injector: Arc<Injector<DispatchTask>>,
     wake_signals: Arc<Vec<WorkerWakeSignal>>,
+    next_waker: AtomicUsize,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
@@ -98,6 +99,7 @@ impl Worker {
             command_gate: RwLock::new(()),
             injector,
             wake_signals,
+            next_waker: AtomicUsize::new(0),
             join: Some(join),
         })
     }
@@ -132,20 +134,40 @@ impl Worker {
             })
     }
 
-    fn notify_all_workers(&self) -> Result<(), MachineError> {
-        let mut notified = false;
-        for signal in self.wake_signals.iter() {
-            if signal.pending.swap(true, Ordering::AcqRel) {
-                notified = true;
-                continue;
-            }
-            if signal.sender.send(WorkerCommand::Wake).is_ok() {
-                notified = true;
-            } else {
-                signal.pending.store(false, Ordering::Release);
-            }
+    fn notify_worker(&self, index: usize) -> bool {
+        let Some(signal) = self.wake_signals.get(index) else {
+            return false;
+        };
+        if signal.pending.swap(true, Ordering::AcqRel) {
+            return true;
         }
-        if notified {
+        if signal.sender.send(WorkerCommand::Wake).is_ok() {
+            true
+        } else {
+            signal.pending.store(false, Ordering::Release);
+            false
+        }
+    }
+
+    fn notify_target_and_peer(&self) -> Result<(), MachineError> {
+        let worker_count = self.wake_signals.len();
+        let target_notified = self.notify_worker(self.id.index());
+        if worker_count == 1 {
+            return if target_notified {
+                Ok(())
+            } else {
+                Err(MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: "worker rejected its runqueue wake notification".into(),
+                })
+            };
+        }
+        let mut peer = self.next_waker.fetch_add(1, Ordering::Relaxed) % worker_count;
+        if peer == self.id.index() {
+            peer = (peer + 1) % worker_count;
+        }
+        let peer_notified = self.notify_worker(peer);
+        if target_notified || peer_notified {
             Ok(())
         } else {
             Err(MachineError::WorkerChannelClosed {
@@ -176,7 +198,7 @@ impl Worker {
         }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
         self.injector.push(task);
-        if let Err(error) = self.notify_all_workers() {
+        if let Err(error) = self.notify_target_and_peer() {
             self.discard_injected_work();
             drop(handle);
             return Err(error);
