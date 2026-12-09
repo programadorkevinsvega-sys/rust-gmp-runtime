@@ -58,6 +58,7 @@ impl WorkerControl {
         tls_machine_id: Option<MachineId>,
     ) -> Result<(), MachineError> {
         let mut status = self.lock()?;
+        let was_starting = matches!(&status.state, MachineState::Starting);
         if matches!(&status.state, MachineState::Running { .. }) {
             status.completed_dispatches = status.completed_dispatches.saturating_add(1);
         }
@@ -69,7 +70,9 @@ impl WorkerControl {
             status.park_transitions = status.park_transitions.saturating_add(1);
             MachineState::Idle
         };
-        self.changed.notify_all();
+        if was_starting {
+            self.changed.notify_all();
+        }
         Ok(())
     }
 
@@ -109,7 +112,6 @@ impl WorkerControl {
         let mut status = self.lock()?;
         status.wake_transitions = status.wake_transitions.saturating_add(1);
         status.state = MachineState::Running { routine_id };
-        self.changed.notify_all();
         Ok(())
     }
 
