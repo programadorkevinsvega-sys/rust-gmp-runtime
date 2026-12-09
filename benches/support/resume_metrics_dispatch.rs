@@ -49,7 +49,6 @@ pub(super) fn run_dispatches(
 
     for dispatch in 0..expected_dispatches {
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
-        #[cfg(feature = "allocation-instrumentation")]
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
         let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
         #[cfg(feature = "allocation-instrumentation")]
