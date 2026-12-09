@@ -28,7 +28,7 @@ pub(super) struct DispatchMetrics {
 pub(super) fn run_dispatches(
     scheduler: &Scheduler,
     sample: usize,
-    routines: usize,
+    _routines: usize,
     expected_dispatches: usize,
     mut resume_latency_ns: Option<Vec<u128>>,
 ) -> Result<DispatchMetrics, Box<dyn Error>> {
@@ -55,7 +55,7 @@ pub(super) fn run_dispatches(
         maybe_start_allocation_trace(
             sample,
             starts_before,
-            routines,
+            _routines,
             resumes_before,
             &mut allocation_trace_started,
         );
