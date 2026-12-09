@@ -14,12 +14,11 @@ fn worker_returns_a_yielded_continuation_without_completing_it()
     let permit = routine.try_start()?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
-    let (task, join) =
-        DispatchTask::new(MachineId::new(0), routine.clone(), permit, move || {
-            observed.fetch_add(1, Ordering::SeqCst);
-            ExecutionPermit::yield_current().expect("cooperative yield");
-            observed.fetch_add(1, Ordering::SeqCst);
-        });
+    let (task, join) = DispatchTask::new(MachineId::new(0), routine.clone(), permit, move || {
+        observed.fetch_add(1, Ordering::SeqCst);
+        ExecutionPermit::yield_current().expect("cooperative yield");
+        observed.fetch_add(1, Ordering::SeqCst);
+    });
     let control = WorkerControl::new(MachineId::new(0));
     execute_task(
         task,
