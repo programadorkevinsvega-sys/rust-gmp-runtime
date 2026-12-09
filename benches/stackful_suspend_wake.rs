@@ -2,7 +2,7 @@
 use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState, WaitReason};
