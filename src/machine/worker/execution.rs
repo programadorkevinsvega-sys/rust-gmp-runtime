@@ -176,7 +176,14 @@ fn take_next_task(
 
 fn notify_peer_stealers(id: MachineId, signals: &[WorkerWakeSignal]) {
     for (index, signal) in signals.iter().enumerate() {
-        if index == id.index() || signal.pending.swap(true, Ordering::AcqRel) {
+        if index == id.index() {
+            continue;
+        }
+        if signal.control.is_stopping().unwrap_or(true) {
+            signal.pending.store(false, Ordering::Release);
+            continue;
+        }
+        if signal.pending.swap(true, Ordering::AcqRel) {
             continue;
         }
         if signal.sender.send(WorkerCommand::Wake).is_err() {
