@@ -24,23 +24,22 @@ pub enum ProcessorState {
 #[derive(Debug)]
 struct ProcessorInner {
     owner: Option<ThreadId>,
-    queue: LocalQueue,
 }
 
-/// Logical execution capacity with synchronized queue access.
+/// Logical execution capacity with a separately synchronized ownership record
+/// and local queue. Queue operations never hold the Processor ownership mutex.
 #[derive(Debug)]
 pub struct Processor {
     id: ProcessorId,
     inner: Mutex<ProcessorInner>,
+    queue: LocalQueue,
 }
 impl Processor {
     pub(super) fn new(id: ProcessorId, queue_capacity: usize) -> Result<Self, QueueError> {
         Ok(Self {
             id,
-            inner: Mutex::new(ProcessorInner {
-                owner: None,
-                queue: LocalQueue::new(queue_capacity)?,
-            }),
+            inner: Mutex::new(ProcessorInner { owner: None }),
+            queue: LocalQueue::new(queue_capacity)?,
         })
     }
     /// Returns this Processor's pool-local identifier.
@@ -76,22 +75,12 @@ impl Processor {
             not_send: PhantomData,
         })
     }
-    /// Admits a complete routine/payload pair.
+    /// Admits a complete routine/payload pair without holding the ownership mutex.
     ///
     /// # Errors
-    /// Returns the original item and its failure reason if it is not Runnable,
-    /// duplicated, over capacity, or queue synchronization fails.
+    /// Returns the original item and its failure reason if admission fails.
     pub fn enqueue_work_item(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        let inner = match self.inner.lock() {
-            Ok(inner) => inner,
-            Err(error) => {
-                return Err(RejectedWorkItem::new(
-                    QueueError::LockPoisoned(error.to_string()),
-                    item,
-                ));
-            }
-        };
-        inner.queue.push(item)
+        self.queue.push(item)
     }
     /// Compatibility ingress for callers that only enqueue a routine.
     ///
@@ -151,9 +140,11 @@ impl ProcessorBinding<'_> {
     /// # Errors
     /// Returns an error if the caller is not the owner or queue synchronization fails.
     pub fn dequeue_work_item(&mut self) -> Result<Option<WorkItem>, ProcessorError> {
-        let inner = self.processor.lock_inner()?;
-        self.verify_owner(&inner)?;
-        inner.queue.pop().map_err(ProcessorError::Queue)
+        {
+            let inner = self.processor.lock_inner()?;
+            self.verify_owner(&inner)?;
+        }
+        self.processor.queue.pop().map_err(ProcessorError::Queue)
     }
     /// Legacy routine-only dequeue. Prefer dequeue_work_item to retain the payload.
     ///
@@ -173,7 +164,8 @@ impl ProcessorBinding<'_> {
     pub fn queue_len(&self) -> Result<usize, ProcessorError> {
         let inner = self.processor.lock_inner()?;
         self.verify_owner(&inner)?;
-        inner.queue.len().map_err(ProcessorError::Queue)
+        drop(inner);
+        self.processor.queue.len().map_err(ProcessorError::Queue)
     }
     fn verify_owner(&self, inner: &ProcessorInner) -> Result<(), ProcessorError> {
         if self.owner != thread::current().id() || inner.owner != Some(self.owner) {
