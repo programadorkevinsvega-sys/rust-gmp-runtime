@@ -101,3 +101,44 @@ fn wake_racing_with_wait_registration_is_published_once() -> Result<(), Box<dyn 
     scheduler.shutdown()?;
     Ok(())
 }
+
+
+#[test]
+fn idle_pump_cannot_miss_a_wakeup_notification() -> Result<(), Box<dyn Error>> {
+    let backend = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let scheduler = Arc::new(Scheduler::new(2, 8, 8, 8)?);
+    let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
+    routine.publish()?;
+
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = Arc::clone(&executions);
+    let mut item = WorkItem::new(routine.clone(), move || {
+        ExecutionPermit::wait_current(WaitReason::External).expect("stackful wait");
+        observed.fetch_add(1, Ordering::SeqCst);
+    });
+    let completion = item.take_completion_handle().ok_or("completion handle missing")?;
+
+    let runner_scheduler = Arc::clone(&scheduler);
+    let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
+    let waker_routine = routine.clone();
+    let waker = std::thread::spawn(move || -> Result<(), String> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match waker_routine.state().map_err(|error| error.to_string())? {
+                RoutineState::Waiting => return waker_routine.wake().map_err(|error| error.to_string()),
+                RoutineState::Dead => return Err("routine completed before entering Waiting".into()),
+                _ if Instant::now() < deadline => std::thread::yield_now(),
+                state => return Err(format!("routine did not enter Waiting; last state: {state:?}")),
+            }
+        }
+    });
+
+    scheduler.submit(item)?;
+    completion.join()?;
+    waker.join().map_err(|_| "wake thread panicked")??;
+    assert_eq!(executions.load(Ordering::SeqCst), 1);
+    assert_eq!(routine.state()?, RoutineState::Dead);
+    scheduler.shutdown()?;
+    runner.join().map_err(|_| "idle pump panicked")??;
+    Ok(())
+}
