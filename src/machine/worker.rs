@@ -35,6 +35,10 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    pub(super) fn create_injector() -> Arc<Injector<DispatchTask>> {
+        Arc::new(Injector::new())
+    }
+
     pub(super) fn create_runqueues(count: usize) -> Vec<WorkerRunQueue> {
         (0..count).map(|_| WorkerRunQueue::new()).collect()
     }
@@ -62,14 +66,14 @@ impl Worker {
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         queue: WorkerRunQueue,
         topology: WorkerTopology,
+        injector: Arc<Injector<DispatchTask>>,
         channel: WorkerWakeChannel,
         wake_signals: Arc<Vec<WorkerWakeSignal>>,
     ) -> Result<Self, MachineError> {
         let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
-        let injector = Arc::clone(&queue.injector);
-        let thread_injector = Arc::clone(&queue.injector);
+        let thread_injector = Arc::clone(&injector);
         let self_wake = channel.sender.clone();
         let thread_wake_signals = Arc::clone(&wake_signals);
         let join = thread::Builder::new()
