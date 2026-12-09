@@ -5,12 +5,14 @@ use std::time::Instant;
 mod process_memory;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
+#[path = "support/memory_cycle_validation.rs"]
+mod memory_cycle_validation;
 #[path = "support/vma_snapshot.rs"]
 mod vma_snapshot;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
+use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig};
 const ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
@@ -24,7 +26,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     if count == 0 || stack == 0 {
         return Err("routine and stack sizes must be nonzero".into());
     }
-    let manager = GoInspiredStackManager::new(StackConfig::new(stack)?)?;
+    let manager = GoInspiredStackManager::new_benchmarked(
+        StackConfig::new(stack)?,
+        GoInspiredOptions::default(),
+    )?;
     let backend = StackBackend::GoInspired(manager.clone());
     let baseline = process_memory::snapshot();
     println!(
@@ -102,6 +107,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         backend.flush_current_thread_cache()?;
         let shutdown_ns = shutdown_started.elapsed().as_nanos();
         let before_purge = manager.metrics()?;
+        let timing_before_purge = manager.take_timing_snapshot();
         let mem_before = process_memory::snapshot();
         let glibc_before = process_memory::allocator_stats(mem_before);
         let before_path = format!("{prefix}-before-purge-vmas.tsv");
@@ -113,6 +119,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let default_trimmed_spans = manager.trim()?;
         let default_trim_ns = default_trim_started.elapsed().as_nanos();
         let after_default_trim = manager.metrics()?;
+        let timing_after_default_trim = manager.take_timing_snapshot();
         let mem_after_default_trim = process_memory::snapshot();
         let glibc_after_default_trim = process_memory::allocator_stats(mem_after_default_trim);
         let default_path = format!("{prefix}-after-default-trim-vmas.tsv");
@@ -125,6 +132,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let pressure_trimmed_spans = manager.trim_to_retained_spans(0)?;
         let pressure_trim_ns = pressure_trim_started.elapsed().as_nanos();
         let after_pressure_trim = manager.metrics()?;
+        let timing_after_pressure_trim = manager.take_timing_snapshot();
         let mem_after_pressure_trim = process_memory::snapshot();
         let glibc_after_pressure_trim = process_memory::allocator_stats(mem_after_pressure_trim);
         let pressure_path = format!("{prefix}-after-pressure-trim-vmas.tsv");
@@ -152,16 +160,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         } else {
             "vma_cycle_comparison=baseline_unavailable".to_owned()
         };
-        let rss_growth = previous_post_purge
-            .and_then(|p| Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
-        let pss_growth = previous_post_purge
-            .and_then(|p| Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
-        let vmsize_growth = previous_post_purge
-            .and_then(|p| Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
+        let rss_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.rss_kib, mem_after_libc.rss_kib));
+        let pss_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.pss_kib, mem_after_libc.pss_kib));
+        let vmsize_growth = previous_post_purge.and_then(|p| memory_cycle_validation::growth(p.virtual_kib, mem_after_libc.virtual_kib));
         previous_post_purge = Some(mem_after_libc);
         previous_vma_path = Some(libc_path.clone());
         println!(
-            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} glibc_before={glibc_before:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} glibc_after_default_trim={glibc_after_default_trim:?} vmas_after_default_trim={default_vmas} active_after_default_trim={} reserved_after_default_trim={} free_slots_after_default_trim={} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} glibc_after_pressure_trim={glibc_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} glibc_after_libc_trim={glibc_after_libc_trim:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
+            "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stacks_active_waiting={} stack_reserved_waiting={} stack_accessible_waiting={} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} glibc_before={glibc_before:?} timing_before_purge={timing_before_purge:?} vmas_before_purge={before_vmas} active_before_purge={} reserved_before_purge={} free_slots_before_purge={} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} glibc_after_default_trim={glibc_after_default_trim:?} timing_after_default_trim={timing_after_default_trim:?} vmas_after_default_trim={default_vmas} active_after_default_trim={} reserved_after_default_trim={} free_slots_after_default_trim={} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} glibc_after_pressure_trim={glibc_after_pressure_trim:?} timing_after_pressure_trim={timing_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} glibc_after_libc_trim={glibc_after_libc_trim:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={}",
             suspended_metrics.active_stacks,
             suspended_metrics.reserved_virtual_bytes,
             suspended_metrics.accessible_virtual_bytes,
@@ -173,6 +178,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             after_default_trim.global_free_slots + after_default_trim.local_free_slots,
             started.elapsed().as_nanos()
         );
+        memory_cycle_validation::ensure_post_warmup_growth(
+            cycle, CYCLES, rss_growth, pss_growth, vmsize_growth,
+        )?;
         if resumed != count
             || after_pressure_trim.active_stacks != 0
             || after_pressure_trim.reserved_virtual_bytes != 0
