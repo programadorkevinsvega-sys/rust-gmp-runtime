@@ -45,3 +45,17 @@ fn dropping_receiver_releases_self_referential_messages_outside_the_lock() {
         .expect("enqueue sender clone");
     drop(receiver);
 }
+
+#[test]
+fn bounded_channel_supports_bounded_spin_before_park() {
+    let (sender, receiver) = bounded_channel(1);
+    sender.send(41).expect("enqueue before receive");
+    assert_eq!(receiver.recv_with_spin(128).expect("spinning receive"), 41);
+}
+
+#[test]
+fn bounded_channel_spin_path_observes_close_without_parking() {
+    let (sender, receiver) = bounded_channel::<usize>(1);
+    drop(sender);
+    assert!(matches!(receiver.recv_with_spin(128), Err(RecvError)));
+}
