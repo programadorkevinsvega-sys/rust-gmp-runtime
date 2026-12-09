@@ -29,10 +29,13 @@ impl WorkerRunQueue {
     pub(super) fn new() -> Self {
         let local = LocalDeque::new_fifo();
         let stealer = local.stealer();
-        Self { local, injector: Arc::new(Injector::new()), stealer }
+        Self {
+            local,
+            injector: Arc::new(Injector::new()),
+            stealer,
+        }
     }
 }
-
 
 /// Peer-stealer topology shared with every native worker.
 #[derive(Clone)]
@@ -43,7 +46,10 @@ pub(super) struct WorkerTopology {
 impl WorkerTopology {
     pub(super) fn from_queues(queues: &[WorkerRunQueue]) -> Self {
         Self {
-            stealers: queues.iter().map(|queue| queue.stealer.clone()).collect(),
+            stealers: queues
+                .iter()
+                .map(|queue| queue.stealer.clone())
+                .collect(),
         }
     }
 }
