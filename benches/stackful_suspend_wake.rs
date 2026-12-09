@@ -1,7 +1,7 @@
 //! Separately measures stackful suspension, wake publication, and resume latency.
 use std::error::Error;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
