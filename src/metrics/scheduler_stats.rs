@@ -75,6 +75,14 @@ pub struct WorkerActivity {
     pub wake_transitions: u64,
     /// Cumulative completed Routine dispatches across workers.
     pub completed_dispatches: u64,
+    /// Tasks popped from worker-owned local deques.
+    pub local_queue_pops: u64,
+    /// Successful external-injector batches drained into local deques.
+    pub injector_batches: u64,
+    /// Peer work-stealing attempts.
+    pub steal_attempts: u64,
+    /// Successful peer work-stealing transfers.
+    pub steal_successes: u64,
 }
 
 /// Immutable point-in-time diagnostics for the Scheduler.
