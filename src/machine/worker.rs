@@ -1,5 +1,5 @@
 use crate::machine::ReusableSender;
-use crossbeam_deque::Injector;
+use crossbeam_deque::{Injector, Steal};
 use std::panic::UnwindSafe;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
@@ -161,7 +161,11 @@ impl Worker {
         }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
         self.injector.push(task);
-        self.notify_all_workers()?;
+        if let Err(error) = self.notify_all_workers() {
+            self.discard_injected_work();
+            drop(handle);
+            return Err(error);
+        }
         Ok(handle)
     }
 
@@ -180,7 +184,21 @@ impl Worker {
             });
         }
         self.injector.push(DispatchTask::new_continuation(self.id, routine, permit, completion));
-        self.notify_all_workers()
+        if let Err(error) = self.notify_all_workers() {
+            self.discard_injected_work();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn discard_injected_work(&self) {
+        loop {
+            match self.injector.steal() {
+                Steal::Success(task) => drop(task),
+                Steal::Retry => continue,
+                Steal::Empty => break,
+            }
+        }
     }
 
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
