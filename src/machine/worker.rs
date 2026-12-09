@@ -32,6 +32,10 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    pub(super) fn create_runqueues(count: usize) -> Vec<WorkerRunQueue> {
+        (0..count).map(|_| WorkerRunQueue::new()).collect()
+    }
+
     pub(super) fn create_topology(queues: &[WorkerRunQueue]) -> WorkerTopology {
         WorkerTopology::from_queues(queues)
     }
