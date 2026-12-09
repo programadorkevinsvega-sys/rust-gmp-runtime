@@ -51,7 +51,7 @@ impl MachineManager {
                 Arc::clone(&bootstrap),
                 queue,
                 topology.clone(),
-                Arc::clone(&injector),
+                injector.clone(),
                 channel,
                 Arc::clone(&wake_signals),
             ) {
