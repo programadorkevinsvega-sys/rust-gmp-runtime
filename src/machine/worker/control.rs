@@ -135,7 +135,14 @@ impl WorkerControl {
     }
 
     pub(super) fn is_stopping(&self) -> Result<bool, MachineError> {
-        Ok(self.lock()?.stop_requested)
+        let status = self.lock()?;
+        Ok(
+            status.stop_requested
+                || matches!(
+                    &status.state,
+                    MachineState::Stopping | MachineState::Terminated | MachineState::Failed { .. }
+                ),
+        )
     }
 
     pub(super) fn request_stop(&self) -> Result<bool, MachineError> {
