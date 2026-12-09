@@ -2,10 +2,10 @@ use std::error::Error;
 
 #[path = "../resume_metrics_cpu.rs"]
 mod cpu;
-#[path = "../resume_metrics_validation.rs"]
-mod validation;
 #[path = "../resume_metrics_dispatch.rs"]
 mod dispatch;
+#[path = "../resume_metrics_validation.rs"]
+mod validation;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
