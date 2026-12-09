@@ -16,10 +16,7 @@ impl WorkQueue {
             Err(TryLockError::WouldBlock) => {
                 self.lock_contended.fetch_add(1, Ordering::Relaxed);
                 let started = Instant::now();
-                let guard = self
-                    .inner
-                    .lock()
-                    .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
+                let guard = self.inner.lock().map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
                 let waited = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
                 self.lock_acquisitions.fetch_add(1, Ordering::Relaxed);
                 self.lock_wait_ns_total.fetch_add(waited, Ordering::Relaxed);
@@ -44,7 +41,7 @@ impl WorkQueue {
         self.len().map(|len| len == 0)
     }
 
-    /// Returns cumulative lock contention and wait-time measurements.
+    /// Returns cumulative lock wait and critical-section measurements.
     pub fn lock_metrics_snapshot(&self) -> QueueLockMetrics {
         QueueLockMetrics {
             acquisitions: self.lock_acquisitions.load(Ordering::Relaxed),
@@ -57,15 +54,27 @@ impl WorkQueue {
             #[cfg(feature = "scheduler-instrumentation")]
             push_ns_total: self.push_ns_total.load(Ordering::Relaxed),
             #[cfg(feature = "scheduler-instrumentation")]
+            push_ns_max: self.push_ns_max.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
             pop_ns_total: self.pop_ns_total.load(Ordering::Relaxed),
             #[cfg(feature = "scheduler-instrumentation")]
+            pop_ns_max: self.pop_ns_max.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
             steal_ns_total: self.steal_ns_total.load(Ordering::Relaxed),
+            #[cfg(feature = "scheduler-instrumentation")]
+            steal_ns_max: self.steal_ns_max.load(Ordering::Relaxed),
             #[cfg(not(feature = "scheduler-instrumentation"))]
             push_ns_total: 0,
             #[cfg(not(feature = "scheduler-instrumentation"))]
+            push_ns_max: 0,
+            #[cfg(not(feature = "scheduler-instrumentation"))]
             pop_ns_total: 0,
             #[cfg(not(feature = "scheduler-instrumentation"))]
+            pop_ns_max: 0,
+            #[cfg(not(feature = "scheduler-instrumentation"))]
             steal_ns_total: 0,
+            #[cfg(not(feature = "scheduler-instrumentation"))]
+            steal_ns_max: 0,
         }
     }
 
