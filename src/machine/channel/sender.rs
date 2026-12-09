@@ -1,7 +1,7 @@
 use super::errors::{lock_state, wait};
-use std::sync::atomic::Ordering;
 use super::{ReusableSender, SendError};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 impl<T> ReusableSender<T> {
     pub(crate) fn send(&self, value: T) -> Result<(), SendError<T>> {
