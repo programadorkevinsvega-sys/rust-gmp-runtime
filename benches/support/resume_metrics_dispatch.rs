@@ -5,9 +5,9 @@ use std::time::Instant;
 use rust_gmp_runtime::scheduler::Scheduler;
 
 use super::super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
-use crate::counting_allocator::{ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS};
 #[cfg(feature = "allocation-instrumentation")]
 use crate::counting_allocator::maybe_start_allocation_trace;
+use crate::counting_allocator::{ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS};
 
 pub(super) struct DispatchMetrics {
     pub(super) initial_dispatches: usize,
