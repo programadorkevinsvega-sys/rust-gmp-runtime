@@ -11,7 +11,6 @@ use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
-
 const DEFAULT_ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
