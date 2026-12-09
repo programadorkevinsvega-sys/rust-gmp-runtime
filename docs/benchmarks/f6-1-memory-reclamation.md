@@ -76,3 +76,26 @@ A future opt-in policy is technically plausible only at a post-switch safe point
 - `MADV_DONTNEED` remains prohibited for live suspended continuations because it discards their contents.
 
 Recommendation: do not enable page reclamation by default yet. First add an opt-in `Cold` experiment and tests that suspend, advise, resume on the same worker, migrate/resume on another worker, verify stack-local sentinels and nested call frames, and race wake against reclamation. Measure RSS/PSS reduction, minor/major faults, swap, and p50/p95/p99 resume latency with and without advice. Only consider `PageOut` if `Cold` does not provide a useful memory reduction and the measured resume penalty is acceptable. The current three-cycle benchmark does not establish the safety or benefit of either advice mode.
+
+
+## Component attribution contract (follow-up)
+
+The updated memory-cycle benchmark emits the complete `GoInspiredStackMetrics` snapshot immediately before and after each purge, in addition to the process snapshots and grouped `/proc/self/smaps` totals. The one-million suspended-cardinality benchmark also emits grouped VMA totals after pressure trim.
+
+The report separates measurements by ownership boundary; it does not relabel process-wide RSS as per-component memory:
+
+| Component / layer | Measurement | Attribution quality |
+| --- | --- | --- |
+| Go-inspired stack spans | `reserved_virtual_bytes`, `accessible_virtual_bytes`, `spans_created/released`, active leases and free slots | Exact allocator-owned counters |
+| Stack cache / pools | global and local free slots, cache hits/misses/refills/releases | Exact slot counts; byte size is derivable from the configured stride and slot count |
+| Stack mapping syscalls | mmap/mprotect/munmap calls and elapsed time | Exact instrumented syscall totals |
+| Process heap | `[heap]` VMA size/RSS/PSS/Anonymous/Private_Dirty | Exact VMA aggregate, but not split by Rust owner |
+| Other anonymous mappings | VMA count and Size/RSS/PSS/Anonymous/Private_Dirty | Exact mapping-class aggregate, not runtime-component ownership |
+| File-backed mappings | VMA count and Size/RSS/PSS/Private_Dirty | Exact mapping-class aggregate |
+| Whole process | RSS/PSS/Anonymous/Private_Clean/Private_Dirty/Shared_Clean/Shared_Dirty/Swap/VmSize | Exact process snapshot, not a component attribution |
+
+Routine/context objects, scheduler queues, completion handles, and allocator metadata share the process heap. The current production allocator does not tag live allocations with a stable owner component, so `smaps` cannot truthfully divide those resident bytes among them. Allocation-call instrumentation from the resume audit is cumulative requested allocation traffic by dispatch stage; it is not a live-byte or retained-RSS counter. Those values must not be presented as retained memory by component.
+
+Accordingly, the current evidence provides exact stack-allocator ownership accounting and exact OS mapping-class accounting, while the sub-heap split among Routine/context, Scheduler/queues, completion state, and allocator metadata remains **not separately attributable**. Closing that last sub-heap split requires owner-tagged live-allocation accounting (including deallocation and realloc ownership transfer), with no shared mutable references across workers; until then it remains an explicit limitation rather than an inferred estimate.
+
+The benchmark's `stack_allocator_component` record is emitted at each pre-/post-purge boundary. Its `before_purge` and `after_purge` fields are full allocator snapshots, so cache/pool/span/syscall counters can be reconciled with the process RSS/PSS/VMA deltas from the same cycle and exact commit.
