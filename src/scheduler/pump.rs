@@ -120,9 +120,11 @@ impl Scheduler {
                 drop(wake_guard);
                 return Ok(());
             }
-            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire)
-                || self.queued_len()? == 0
-            {
+            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire) {
+                drop(wake_guard);
+                continue;
+            }
+            if self.queued_len()? == 0 {
                 let wake_guard = self.work_available.wait(wake_guard)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
                 drop(wake_guard);
