@@ -1,8 +1,8 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
 use crossbeam_deque::{Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use crate::routine::{ExecutionPermit, Routine};
 use super::control::WorkerControl;
@@ -35,7 +35,6 @@ impl WorkerRunQueue {
         }
     }
 }
-
 
 /// Shared lock-free ingress for tasks published by external producers.
 #[derive(Clone)]
