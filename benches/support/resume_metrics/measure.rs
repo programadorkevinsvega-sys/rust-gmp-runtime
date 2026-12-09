@@ -16,8 +16,9 @@ use rust_gmp_runtime::stack::GoInspiredStackManager;
 use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
-    allocation_trace_requested, print_allocation_traces,
 };
+#[cfg(feature = "allocation-instrumentation")]
+use crate::counting_allocator::{allocation_trace_requested, print_allocation_traces};
 use crate::stack_idle::wait_for_no_active_stacks;
 
 pub fn measure_sample(
@@ -42,6 +43,7 @@ pub fn measure_sample(
     let expected_dispatches = routines * (yields_per_routine + 1);
     let total_resumes = routines * yields_per_routine;
     let resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    #[cfg(feature = "allocation-instrumentation")]
     let _trace_requested = allocation_trace_requested();
     let cpu_hz = cpu::clock_ticks_per_second();
     let cpu_before = cpu::ticks();
@@ -100,6 +102,7 @@ pub fn measure_sample(
         allocation_bytes,
         reallocations,
     )?;
+    #[cfg(feature = "allocation-instrumentation")]
     print_allocation_traces(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
@@ -163,4 +166,3 @@ pub fn measure_sample(
     )?;
     Ok(ns_per_resume)
 }
-
