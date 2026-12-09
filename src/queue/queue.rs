@@ -7,8 +7,8 @@ use super::{QueueError, RejectedWorkItem, WorkItem};
 use crate::routine::{RoutineId, RoutineState};
 use std::collections::{HashSet, VecDeque};
 use std::num::NonZeroUsize;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 #[derive(Debug, Default)]
