@@ -122,7 +122,9 @@ pub fn measure_sample(
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
     let resume_mmap_calls = metrics.mmap_calls.saturating_sub(stack_mmap_baseline);
-    let resume_mprotect_calls = metrics.mprotect_calls.saturating_sub(stack_mprotect_baseline);
+    let resume_mprotect_calls = metrics
+        .mprotect_calls
+        .saturating_sub(stack_mprotect_baseline);
     println!(
         "stackful_resume_memory_syscalls sample={sample} mmap_calls_during_resume={resume_mmap_calls} mprotect_calls_during_resume={resume_mprotect_calls}"
     );
