@@ -17,8 +17,14 @@ pub struct QueueLockMetrics {
     pub steal_operations: u64,
     /// Cumulative push critical-section duration, excluding mutex wait.
     pub push_ns_total: u64,
+    /// Maximum observed push critical-section duration, excluding mutex wait.
+    pub push_ns_max: u64,
     /// Cumulative pop critical-section duration, excluding mutex wait.
     pub pop_ns_total: u64,
+    /// Maximum observed pop critical-section duration, excluding mutex wait.
+    pub pop_ns_max: u64,
     /// Cumulative steal critical-section duration, excluding mutex wait.
     pub steal_ns_total: u64,
+    /// Maximum observed steal critical-section duration, excluding mutex wait.
+    pub steal_ns_max: u64,
 }
