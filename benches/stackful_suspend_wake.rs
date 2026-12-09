@@ -140,6 +140,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     report("suspend", &mut suspend_latencies);
     report("wake_publication", &mut wake_latencies);
     report("resume", &mut resume_latencies);
+    let worker_metrics = scheduler.metrics_snapshot()?.workers;
+    println!(
+        "stackful_suspend_wake_worker_metrics local_queue_pops={} injector_batches={} steal_attempts={} steal_successes={}",
+        worker_metrics.local_queue_pops,
+        worker_metrics.injector_batches,
+        worker_metrics.steal_attempts,
+        worker_metrics.steal_successes,
+    );
     scheduler.shutdown()?;
     Ok(())
 }
