@@ -18,8 +18,8 @@ mod dispatch;
 mod execution;
 
 pub(super) use control::WorkerControl;
-pub(super) use dispatch::{WorkerRunQueue, WorkerWakeChannel, WorkerWakeSignal};
-use dispatch::{DispatchTask, WorkerCommand, command_channel};
+pub(super) use dispatch::{WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal};
+use dispatch::{DispatchTask, WorkerCommand, WorkerTopology, command_channel};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,
@@ -45,12 +45,13 @@ impl Worker {
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         queue: WorkerRunQueue,
-        stealers: Vec<Stealer<DispatchTask>>,
+        topology: WorkerTopology,
         channel: WorkerWakeChannel,
         wake_signals: Arc<Vec<WorkerWakeSignal>>,
     ) -> Result<Self, MachineError> {
         let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
+        let stealers = topology.stealers;
         let injector = Arc::clone(&queue.injector);
         let thread_injector = Arc::clone(&queue.injector);
         let self_wake = channel.sender.clone();
