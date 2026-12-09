@@ -18,7 +18,7 @@ static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
-static COUNT_ALLOCATION_BYTES: OnceLock<bool> = OnceLock::new();
+static COUNT_ALLOCATION_BYTES: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
@@ -28,25 +28,28 @@ pub fn allocation_trace_requested() -> bool {
     *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
 }
 
+/// Reads the byte-counting switch before the benchmark starts measuring.
+///
+/// Environment access may allocate, so it must never occur from the GlobalAlloc
+/// callback. The callback reads only this preinitialized atomic flag.
+pub fn configure_allocation_counting() {
+    let enabled = std::env::var_os("RUST_GMP_COUNT_ALLOCATION_BYTES").is_some();
+    COUNT_ALLOCATION_BYTES.store(enabled, Ordering::Release);
+}
+
 pub fn allocation_bytes_requested() -> bool {
-    *COUNT_ALLOCATION_BYTES
-        .get_or_init(|| std::env::var_os("RUST_GMP_COUNT_ALLOCATION_BYTES").is_some())
+    COUNT_ALLOCATION_BYTES.load(Ordering::Acquire)
 }
 
 pub fn maybe_start_allocation_trace(
     sample: usize,
     starts_before: usize,
     routines: usize,
-    resumes_before: usize,
+    _resumes_before: usize,
     started: &mut bool,
 ) {
-    if allocation_trace_requested()
-        && sample == 0
-        && !*started
-        && starts_before == routines
-        && resumes_before > 0
-    {
-        start_allocation_trace(2);
+    if allocation_trace_requested() && sample == 0 && !*started && starts_before == routines {
+        start_allocation_trace(8);
         *started = true;
     }
 }
@@ -78,10 +81,12 @@ pub fn print_allocation_traces(sample: usize) {
     }
 }
 
-fn record_allocation(size: usize) {
+fn record_allocation(size: usize, _reallocation: bool) {
     if IN_TRACE.with(Cell::get) {
         return;
     }
+    #[cfg(feature = "allocation-instrumentation")]
+    rust_gmp_runtime::metrics::allocation_instrumentation::record_allocation(size, _reallocation);
     if allocation_bytes_requested() {
         ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     }
@@ -91,7 +96,23 @@ fn record_allocation(size: usize) {
         let limit = TRACE_LIMIT.load(Ordering::Relaxed);
         if index < limit {
             IN_TRACE.with(|flag| flag.set(true));
-            let trace = format!("{:?}", Backtrace::force_capture());
+            #[cfg(feature = "allocation-instrumentation")]
+            let attribution =
+                rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
+                    .map(|(worker, stage)| {
+                        if worker == usize::MAX {
+                            format!("thread=scheduler stage={}", stage.label())
+                        } else {
+                            format!("worker={worker} stage={}", stage.label())
+                        }
+                    })
+                    .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
+            #[cfg(not(feature = "allocation-instrumentation"))]
+            let attribution = "worker=untracked stage=untracked";
+            let trace = format!(
+                "allocation_bytes={size} {attribution}\n{:?}",
+                Backtrace::force_capture()
+            );
             TRACE_OUTPUT
                 .get_or_init(|| Mutex::new(Vec::new()))
                 .lock()
@@ -116,7 +137,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         // SAFETY: Forward the allocator contract and layout unchanged to System.
         let pointer = unsafe { System.alloc(layout) };
         if !pointer.is_null() {
-            record_allocation(layout.size());
+            record_allocation(layout.size(), false);
         }
         pointer
     }
@@ -131,7 +152,7 @@ unsafe impl GlobalAlloc for CountingSystem {
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
         if !replacement.is_null() && !IN_TRACE.with(Cell::get) {
             REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-            record_allocation(new_size);
+            record_allocation(new_size, true);
         }
         replacement
     }

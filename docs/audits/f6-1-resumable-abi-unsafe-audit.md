@@ -52,8 +52,64 @@ El canal de eventos por rutina usa un slot `Option` inline de capacidad 1; el ca
 
 El benchmark separa la primera entrada de los dispatches de reanudación, cuenta llamadas globales de alloc/realloc por cada resume y publica p50/p95/p99 nearest-rank de latencias y allocations; el máximo observado se informa aparte.
 
-En la corrida `474944`, la media fue 2,062866 llamadas allocator por resume: 2,0 por cada reanudación no terminal (p50/p95/p99 = 2; máximo 2) y 4,0117 por reanudación terminal (p50/p95/p99 = 4; máximo 5). La distribución individual de latencia de 32.768 resumes registró p50 18.598 ns, p95 22.333 ns y p99 30.986 ns; el máximo observado fue 933.429 ns y no se etiqueta como p99. Sobre 101 medias de lote, p50/p95/p99 fueron 18.904/19.809/19.850 ns por resume. La cola preasignada eliminó nodos heap por mensaje, pero **no eliminó las dos asignaciones restantes por resume**; la atribución por backtrace sigue pendiente y bloquea la aceptación.
+La corrida `474944` es el **baseline histórico previo a la corrección**: encontró dos allocations por reanudación no terminal. Ese resultado quedó supersedido por la medición final del commit `dff0ef9fc00c26ca838824d6269a2eff049d329f`, documentada en la sección 7. No debe utilizarse como resultado vigente.
 
 ## 6. Estado de aceptación
 
 Esta revisión documenta las invariantes y las pruebas añadidas. **No declara aceptado el ADR 013 ni cierra F6.1** hasta que el CI del commit final publique artifacts reproducibles, pase la escala de un millón de rutinas stackful suspendidas, y confirme las métricas p50/p95/p99 y de reclamación de memoria. El máximo observado se informa separado de p99.
+
+
+## 7. Evidencia final post-fix — commit `dff0ef9fc00c26ca838824d6269a2eff049d329f`
+
+Runtime CI, comparación diagnóstica Rust/Go y cardinalidad finalizaron en `success`. Los artifacts crudos están publicados en los workflows del commit.
+
+### 7.1 Allocations por yield/resume
+
+Tres procesos independientes, cada uno con 1.024 rutinas × 32 yields (33.792 dispatches), midieron simultáneamente llamadas y bytes:
+
+| Métrica | Muestra 1 | Muestra 2 | Muestra 3 |
+|---|---:|---:|---:|
+| Allocation calls totales | 4.125 | 4.125 | 4.125 |
+| Bytes solicitados totales | 2.021.528 | 2.021.528 | 2.021.528 |
+| Reallocations totales | 12 | 12 | 12 |
+| Calls no terminales | **0** | **0** | **0** |
+| Bytes no terminales | **0** | **0** | **0** |
+| Reallocations no terminales | **0** | **0** | **0** |
+
+Las llamadas restantes pertenecen a inicialización y dispatch terminal. Los contadores por worker/stage muestran cero en outcome publication, event construction/send, permit release, dispatch-task drop y demás sub-etapas no terminales. La puerta del benchmark falla ante cualquier allocation, byte o reallocation no terminal.
+
+### 7.2 Latencia
+
+El workflow ejecutó 101 muestras batch (10 shards × 10 muestras + 1 shard × 1 muestra), no 110. Cada muestra incluyó 32.768 reanudaciones. Sobre las 101 medias de lote, nearest-rank:
+
+- p50: 18.558 ns/resume.
+- p95: 28.526 ns/resume.
+- p99: 29.586 ns/resume.
+- Mínimo: 5.035 ns/resume.
+- Máximo: 32.367 ns/resume.
+
+Los runners compartidos no garantizan CPU idéntica; son datos diagnósticos, no una comparación de rendimiento controlada. Cada shard conserva su propia distribución de latencia individual para la primera muestra.
+
+### 7.3 Un millón de continuaciones suspendidas
+
+El benchmark de cardinalidad completó 1.000.000 de rutinas realmente en `Waiting`, y reanudó las 1.000.000 usando cuatro workers.
+
+- Reserva virtual de stack: 20.480.000.000 bytes.
+- Bytes accesibles: 16.384.000.000.
+- RSS mientras Waiting: 5.495.428 KiB.
+- PSS mientras Waiting: 5.493.704 KiB.
+- Anonymous: 5.493.016 KiB.
+- Private dirty: 5.493.640 KiB.
+- Shared clean: 1.788 KiB.
+- Swap: 0 KiB.
+- VmSize: 21.769.912 KiB.
+- Tiempo de creación+suspensión: 5.583.668.282 ns (5.583 ns/rutina).
+- Tiempo de wake+resume: 6.339.196.363 ns (6.339 ns/rutina).
+- Workers utilizados: 4.
+- Active stacks tras completar: 0.
+
+Después de shutdown quedaron 1.310.720 bytes/64 slots retenidos y RSS de 1.200.328 KiB. Tras pressure trim, la reserva virtual y los slots cayeron a cero, pero RSS permaneció en 1.200.072 KiB. `malloc_trim(0)` devolvió el RSS a 18.632 KiB (PSS 16.786 KiB; anonymous 16.092 KiB; VmSize 1.471.956 KiB). Esto identifica retención de páginas en el heap/arenas del allocator de proceso, no mappings de stacks vivos. No se llama a `malloc_trim` en el camino caliente ni automáticamente en cada purge.
+
+### 7.4 Aceptación de auditoría
+
+La revisión manual ABI/unsafe descrita en las secciones 1–3 está cubierta por las pruebas reales del commit final. La aceptación se limita a Linux x86_64/System V AMD64. El estado final y la decisión ADR 013 están consolidados en `docs/benchmarks/results/2026-12-08-f6-1-stackful-final-evidence.md` y `docs/decisions/013-resumable-context-switching.md`.

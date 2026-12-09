@@ -10,6 +10,10 @@ impl Scheduler {
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
     ) {
+        #[cfg(feature = "allocation-instrumentation")]
+        let _allocation_stage = crate::metrics::allocation_instrumentation::enter_scheduler_stage(
+            crate::metrics::allocation_instrumentation::AllocationStage::ContinuationPublication,
+        );
         let routine_id = join.routine_id();
         match join.recv_event() {
             Ok(DispatchEvent::Yielded(routine, sender)) => {

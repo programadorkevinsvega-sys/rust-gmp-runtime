@@ -27,6 +27,10 @@ impl Scheduler {
             return Ok(0);
         }
 
+        #[cfg(feature = "allocation-instrumentation")]
+        let _allocation_stage = crate::metrics::allocation_instrumentation::enter_scheduler_stage(
+            crate::metrics::allocation_instrumentation::AllocationStage::SchedulerSelection,
+        );
         let _active = self.begin_dispatch()?;
         let concurrency_limit = self.machine_ids.len();
         // Keep one reusable in-flight buffer per native pump thread.

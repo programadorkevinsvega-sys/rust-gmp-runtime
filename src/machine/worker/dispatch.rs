@@ -1,10 +1,17 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
 use std::panic::UnwindSafe;
 
-use crate::routine::{ExecutionPermit, Routine, RoutineState};
+use crate::routine::{ExecutionPermit, Routine};
 
 use super::super::identity::MachineId;
-use super::super::join::{DispatchEvent, RoutineJoinError};
+use super::super::join::DispatchEvent;
+
+#[path = "dispatch/failure.rs"]
+mod failure;
+#[path = "dispatch/outcome.rs"]
+mod outcome;
+#[path = "dispatch/task_drop.rs"]
+mod task_drop;
 
 const COMMAND_QUEUE_CAPACITY: usize = 64;
 
@@ -15,7 +22,7 @@ pub(super) enum WorkerCommand {
 
 pub(super) struct DispatchTask {
     machine_id: MachineId,
-    pub(super) routine: Routine,
+    routine: Option<Routine>,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
     completion: Option<ReusableSender<DispatchEvent>>,
@@ -42,7 +49,7 @@ impl DispatchTask {
     ) -> Self {
         Self {
             machine_id,
-            routine,
+            routine: Some(routine),
             permit: Some(permit),
             entry: None,
             completion: Some(completion),
@@ -60,7 +67,7 @@ impl DispatchTask {
         (
             Self {
                 machine_id,
-                routine,
+                routine: Some(routine),
                 permit: Some(permit),
                 entry,
                 completion: Some(completion),
@@ -69,96 +76,27 @@ impl DispatchTask {
         )
     }
 
+    #[inline]
+    pub(super) fn routine(&self) -> &Routine {
+        match self.routine.as_ref() {
+            Some(routine) => routine,
+            None => std::process::abort(),
+        }
+    }
+
+    pub(super) fn take_routine(&mut self) -> Routine {
+        match self.routine.take() {
+            Some(routine) => routine,
+            None => std::process::abort(),
+        }
+    }
+
     pub(super) fn take_permit(&mut self) -> Option<ExecutionPermit> {
         self.permit.take()
     }
 
     pub(super) fn take_entry(&mut self) -> Option<Box<dyn FnOnce() + Send + UnwindSafe>> {
         self.entry.take()
-    }
-
-    pub(super) fn complete(mut self, outcome: Result<(), RoutineJoinError>) {
-        self.send_completion(outcome);
-    }
-
-    pub(super) fn waiting(mut self) {
-        if let Some(completion) = self.completion.take() {
-            let event = DispatchEvent::Waiting(self.routine.clone(), completion.clone());
-            if let Err(error) = completion.send(event) {
-                if let DispatchEvent::Waiting(routine, sender) = error.0 {
-                    if let Err(error) = routine.cancel_waiting() {
-                        eprintln!(
-                            "failed to cancel orphaned waiting routine {}: {error}",
-                            routine.id().get()
-                        );
-                    }
-                    drop(sender);
-                }
-            }
-        }
-        drop(self.permit.take());
-    }
-
-    pub(super) fn yielded(mut self) {
-        if let Some(completion) = self.completion.take() {
-            let event = DispatchEvent::Yielded(self.routine.clone(), completion.clone());
-            if let Err(error) = completion.send(event) {
-                if let DispatchEvent::Yielded(routine, sender) = error.0 {
-                    if let Err(error) = routine.discard() {
-                        eprintln!(
-                            "failed to discard orphaned continuation {}: {error}",
-                            routine.id().get()
-                        );
-                    }
-                    drop(sender);
-                }
-            }
-        }
-        // The permit was disarmed by yield_from_context before the context switch.
-        drop(self.permit.take());
-    }
-
-    pub(super) fn fail(mut self, machine_id: MachineId, message: String) {
-        self.fail_if_pending(machine_id, message);
-    }
-
-    fn send_completion(&mut self, outcome: Result<(), RoutineJoinError>) {
-        if let Some(completion) = self.completion.take() {
-            if let Err(error) = completion.send(DispatchEvent::Completed(outcome)) {
-                drop(error.0);
-            }
-        }
-    }
-
-    fn fail_if_pending(&mut self, machine_id: MachineId, message: String) {
-        if self.completion.is_none() {
-            return;
-        }
-        let message = match self.routine.state() {
-            Ok(RoutineState::Created | RoutineState::Runnable) => match self.routine.discard() {
-                Ok(()) => message,
-                Err(error) => format!("{message}; routine rollback failed: {error}"),
-            },
-            Ok(_) => message,
-            Err(error) => format!("{message}; routine state unavailable: {error}"),
-        };
-        // Publish failure only after the execution capability has been dropped.
-        // Otherwise the joiner could observe failure while the routine is still Running.
-        drop(self.permit.take());
-        self.send_completion(Err(RoutineJoinError::WorkerFailed {
-            machine_id,
-            routine_id: self.routine.id(),
-            message,
-        }));
-    }
-}
-
-impl Drop for DispatchTask {
-    fn drop(&mut self) {
-        self.fail_if_pending(
-            self.machine_id,
-            "worker exited before dispatch completed".into(),
-        );
     }
 }
 
