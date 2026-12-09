@@ -9,4 +9,16 @@ pub struct QueueLockMetrics {
     pub wait_ns_total: u64,
     /// Longest observed wait after a contended try-lock since queue creation.
     pub wait_ns_max: u64,
+    /// Successful queue push operations.
+    pub push_operations: u64,
+    /// Successful queue pop operations.
+    pub pop_operations: u64,
+    /// Successful work-steal operations.
+    pub steal_operations: u64,
+    /// Cumulative push duration when scheduler-instrumentation is enabled.
+    pub push_ns_total: u64,
+    /// Cumulative pop duration when scheduler-instrumentation is enabled.
+    pub pop_ns_total: u64,
+    /// Cumulative steal duration when scheduler-instrumentation is enabled.
+    pub steal_ns_total: u64,
 }
