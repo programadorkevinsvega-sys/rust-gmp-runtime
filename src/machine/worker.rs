@@ -19,7 +19,7 @@ mod execution;
 
 pub(super) use control::WorkerControl;
 pub(super) use dispatch::{
-    WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal,
+    WorkerInjector, WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal,
 };
 use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
@@ -35,8 +35,8 @@ pub(super) struct Worker {
 }
 
 impl Worker {
-    pub(super) fn create_injector() -> Arc<Injector<DispatchTask>> {
-        Arc::new(Injector::new())
+    pub(super) fn create_injector() -> WorkerInjector {
+        WorkerInjector::new()
     }
 
     pub(super) fn create_runqueues(count: usize) -> Vec<WorkerRunQueue> {
@@ -66,13 +66,14 @@ impl Worker {
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         queue: WorkerRunQueue,
         topology: WorkerTopology,
-        injector: Arc<Injector<DispatchTask>>,
+        injector: WorkerInjector,
         channel: WorkerWakeChannel,
         wake_signals: Arc<Vec<WorkerWakeSignal>>,
     ) -> Result<Self, MachineError> {
         let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
+        let injector = injector.0;
         let thread_injector = Arc::clone(&injector);
         let self_wake = channel.sender.clone();
         let thread_wake_signals = Arc::clone(&wake_signals);
