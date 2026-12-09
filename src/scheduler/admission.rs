@@ -34,6 +34,10 @@ impl Scheduler {
         }
         let result = self.admission.admit_injection(item);
         if result.is_ok() {
+            let _guard = match self.work_lock.lock() {
+                Ok(guard) => guard,
+                Err(error) => error.into_inner(),
+            };
             self.work_available.notify_one();
         }
         result
@@ -69,6 +73,10 @@ impl Scheduler {
         }
         let result = self.admission.admit_global(item);
         if result.is_ok() {
+            let _guard = match self.work_lock.lock() {
+                Ok(guard) => guard,
+                Err(error) => error.into_inner(),
+            };
             self.work_available.notify_one();
         }
         result
@@ -124,6 +132,10 @@ impl Scheduler {
             )),
         };
         if result.is_ok() {
+            let _guard = match self.work_lock.lock() {
+                Ok(guard) => guard,
+                Err(error) => error.into_inner(),
+            };
             self.work_available.notify_one();
         }
         result
