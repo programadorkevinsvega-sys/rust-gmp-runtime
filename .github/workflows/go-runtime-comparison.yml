@@ -3,9 +3,13 @@ name: Rust vs Go runtime comparison
 on:
   pull_request:
     paths:
-      - "benches/**"
-      - "benchmarks/go-runtime-comparison/**"
-      - "docs/benchmarks/go-runtime-comparison.md"
+      - "benches/*.rs"
+      - "benches/**/*.rs"
+      - "benchmarks/go-runtime-comparison/**/*.rs"
+      - "benchmarks/go-runtime-comparison/**/*.go"
+      - "benchmarks/go-runtime-comparison/**/*.sh"
+      - "benchmarks/go-runtime-comparison/**/*.json"
+      - "benchmarks/go-runtime-comparison/**/*.toml"
       - ".github/workflows/go-runtime-comparison.yml"
       - "Cargo.toml"
       - "Cargo.lock"
