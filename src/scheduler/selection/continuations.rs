@@ -152,7 +152,7 @@ impl Scheduler {
                     );
                     self.stats.failed();
                 } else {
-                    self.work_available.notify_one();
+                    self.notify_work_available();
                 }
             }
         }
@@ -178,7 +178,7 @@ impl Scheduler {
             );
             self.stats.failed();
         } else {
-            self.work_available.notify_one();
+            self.notify_work_available();
         }
     }
 }
