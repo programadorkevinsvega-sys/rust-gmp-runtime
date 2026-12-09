@@ -172,20 +172,46 @@ fn run_scenario(
         {
             println!(
                 "work_stealing_queue_metrics scenario={name} sample={sample} processor={processor_index} lock_acquisitions={} lock_contended={} lock_wait_ns={} push_ops={} push_ns={} pop_ops={} pop_ns={} steal_ops={} steal_ns={}",
-                after_lock.acquisitions.saturating_sub(before_lock.acquisitions),
-                after_lock.contended_acquisitions.saturating_sub(before_lock.contended_acquisitions),
-                after_lock.wait_ns_total.saturating_sub(before_lock.wait_ns_total),
-                after_lock.push_operations.saturating_sub(before_lock.push_operations),
-                after_lock.push_ns_total.saturating_sub(before_lock.push_ns_total),
-                after_lock.pop_operations.saturating_sub(before_lock.pop_operations),
-                after_lock.pop_ns_total.saturating_sub(before_lock.pop_ns_total),
-                after_lock.steal_operations.saturating_sub(before_lock.steal_operations),
-                after_lock.steal_ns_total.saturating_sub(before_lock.steal_ns_total),
+                after_lock
+                    .acquisitions
+                    .saturating_sub(before_lock.acquisitions),
+                after_lock
+                    .contended_acquisitions
+                    .saturating_sub(before_lock.contended_acquisitions),
+                after_lock
+                    .wait_ns_total
+                    .saturating_sub(before_lock.wait_ns_total),
+                after_lock
+                    .push_operations
+                    .saturating_sub(before_lock.push_operations),
+                after_lock
+                    .push_ns_total
+                    .saturating_sub(before_lock.push_ns_total),
+                after_lock
+                    .pop_operations
+                    .saturating_sub(before_lock.pop_operations),
+                after_lock
+                    .pop_ns_total
+                    .saturating_sub(before_lock.pop_ns_total),
+                after_lock
+                    .steal_operations
+                    .saturating_sub(before_lock.steal_operations),
+                after_lock
+                    .steal_ns_total
+                    .saturating_sub(before_lock.steal_ns_total),
             );
         }
         for (queue_name, after_lock, before_lock) in [
-            ("global", after.global_queue_locks, before.global_queue_locks),
-            ("injection", after.injection_queue_locks, before.injection_queue_locks),
+            (
+                "global",
+                after.global_queue_locks,
+                before.global_queue_locks,
+            ),
+            (
+                "injection",
+                after.injection_queue_locks,
+                before.injection_queue_locks,
+            ),
         ] {
             println!(
                 "work_stealing_shared_queue_metrics scenario={name} sample={sample} queue={queue_name} lock_acquisitions={} lock_contended={} lock_wait_ns={} push_ops={} push_ns={} pop_ops={} pop_ns={}",
