@@ -1,12 +1,12 @@
 //! Three independent production stackful lifecycle cycles with per-VMA snapshots.
 use std::error::Error;
 use std::time::Instant;
+#[path = "support/memory_cycle_validation.rs"]
+mod memory_cycle_validation;
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
-#[path = "support/memory_cycle_validation.rs"]
-mod memory_cycle_validation;
 #[path = "support/vma_snapshot.rs"]
 mod vma_snapshot;
 use rust_gmp_runtime::queue::WorkItem;
@@ -174,7 +174,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let elapsed_ns = started.elapsed().as_nanos();
         println!(
             "memory_cycle cycle={cycle} created={count} creation_ns={creation_ns} suspension_ns={suspension_ns} suspended={waiting} resumed={resumed} resume_ns={resume_ns} shutdown_ns={shutdown_ns} stack_metrics_waiting={suspended_metrics:?} memory_waiting={suspended_mem:?} vmas_waiting={waiting_vmas} memory_before_purge={mem_before:?} glibc_before={glibc_before:?} timing_before_purge={timing_before_purge:?} vmas_before_purge={before_vmas} stack_metrics_before_purge={before_purge:?} default_trimmed_spans={default_trimmed_spans} default_trim_ns={default_trim_ns} memory_after_default_trim={mem_after_default_trim:?} glibc_after_default_trim={glibc_after_default_trim:?} timing_after_default_trim={timing_after_default_trim:?} vmas_after_default_trim={default_vmas} stack_metrics_after_default_trim={after_default_trim:?} pressure_trimmed_spans={pressure_trimmed_spans} pressure_trim_ns={pressure_trim_ns} memory_after_pressure_trim={mem_after_pressure_trim:?} glibc_after_pressure_trim={glibc_after_pressure_trim:?} timing_after_pressure_trim={timing_after_pressure_trim:?} vmas_after_pressure_trim={pressure_vmas} memory_after_libc_trim={mem_after_libc:?} glibc_after_libc_trim={glibc_after_libc_trim:?} vmas_after_libc_trim={libc_vmas} malloc_trim_released={libc_trim} {default_delta} {pressure_delta} {libc_delta} {cycle_vma_delta} rss_growth_vs_previous_cycle_kib={rss_growth:?} pss_growth_vs_previous_cycle_kib={pss_growth:?} vmsize_growth_vs_previous_cycle_kib={vmsize_growth:?} elapsed_ns={elapsed_ns}",
-        );;
+        );
         memory_cycle_validation::ensure_post_warmup_growth(
             cycle,
             CYCLES,
