@@ -59,3 +59,22 @@ fn bounded_channel_spin_path_observes_close_without_parking() {
     drop(sender);
     assert!(matches!(receiver.recv_with_spin(128), Err(RecvError)));
 }
+
+#[test]
+fn bounded_spin_receive_does_not_lose_or_duplicate_wakeups() {
+    const MESSAGES: usize = 10_000;
+    let (sender, receiver) = bounded_channel(8);
+    let producer = std::thread::spawn(move || {
+        for value in 0..MESSAGES {
+            sender.send(value).expect("send stress message");
+        }
+    });
+
+    for expected in 0..MESSAGES {
+        assert_eq!(
+            receiver.recv_with_spin(64).expect("receive stress message"),
+            expected
+        );
+    }
+    producer.join().expect("producer thread");
+}
