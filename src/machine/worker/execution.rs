@@ -59,6 +59,17 @@ fn worker_loop(
             WorkerCommand::Stop => break,
         }
     }
+    let receive_metrics = commands.metrics_snapshot();
+    eprintln!(
+        "worker_receive_metrics machine={} spin_iterations_configured={} spin_attempts={} spin_hits={} park_calls={} park_wait_ns={} wake_notifications={}",
+        id.index(),
+        spin_iterations,
+        receive_metrics.spin_attempts,
+        receive_metrics.spin_hits,
+        receive_metrics.park_calls,
+        receive_metrics.park_wait_ns,
+        receive_metrics.wake_notifications,
+    );
     drop(binding);
     control.mark_terminated()?;
     Ok(())
