@@ -45,7 +45,13 @@ fn worker_loop(
     let thread_id = thread::current().id();
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
-    while let Ok(command) = commands.recv() {
+    // Default to no spinning until a benchmark explicitly opts in. The value
+    // is read once per worker, never on the hot receive path.
+    let spin_iterations = std::env::var("RUST_GMP_WORKER_SPIN_ITERATIONS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    while let Ok(command) = commands.recv_with_spin(spin_iterations) {
         match command {
             WorkerCommand::Run(task) => {
                 execute_task(task, id, control, thread_id, machine_tls_id)?;
