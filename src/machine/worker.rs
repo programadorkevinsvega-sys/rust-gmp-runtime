@@ -183,7 +183,8 @@ impl Worker {
                 })
             };
         }
-        let peer_offset = self.next_waker.fetch_add(1, Ordering::Relaxed) % (worker_count - 1);
+        let peer_offset =
+            self.next_waker.fetch_add(1, Ordering::Relaxed) % (worker_count - 1);
         let peer = (self.id.index() + 1 + peer_offset) % worker_count;
         let peer_notified = self.notify_worker(peer);
         if target_notified || peer_notified {
