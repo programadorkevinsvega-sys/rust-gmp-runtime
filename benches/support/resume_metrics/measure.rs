@@ -28,6 +28,8 @@ pub fn measure_sample(
     sample: usize,
     yields_per_routine: usize,
     stack_allocation_baseline: u64,
+    stack_mmap_baseline: u64,
+    stack_mprotect_baseline: u64,
 ) -> Result<u128, Box<dyn Error>> {
     ROUTINES_STARTED.store(0, Ordering::Relaxed);
     ROUTINES_RESUMED.store(0, Ordering::Relaxed);
@@ -119,6 +121,16 @@ pub fn measure_sample(
     wait_for_no_active_stacks(manager, "resume benchmark")?;
     let ns_per_resume = resume_elapsed_ns / total_resumes as u128;
     let metrics = manager.metrics()?;
+    let resume_mmap_calls = metrics.mmap_calls.saturating_sub(stack_mmap_baseline);
+    let resume_mprotect_calls = metrics.mprotect_calls.saturating_sub(stack_mprotect_baseline);
+    println!(
+        "stackful_resume_memory_syscalls sample={sample} mmap_calls_during_resume={resume_mmap_calls} mprotect_calls_during_resume={resume_mprotect_calls}"
+    );
+    if resume_mmap_calls != 0 || resume_mprotect_calls != 0 {
+        return Err(format!(
+            "nonterminal resume memory syscall invariant failed: mmap_calls={resume_mmap_calls} mprotect_calls={resume_mprotect_calls}"
+        ).into());
+    }
     crate::resume_report::print_sample_summary(crate::resume_report::SampleSummary {
         sample,
         elapsed_ns: elapsed.as_nanos(),
