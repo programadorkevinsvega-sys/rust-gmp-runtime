@@ -45,6 +45,10 @@ name = "stackful_yield_resume"
 harness = false
 
 [[bench]]
+name = "stackful_suspend_wake"
+harness = false
+
+[[bench]]
 name = "stackful_ping_pong"
 harness = false
 
