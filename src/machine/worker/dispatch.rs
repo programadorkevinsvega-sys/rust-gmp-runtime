@@ -37,6 +37,7 @@ impl WorkerRunQueue {
 
 
 /// Shared lock-free ingress for tasks published by external producers.
+#[derive(Clone)]
 pub(super) struct WorkerInjector(Arc<Injector<DispatchTask>>);
 
 impl WorkerInjector {
