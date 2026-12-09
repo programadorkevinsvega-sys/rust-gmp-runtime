@@ -1,5 +1,8 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
+use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use crate::routine::{ExecutionPermit, Routine};
 
@@ -13,11 +16,38 @@ mod outcome;
 #[path = "dispatch/task_drop.rs"]
 mod task_drop;
 
-const COMMAND_QUEUE_CAPACITY: usize = 64;
+const COMMAND_QUEUE_CAPACITY: usize = 1;
 
+/// A worker-owned FIFO deque plus its concurrent multi-producer ingress.
+pub(super) struct WorkerRunQueue {
+    pub(super) local: LocalDeque<DispatchTask>,
+    pub(super) injector: Arc<Injector<DispatchTask>>,
+    pub(super) stealer: Stealer<DispatchTask>,
+}
+
+impl WorkerRunQueue {
+    pub(super) fn new() -> Self {
+        let local = LocalDeque::new_fifo();
+        let stealer = local.stealer();
+        Self { local, injector: Arc::new(Injector::new()), stealer }
+    }
+}
+
+/// Commands are notifications only; work payloads live in the runqueues.
 pub(super) enum WorkerCommand {
-    Run(DispatchTask),
+    Wake,
     Stop,
+}
+
+pub(super) struct WorkerWakeChannel {
+    pub(super) sender: ReusableSender<WorkerCommand>,
+    pub(super) receiver: ReusableReceiver<WorkerCommand>,
+    pub(super) pending: Arc<AtomicBool>,
+}
+
+pub(super) struct WorkerWakeSignal {
+    pub(super) sender: ReusableSender<WorkerCommand>,
+    pub(super) pending: Arc<AtomicBool>,
 }
 
 pub(super) struct DispatchTask {
@@ -100,14 +130,13 @@ impl DispatchTask {
     }
 }
 
-pub(super) fn command_channel() -> (
-    ReusableSender<WorkerCommand>,
-    ReusableReceiver<WorkerCommand>,
-) {
-    // This is a bounded backlog, not a routine-count limit: senders block
-    // under pressure, and the scheduler retains work in its own queues. The
-    // buffer is allocated once and reused instead of allocating per command.
-    bounded_channel(COMMAND_QUEUE_CAPACITY)
+pub(super) fn command_channel() -> WorkerWakeChannel {
+    let (sender, receiver) = bounded_channel(COMMAND_QUEUE_CAPACITY);
+    WorkerWakeChannel {
+        sender,
+        receiver,
+        pending: Arc::new(AtomicBool::new(false)),
+    }
 }
 
 #[cfg(test)]
