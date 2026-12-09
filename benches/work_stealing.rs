@@ -164,6 +164,25 @@ fn run_scenario(
             completed,
             observed
         );
+        for (processor_index, (after_lock, before_lock)) in after
+            .local_queue_locks
+            .iter()
+            .zip(before.local_queue_locks.iter())
+            .enumerate()
+        {
+            println!(
+                "work_stealing_queue_metrics scenario={name} sample={sample} processor={processor_index} lock_acquisitions={} lock_contended={} lock_wait_ns={} push_ops={} push_ns={} pop_ops={} pop_ns={} steal_ops={} steal_ns={}",
+                after_lock.acquisitions.saturating_sub(before_lock.acquisitions),
+                after_lock.contended_acquisitions.saturating_sub(before_lock.contended_acquisitions),
+                after_lock.wait_ns_total.saturating_sub(before_lock.wait_ns_total),
+                after_lock.push_operations.saturating_sub(before_lock.push_operations),
+                after_lock.push_ns_total.saturating_sub(before_lock.push_ns_total),
+                after_lock.pop_operations.saturating_sub(before_lock.pop_operations),
+                after_lock.pop_ns_total.saturating_sub(before_lock.pop_ns_total),
+                after_lock.steal_operations.saturating_sub(before_lock.steal_operations),
+                after_lock.steal_ns_total.saturating_sub(before_lock.steal_ns_total),
+            );
+        }
     }
     report(
         name,
