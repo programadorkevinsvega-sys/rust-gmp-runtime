@@ -8,7 +8,9 @@ mod stack_idle;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig};
+use rust_gmp_runtime::stack::{
+    GoInspiredOptions, GoInspiredStackManager, StackBackend, StackConfig,
+};
 const DEFAULT_ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
@@ -84,7 +86,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             )
             .into());
         }
-
         for routine in &live_routines {
             routine.wake()?;
         }
@@ -94,7 +95,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         drop(live_routines);
         stack_idle::wait_for_no_active_stacks(&manager, "memory-cycle completion")?;
-
         scheduler.shutdown()?;
         drop(scheduler);
         // Worker TLS caches flush on worker exit; flush coordinator cache before purge.
