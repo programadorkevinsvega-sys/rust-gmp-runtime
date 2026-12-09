@@ -143,6 +143,7 @@ impl Scheduler {
                 Err(error) => error.into_inner(),
             };
             self.work_available.notify_all();
+            drop(_work_guard);
             while lifecycle.active_dispatches != 0 {
                 lifecycle = self
                     .idle
