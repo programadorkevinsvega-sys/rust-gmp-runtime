@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::routine::{ExecutionPermit, Routine};
+use super::control::WorkerControl;
 
 use super::super::identity::MachineId;
 use super::super::join::DispatchEvent;
@@ -78,6 +79,7 @@ pub(super) struct WorkerWakeChannel {
 pub(super) struct WorkerWakeSignal {
     pub(super) sender: ReusableSender<WorkerCommand>,
     pub(super) pending: Arc<AtomicBool>,
+    pub(super) control: Arc<WorkerControl>,
 }
 
 pub(super) struct DispatchTask {
