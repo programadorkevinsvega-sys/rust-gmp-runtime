@@ -158,6 +158,7 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
         crate::stack::StackConfig::new(32 * 1024)?,
     )?);
     let nested_handles = Arc::new(std::sync::Mutex::new(Vec::with_capacity(NESTED_TASKS)));
+    let nested_executed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
     let outer = new_routine(&stacks)?;
     outer.publish()?;
@@ -165,6 +166,7 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
     let worker_manager = Arc::clone(&manager);
     let worker_stacks = Arc::clone(&stacks);
     let worker_handles = Arc::clone(&nested_handles);
+    let worker_executed = Arc::clone(&nested_executed);
     let outer_handle = manager.dispatch_claimed_to(
         MachineId::new(0),
         outer,
@@ -175,11 +177,14 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
                     .expect("nested routine construction");
                 routine.publish().expect("nested routine publication");
                 let permit = routine.try_start().expect("nested routine claim");
+                let executed = Arc::clone(&worker_executed);
                 let handle = worker_manager.dispatch_claimed_to(
                     MachineId::new(0),
                     routine,
                     permit,
-                    || {},
+                    move || {
+                        executed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    },
                 ).expect("nested worker dispatch");
                 worker_handles.lock().expect("nested handle registry").push(handle);
             }
@@ -201,6 +206,11 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
     let steal_attempts = snapshots.iter().map(|snapshot| snapshot.steal_attempts).sum::<u64>();
     let steals = snapshots.iter().map(|snapshot| snapshot.steal_successes).sum::<u64>();
     let local_pops = snapshots.iter().map(|snapshot| snapshot.local_queue_pops).sum::<u64>();
+    let workers_served = snapshots.iter()
+        .filter(|snapshot| snapshot.completed_dispatches > 0)
+        .count();
+    assert_eq!(nested_executed.load(std::sync::atomic::Ordering::Relaxed), NESTED_TASKS);
+    assert!(workers_served >= 2, "uneven peer load must be shared by multiple workers");
     assert!(steal_attempts >= steals);
     assert!(steals > 0, "workers must execute tasks stolen from a peer runqueue");
     assert!(local_pops > 0, "owner must pop tasks from its own runqueue");
