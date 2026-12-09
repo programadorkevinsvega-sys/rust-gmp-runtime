@@ -88,10 +88,10 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Publishes a routine already claimed by Scheduler to a selected worker ingress.
+    /// Publishes a routine already claimed by Scheduler to the shared lock-free ingress.
     ///
-    /// The target selects the initial Injector; peer workers may steal the task,
-    /// so execution is migratable rather than pinned to the target Machine.
+    /// The target selects the initial wake hint; any worker may drain ingress or
+    /// steal from a peer's local deque, so execution is migratable rather than pinned.
     /// Runtime preserves the established M-P composition and forwards the
     /// execution capability without inspecting or changing Routine lifecycle.
     ///
