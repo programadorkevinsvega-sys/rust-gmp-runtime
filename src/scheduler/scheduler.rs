@@ -92,6 +92,8 @@ pub struct Scheduler {
     continuations: Mutex<ContinuationQueue>,
     wake_receiver: Mutex<Receiver<RoutineId>>,
     wake_pending: Arc<AtomicBool>,
+    wake_publishers: Arc<AtomicUsize>,
+    wake_closed: Arc<AtomicBool>,
     wake_notifier: Arc<crate::routine::WakeNotifier>,
     waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
 }
