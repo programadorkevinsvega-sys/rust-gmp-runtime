@@ -33,25 +33,20 @@ impl Scheduler {
         let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
         let work_available = Arc::new(Condvar::new());
         let wake_pending = Arc::new(AtomicBool::new(false));
-        let notifier_lifecycle = Arc::clone(&lifecycle);
         let notifier_condition = Arc::clone(&work_available);
         let notifier_pending = Arc::clone(&wake_pending);
         let notifier_sender = wake_sender.clone();
+        // Routine::wake holds the Routine lifecycle mutex across this callback
+        // and rolls the state back if send fails. Do not reacquire Scheduler's
+        // lifecycle mutex here: that would recursively lock the same mutex and
+        // deadlock the wake path. The caller's lifecycle guard also serializes
+        // publication against shutdown.
         let wake_notifier = Arc::new(crate::routine::WakeNotifier::new(move |id| {
-            let lifecycle = notifier_lifecycle
-                .lock()
-                .map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
-            // A wake racing with shutdown must still publish its id. Shutdown
-            // waits for active dispatches and drains both the waiting registry
-            // and continuation queue, so the routine is cancelled exactly once
-            // instead of being stranded in Runnable after a rejected notify.
-            let _is_closing = lifecycle.closed;
             notifier_sender
                 .send(id)
                 .map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
             notifier_pending.store(true, std::sync::atomic::Ordering::Release);
             notifier_condition.notify_one();
-            drop(lifecycle);
             Ok(())
         }));
         Ok(Self {
