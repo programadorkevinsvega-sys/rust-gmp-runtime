@@ -154,13 +154,13 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
 fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn Error>> {
     const NESTED_TASKS: usize = 96;
     let manager = Arc::new(MachineManager::start(3, Arc::new(NoopBootstrap))?);
-    let stacks = Arc::new(crate::stack::StackManager::new(
+    let stacks = Arc::new(crate::stack::StackBackend::production(
         crate::stack::StackConfig::new(32 * 1024)?,
     )?);
     let nested_handles = Arc::new(std::sync::Mutex::new(Vec::with_capacity(NESTED_TASKS)));
     let nested_executed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
-    let outer = new_routine(&stacks)?;
+    let outer = Routine::new_production(&stacks, RoutineMetadata::new())?;
     outer.publish()?;
     let outer_permit = outer.try_start()?;
     let worker_manager = Arc::clone(&manager);
@@ -173,7 +173,7 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
         outer_permit,
         move || {
             for _ in 0..NESTED_TASKS {
-                let routine = Routine::new(&worker_stacks, RoutineMetadata::new())
+                let routine = Routine::new_production(&worker_stacks, RoutineMetadata::new())
                     .expect("nested routine construction");
                 routine.publish().expect("nested routine publication");
                 let permit = routine.try_start().expect("nested routine claim");
