@@ -138,6 +138,10 @@ impl Scheduler {
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             lifecycle.closed = true;
             self.wake_closed.store(true, std::sync::atomic::Ordering::Release);
+            let _work_guard = match self.work_lock.lock() {
+                Ok(guard) => guard,
+                Err(error) => error.into_inner(),
+            };
             self.work_available.notify_all();
             while lifecycle.active_dispatches != 0 {
                 lifecycle = self
