@@ -1,6 +1,8 @@
 use crate::machine::ReusableSender;
+use crossbeam_deque::{Injector, Stealer};
 use std::panic::UnwindSafe;
 use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
@@ -16,7 +18,7 @@ mod dispatch;
 mod execution;
 
 pub(super) use control::WorkerControl;
-use dispatch::{DispatchTask, WorkerCommand, command_channel};
+use dispatch::{DispatchTask, WorkerCommand, WorkerRunQueue, WorkerWakeChannel, WorkerWakeSignal, command_channel};
 
 #[derive(Debug)]
 pub(super) struct Worker {
@@ -24,21 +26,46 @@ pub(super) struct Worker {
     control: Arc<WorkerControl>,
     commands: ReusableSender<WorkerCommand>,
     command_gate: RwLock<()>,
+    injector: Arc<Injector<DispatchTask>>,
+    wake_signals: Arc<Vec<WorkerWakeSignal>>,
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
 impl Worker {
+    pub(super) fn create_wake_channels(count: usize) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
+        let channels = (0..count).map(|_| command_channel()).collect::<Vec<_>>();
+        let signals = channels.iter().map(|channel| WorkerWakeSignal {
+            sender: channel.sender.clone(),
+            pending: Arc::clone(&channel.pending),
+        }).collect::<Vec<_>>();
+        (channels, Arc::new(signals))
+    }
+
     pub(super) fn spawn(
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        queue: WorkerRunQueue,
+        stealers: Vec<Stealer<DispatchTask>>,
+        channel: WorkerWakeChannel,
+        wake_signals: Arc<Vec<WorkerWakeSignal>>,
     ) -> Result<Self, MachineError> {
         let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
-        let (commands, receiver) = command_channel();
+        let injector = Arc::clone(&queue.injector);
+        let thread_injector = Arc::clone(&queue.injector);
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
-                execution::run_worker(id, bootstrap, Arc::clone(&thread_control), receiver)
+                execution::run_worker(
+                    id,
+                    bootstrap,
+                    Arc::clone(&thread_control),
+                    channel.receiver,
+                    queue.local,
+                    thread_injector,
+                    stealers,
+                    channel.pending,
+                )
             })
             .map_err(|source| MachineError::ThreadSpawn {
                 machine_id: id,
@@ -47,8 +74,10 @@ impl Worker {
         Ok(Self {
             id,
             control,
-            commands,
+            commands: channel.sender,
             command_gate: RwLock::new(()),
+            injector,
+            wake_signals,
             join: Some(join),
         })
     }
@@ -65,16 +94,39 @@ impl Worker {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
         }
-        let _gate = self
-            .command_gate
-            .write()
+        let _gate = self.command_gate.write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.commands
-            .send(WorkerCommand::Stop)
+        self.commands.send(WorkerCommand::Stop)
             .map_err(|error| MachineError::WorkerChannelClosed {
                 machine_id: self.id,
-                message: error.to_string(),
+                message: format!("worker stop notification failed: {}", match error.0 {
+                    WorkerCommand::Wake => "unexpected wake command returned",
+                    WorkerCommand::Stop => "unexpected stop command returned",
+                }),
             })
+    }
+
+    fn notify_all_workers(&self) -> Result<(), MachineError> {
+        let mut notified = false;
+        for signal in self.wake_signals.iter() {
+            if signal.pending.swap(true, Ordering::AcqRel) {
+                notified = true;
+                continue;
+            }
+            if signal.sender.send(WorkerCommand::Wake).is_ok() {
+                notified = true;
+            } else {
+                signal.pending.store(false, Ordering::Release);
+            }
+        }
+        if notified {
+            Ok(())
+        } else {
+            Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "no worker accepted a runqueue wake notification".into(),
+            })
+        }
     }
 
     pub(super) fn dispatch<F>(
@@ -86,9 +138,7 @@ impl Worker {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        let _gate = self
-            .command_gate
-            .read()
+        let _gate = self.command_gate.read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.control.is_stopping()? {
             return Err(MachineError::WorkerChannelClosed {
@@ -97,19 +147,8 @@ impl Worker {
             });
         }
         let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
-        self.commands
-            .send(WorkerCommand::Run(task))
-            .map_err(|error| {
-                let message = match &error.0 {
-                    WorkerCommand::Run(_) => "worker command channel is closed",
-                    WorkerCommand::Stop => "worker returned an unexpected stop command",
-                };
-                drop(error);
-                MachineError::WorkerChannelClosed {
-                    machine_id: self.id,
-                    message: message.into(),
-                }
-            })?;
+        self.injector.push(task);
+        self.notify_all_workers()?;
         Ok(handle)
     }
 
@@ -119,9 +158,7 @@ impl Worker {
         permit: crate::routine::ExecutionPermit,
         completion: ReusableSender<crate::machine::DispatchEvent>,
     ) -> Result<(), MachineError> {
-        let _gate = self
-            .command_gate
-            .read()
+        let _gate = self.command_gate.read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.control.is_stopping()? {
             return Err(MachineError::WorkerChannelClosed {
@@ -129,21 +166,10 @@ impl Worker {
                 message: "worker is stopping".into(),
             });
         }
-        let task = DispatchTask::new_continuation(self.id, routine, permit, completion);
-        self.commands
-            .send(WorkerCommand::Run(task))
-            .map_err(|error| {
-                let message = match &error.0 {
-                    WorkerCommand::Run(_) => "worker command channel is closed",
-                    WorkerCommand::Stop => "worker returned an unexpected stop command",
-                };
-                drop(error);
-                MachineError::WorkerChannelClosed {
-                    machine_id: self.id,
-                    message: message.into(),
-                }
-            })
+        self.injector.push(DispatchTask::new_continuation(self.id, routine, permit, completion));
+        self.notify_all_workers()
     }
+
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
         let Some(join) = self.join.take() else {
             return Ok(());
@@ -152,9 +178,7 @@ impl Worker {
             Ok(result) => result,
             Err(payload) => {
                 drop(payload);
-                Err(MachineError::WorkerPanicked {
-                    machine_id: self.id,
-                })
+                Err(MachineError::WorkerPanicked { machine_id: self.id })
             }
         }
     }
