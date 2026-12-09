@@ -42,6 +42,7 @@ impl MachineManager {
         };
         let queues = Worker::create_runqueues(worker_count);
         let topology = Worker::create_topology(&queues);
+        let injector = Worker::create_injector();
         let (wake_channels, wake_signals) = Worker::create_wake_channels(worker_count);
         for (index, (queue, channel)) in queues.into_iter().zip(wake_channels).enumerate() {
             let id = MachineId::new(index);
@@ -50,6 +51,7 @@ impl MachineManager {
                 Arc::clone(&bootstrap),
                 queue,
                 topology.clone(),
+                Arc::clone(&injector),
                 channel,
                 Arc::clone(&wake_signals),
             ) {
