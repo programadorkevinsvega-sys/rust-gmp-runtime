@@ -86,8 +86,9 @@ impl MachineManager {
     ///
     /// The target Machine is the initial wake hint, not an execution affinity:
     /// any awakened worker may drain ingress, and peers may steal from another
-    /// worker's local runqueue. The caller (normally Scheduler) owns admission and must obtain
-    /// the exclusive permit from Routine before calling this method. Machine
+    /// worker's local runqueue. If the target is stopping, an accepting peer is
+    /// selected instead. The caller (normally Scheduler) owns admission and
+    /// must obtain the exclusive permit from Routine before calling this method. Machine
     /// transports and executes the supplied work; it never publishes or claims
     /// the routine on this path.
     ///
@@ -98,7 +99,7 @@ impl MachineManager {
     /// # Errors
     ///
     /// Returns an error if the target is unknown, the permit belongs to a
-    /// different routine, or the selected worker no longer accepts commands.
+    /// different routine, no worker accepts dispatches, or transport fails.
     pub fn dispatch_claimed_to<F>(
         &self,
         machine_id: MachineId,
