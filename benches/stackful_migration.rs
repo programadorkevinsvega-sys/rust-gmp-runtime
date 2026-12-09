@@ -158,13 +158,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         distribution
     );
     let metrics = scheduler.metrics_snapshot()?;
+    let workers = scheduler.worker_snapshots()?;
+    let worker_dispatches = workers.iter().map(|worker| worker.completed_dispatches).collect::<Vec<_>>();
+    let worker_steals = workers.iter().map(|worker| worker.steal_successes).collect::<Vec<_>>();
     println!(
-        "stackful_migration_scheduler_metrics dispatches_attempted={} dispatches_by_worker={:?} steal_attempted={} steal_successful={} steal_failed={}",
+        "stackful_migration_scheduler_metrics dispatches_attempted={} scheduler_dispatch_targets={:?} actual_worker_dispatches={worker_dispatches:?} worker_steals={worker_steals:?} scheduler_steal_attempted={} scheduler_steal_successful={} scheduler_steal_failed={} worker_steal_attempts={} worker_steal_successes={}",
         metrics.dispatches.attempted,
         metrics.dispatches_by_machine,
         metrics.steals.attempted,
         metrics.steals.successful,
         metrics.steals.failed,
+        metrics.workers.steal_attempts,
+        metrics.workers.steal_successes,
     );
     scheduler.shutdown()?;
     Ok(())
