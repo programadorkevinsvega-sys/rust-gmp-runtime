@@ -4,7 +4,7 @@ mod receiver;
 mod sender;
 
 use buffer::QueueBuffer;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 
 struct State<T> {
