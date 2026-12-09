@@ -182,3 +182,56 @@ fn resumable_switch_preserves_all_system_v_amd64_callee_saved_registers()
     assert_eq!(observed.load(Ordering::Acquire), 0x3f);
     Ok(())
 }
+
+#[test]
+fn resumable_switch_clears_df_and_preserves_all_128_red_zone_bytes() -> Result<(), Box<dyn Error>> {
+    use std::sync::atomic::AtomicUsize;
+
+    let mut stack = vec![0_u8; 64 * 1024];
+    let stack_start = stack.as_mut_ptr() as usize;
+    let stack_end = stack_start + stack.len();
+    let initial_sp = MachineContext::initial_stack_pointer(stack_start, stack_end)?;
+    let mut machine = MachineContext::empty();
+    let mut scheduler = MachineContext::empty();
+    let mut context = Box::pin(ResumableContext::new());
+    let resumed = Arc::new(AtomicUsize::new(0));
+    let resumed_entry = Arc::clone(&resumed);
+    let entry: BoxedEntry = Box::new(move || {
+        // In test builds, each yield enters oxido_test_switch_abi_probe:
+        // it sets DF, plants 16 sentinels across 128 bytes below the switch
+        // call frame, switches stacks, then verifies DF=0 and every sentinel.
+        assert!(super::resumable::yield_current().is_ok());
+        resumed_entry.fetch_add(1, Ordering::Release);
+        assert!(super::resumable::yield_current().is_ok());
+        resumed_entry.fetch_add(1, Ordering::Release);
+    });
+
+    // SAFETY: The Vec owns a stable stack; contexts are distinct and live;
+    // the continuation remains pinned for all sequential transfers.
+    let first = unsafe {
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, Some(initial_sp), Some(entry))?
+    };
+    assert!(matches!(first, ResumeOutcome::Yielded));
+    assert_eq!(resumed.load(Ordering::Acquire), 0);
+
+    // SAFETY: Resume the same pinned continuation and stack exclusively.
+    let second = unsafe {
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, None, None)?
+    };
+    assert!(matches!(second, ResumeOutcome::Yielded));
+    assert_eq!(resumed.load(Ordering::Acquire), 1);
+
+    // SAFETY: Resume the same pinned continuation for its terminal return.
+    let third = unsafe {
+        context
+            .as_mut()
+            .resume(&mut machine, &mut scheduler, None, None)?
+    };
+    assert!(matches!(third, ResumeOutcome::Completed(Ok(()))));
+    assert_eq!(resumed.load(Ordering::Acquire), 2);
+    Ok(())
+}
