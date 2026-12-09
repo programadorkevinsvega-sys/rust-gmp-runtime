@@ -95,15 +95,13 @@ pub fn print_allocation_traces(sample: usize) {
     }
 }
 
-fn record_allocation(size: usize, reallocation: bool) {
+fn record_allocation(size: usize, _reallocation: bool) {
     #[cfg(feature = "allocation-instrumentation")]
     if IN_TRACE.with(Cell::get) {
         return;
     }
     #[cfg(feature = "allocation-instrumentation")]
-    rust_gmp_runtime::metrics::allocation_instrumentation::record_allocation(size, reallocation);
-    #[cfg(not(feature = "allocation-instrumentation"))]
-    let _ = reallocation;
+    rust_gmp_runtime::metrics::allocation_instrumentation::record_allocation(size, _reallocation);
     if allocation_bytes_requested() {
         ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     }
