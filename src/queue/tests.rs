@@ -111,3 +111,20 @@ fn concurrent_producers_admit_unique_items_without_loss() -> Result<(), Box<dyn 
     assert_eq!(seen.len(), PRODUCERS * EACH);
     Ok(())
 }
+
+#[cfg(feature = "scheduler-instrumentation")]
+#[test]
+fn queue_metrics_count_operations_and_keep_wait_separate() -> Result<(), Box<dyn Error>> {
+    let queue = WorkQueue::new(2)?;
+    queue.try_push(item()?)?;
+    let popped = queue.try_pop()?.ok_or("missing queued item")?;
+    drop(popped);
+
+    let metrics = queue.lock_metrics_snapshot();
+    assert_eq!(metrics.push_operations, 1);
+    assert_eq!(metrics.pop_operations, 1);
+    assert_eq!(metrics.steal_operations, 0);
+    assert!(metrics.acquisitions >= 2);
+    assert_eq!(metrics.contended_acquisitions, 0);
+    Ok(())
+}
