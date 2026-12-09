@@ -90,8 +90,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             .count();
         let retained = manager.metrics()?;
         let memory_suspended = process_memory::snapshot();
+        let glibc_allocator_suspended = process_memory::allocator_stats(memory_suspended);
         println!(
-            "stackful_suspension_scale count={count} suspended={waiting} creation_ns={} suspension_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} memory_suspended={memory_suspended:?} spans={} global_free_slots={} local_free_slots={}",
+            "stackful_suspension_scale count={count} suspended={waiting} creation_ns={} suspension_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} memory_suspended={memory_suspended:?} glibc_allocator_suspended={glibc_allocator_suspended:?} spans={} global_free_slots={} local_free_slots={}",
             creation_elapsed.as_nanos(),
             suspend_elapsed.as_nanos(),
             suspend_elapsed.as_nanos() / count as u128,
