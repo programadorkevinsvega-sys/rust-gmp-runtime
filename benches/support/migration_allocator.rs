@@ -1,4 +1,4 @@
-#[allow(dead_code)]
+#[expect(dead_code, reason = "support module is shared by benchmark targets with different measurement paths")]
 #[path = "counting_allocator.rs"]
 mod counting_allocator;
 
