@@ -3,7 +3,8 @@ name: Scheduler cardinality scale audit
 on:
   pull_request:
     paths:
-      - "benches/scheduler/**"
+      - "benches/scheduler/*.rs"
+      - "benches/scheduler/**/*.rs"
       - "benches/scheduler.rs"
       - "src/**"
       - "Cargo.toml"
