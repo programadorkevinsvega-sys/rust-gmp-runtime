@@ -582,6 +582,49 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  stackful-suspend-wake-latency:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Stackful suspend/wake/resume latency distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+          components: clippy
+      - name: Lint suspend/wake/resume benchmark
+        run: cargo clippy --bench stackful_suspend_wake -- -D warnings
+      - name: Compile suspend/wake/resume benchmark
+        run: cargo bench --bench stackful_suspend_wake --no-run
+      - name: Measure separate latency distributions
+        env:
+          RUST_GMP_SUSPEND_WAKE_SAMPLES: "10"
+          RUST_GMP_SUSPEND_WAKE_ROUTINES: "128"
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-suspend-wake-environment.txt
+          cargo bench --bench stackful_suspend_wake 2>&1 | tee stackful-suspend-wake-latency.txt
+      - name: Preserve raw latency evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-suspend-wake-latency-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-suspend-wake-environment.txt
+            stackful-suspend-wake-latency.txt
+          if-no-files-found: error
+          retention-days: 90
+
   work-stealing-metrics:
     needs: changes
     if: needs.changes.outputs.code == 'true'
