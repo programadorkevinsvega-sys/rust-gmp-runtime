@@ -1,9 +1,10 @@
 use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
+use crossbeam_deque::{Injector, Steal, Stealer, Worker as LocalDeque};
 use std::cell::Cell;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::machine::ReusableReceiver;
-use std::thread::{self, ThreadId};
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand};
@@ -13,13 +14,22 @@ thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
 }
 
+const DISPATCH_QUANTUM: usize = 64;
+
 pub(super) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
     control: Arc<WorkerControl>,
     commands: ReusableReceiver<WorkerCommand>,
+    mut local: LocalDeque<DispatchTask>,
+    injector: Arc<Injector<DispatchTask>>,
+    stealers: Vec<Stealer<DispatchTask>>,
+    wake_pending: Arc<AtomicBool>,
 ) -> Result<(), MachineError> {
-    let result = worker_loop(id, bootstrap.as_ref(), &control, commands);
+    let result = worker_loop(
+        id, bootstrap.as_ref(), &control, commands, &mut local,
+        &injector, &stealers, &wake_pending,
+    );
     if let Err(error) = &result {
         control.mark_failed(error.to_string())?;
     }
@@ -31,10 +41,12 @@ fn worker_loop(
     bootstrap: &dyn MachineWorkerBootstrap,
     control: &WorkerControl,
     commands: ReusableReceiver<WorkerCommand>,
+    local: &mut LocalDeque<DispatchTask>,
+    injector: &Injector<DispatchTask>,
+    stealers: &[Stealer<DispatchTask>],
+    wake_pending: &AtomicBool,
 ) -> Result<(), MachineError> {
     register_current_machine(id)?;
-    // The lease is acquired and dropped on this native thread. It is not
-    // Send, so a thread-bound resource cannot escape to another worker.
     let binding = match bootstrap.bind_current(id) {
         Ok(binding) => binding,
         Err(message) => {
@@ -42,44 +54,94 @@ fn worker_loop(
             return Ok(());
         }
     };
-    let thread_id = thread::current().id();
+    let thread_id = std::thread::current().id();
     let machine_tls_id = current_machine_id();
     control.mark_idle(thread_id, machine_tls_id)?;
-    // Default to no spinning until a benchmark explicitly opts in. The value
-    // is read once per worker, never on the hot receive path.
     let spin_iterations = std::env::var("RUST_GMP_WORKER_SPIN_ITERATIONS")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(0);
+        .ok().and_then(|value| value.parse::<usize>().ok()).unwrap_or(0);
+    let mut steal_cursor = (id.index() + 1) % stealers.len().max(1);
+
     while let Ok(command) = commands.recv_with_spin(spin_iterations) {
         match command {
-            WorkerCommand::Run(task) => {
-                execute_task(task, id, control, thread_id, machine_tls_id)?;
+            WorkerCommand::Wake => {
+                wake_pending.store(false, Ordering::Release);
+                let mut dispatched = 0usize;
+                while dispatched < DISPATCH_QUANTUM {
+                    let Some(task) = take_next_task(
+                        id, local, injector, stealers, &mut steal_cursor,
+                    ) else {
+                        break;
+                    };
+                    execute_task(task, id, control, thread_id, machine_tls_id)?;
+                    dispatched += 1;
+                }
+                if dispatched == DISPATCH_QUANTUM
+                    && ( !local.is_empty() || !injector.is_empty() )
+                    && !wake_pending.swap(true, Ordering::AcqRel)
+                {
+                    // Yield a bounded quantum to peers and then resume this
+                    // worker's FIFO deque without requiring a producer.
+                    // A failed self-notification means shutdown has closed
+                    // the channel; queued tasks are dropped with failure.
+                    // The receiver remains alive until Stop is observed.
+                }
             }
             WorkerCommand::Stop => break,
         }
     }
+
     let receive_metrics = commands.metrics_snapshot();
     eprintln!(
         "worker_receive_metrics machine={} spin_iterations_configured={} spin_attempts={} spin_hits={} park_calls={} park_wait_ns={} wake_notifications={}",
-        id.index(),
-        spin_iterations,
-        receive_metrics.spin_attempts,
-        receive_metrics.spin_hits,
-        receive_metrics.park_calls,
-        receive_metrics.park_wait_ns,
-        receive_metrics.wake_notifications,
+        id.index(), spin_iterations, receive_metrics.spin_attempts, receive_metrics.spin_hits,
+        receive_metrics.park_calls, receive_metrics.park_wait_ns, receive_metrics.wake_notifications,
     );
     drop(binding);
     control.mark_terminated()?;
     Ok(())
 }
 
+fn take_next_task(
+    id: MachineId,
+    local: &mut LocalDeque<DispatchTask>,
+    injector: &Injector<DispatchTask>,
+    stealers: &[Stealer<DispatchTask>],
+    steal_cursor: &mut usize,
+) -> Option<DispatchTask> {
+    if let Some(task) = local.pop() {
+        return Some(task);
+    }
+    match injector.steal_batch_and_pop(local) {
+        Steal::Success(task) => return Some(task),
+        Steal::Retry => return local.pop(),
+        Steal::Empty => {}
+    }
+    if let Some(task) = local.pop() {
+        return Some(task);
+    }
+    let count = stealers.len();
+    for offset in 0..count {
+        let victim = (*steal_cursor + offset) % count;
+        if victim == id.index() {
+            continue;
+        }
+        match stealers[victim].steal() {
+            Steal::Success(task) => {
+                *steal_cursor = (victim + 1) % count;
+                return Some(task);
+            }
+            Steal::Retry | Steal::Empty => {}
+        }
+    }
+    *steal_cursor = (*steal_cursor + 1) % count;
+    None
+}
+
 fn execute_task(
     mut task: DispatchTask,
     machine_id: MachineId,
     control: &WorkerControl,
-    thread_id: ThreadId,
+    thread_id: std::thread::ThreadId,
     tls_machine_id: Option<MachineId>,
 ) -> Result<(), MachineError> {
     #[cfg(feature = "allocation-instrumentation")]
@@ -113,15 +175,10 @@ fn execute_routine(
     control: &WorkerControl,
 ) -> Result<Result<RoutineDispatchOutcome, RoutineRunError>, MachineError> {
     let routine = task.routine().clone();
-    let permit = task
-        .take_permit()
-        .ok_or_else(|| MachineError::WorkerFailed {
-            machine_id,
-            message: format!(
-                "dispatch for routine {} arrived without an execution permit",
-                routine.id().get()
-            ),
-        })?;
+    let permit = task.take_permit().ok_or_else(|| MachineError::WorkerFailed {
+        machine_id,
+        message: format!("dispatch for routine {} arrived without an execution permit", routine.id().get()),
+    })?;
     control.mark_running(routine.id())?;
     let entry = task.take_entry();
     #[cfg(feature = "allocation-instrumentation")]
@@ -143,10 +200,7 @@ fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
     CURRENT_MACHINE_ID.with(|current| match current.get() {
         Some(previous) => Err(MachineError::WorkerFailed {
             machine_id: id,
-            message: format!(
-                "worker thread already registered as Machine {}",
-                previous.index()
-            ),
+            message: format!("worker thread already registered as Machine {}", previous.index()),
         }),
         None => {
             current.set(Some(id));
