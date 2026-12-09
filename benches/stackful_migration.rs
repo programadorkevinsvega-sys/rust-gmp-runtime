@@ -54,6 +54,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut calls = Vec::with_capacity(YIELDS + 1);
     let mut bytes = Vec::with_capacity(YIELDS + 1);
     let mut reallocs = Vec::with_capacity(YIELDS + 1);
+    migration_allocator::configure_allocation_counting();
     migration_allocator::reset();
     let started = Instant::now();
     for dispatch in 0..=YIELDS {
@@ -64,17 +65,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         let completed = scheduler.run_until_idle(1)?;
         latency.push(t.elapsed().as_nanos());
         calls.push(
-            counting_allocator::ALLOCATION_CALLS
+            migration_allocator::ALLOCATION_CALLS
                 .load(Ordering::Relaxed)
                 .saturating_sub(c0),
         );
         bytes.push(
-            counting_allocator::ALLOCATION_BYTES
+            migration_allocator::ALLOCATION_BYTES
                 .load(Ordering::Relaxed)
                 .saturating_sub(b0),
         );
         reallocs.push(
-            counting_allocator::REALLOCATION_CALLS
+            migration_allocator::REALLOCATION_CALLS
                 .load(Ordering::Relaxed)
                 .saturating_sub(r0),
         );
