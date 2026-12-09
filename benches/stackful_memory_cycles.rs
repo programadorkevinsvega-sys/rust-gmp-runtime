@@ -28,6 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if stack_bytes == 0 {
         return Err("memory-cycle stack size must be greater than zero".into());
     }
+    // Capture mmap, mprotect, and munmap calls and elapsed time in allocator snapshots.
     let manager = GoInspiredStackManager::new_benchmarked(
         StackConfig::new(stack_bytes)?,
         GoInspiredOptions::default(),
@@ -127,7 +128,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             previous_post_purge.virtual_kib,
             after_purge_memory.virtual_kib,
         );
-
         println!(
             "stackful_memory_cycle cycle={cycle} suspended={} resumed={} active_stacks_suspended={} reserved_virtual_bytes_suspended={} accessible_virtual_bytes_suspended={} global_free_slots_suspended={} local_free_slots_suspended={} active_stacks_before_purge={} reserved_virtual_bytes_before_purge={} free_slots_before_purge={} memory_suspended={suspended_memory:?} memory_before_purge={memory_before_purge:?} purged_spans={purged_spans} purge_ns={} libc_trim_released={libc_trim_released} active_stacks_after_purge={} reserved_virtual_bytes_after_purge={} accessible_virtual_bytes_after_purge={} global_free_slots_after_purge={} local_free_slots_after_purge={} memory_after_purge={after_purge_memory:?} mapping_summary_after_purge={mapping_summary} rss_delta_from_initial_kib={rss_delta_kib:?} residual_rss_bytes_per_routine_truncated={residual_bytes_per_routine:?} residual_rss_bytes_per_routine_exact={residual_rss_bytes_per_routine_exact:?} post_purge_rss_growth_kib={post_purge_rss_growth_kib:?} post_purge_pss_growth_kib={post_purge_pss_growth_kib:?} post_purge_virtual_growth_kib={post_purge_virtual_growth_kib:?} cycle_elapsed_ns={}",
             waiting,
