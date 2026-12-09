@@ -35,6 +35,7 @@ impl WorkerRunQueue {
 
 
 /// Peer-stealer topology shared with every native worker.
+#[derive(Clone)]
 pub(super) struct WorkerTopology {
     pub(super) stealers: Vec<Stealer<DispatchTask>>,
 }
