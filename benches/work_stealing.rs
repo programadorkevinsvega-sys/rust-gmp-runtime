@@ -24,8 +24,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("expected {WORKERS} Processors, got {}", processors.len()).into());
     }
     println!(
-        "work_stealing workers={WORKERS} tasks={TASK_COUNT} samples={SAMPLE_COUNT} scenarios=single_victim,90_10_skew"
+        "work_stealing workers={WORKERS} tasks={TASK_COUNT} samples={SAMPLE_COUNT} scenarios=balanced,single_victim,90_10_skew,burst_100_0"
     );
+    run_scenario(
+        "balanced",
+        &[TASK_COUNT / WORKERS; WORKERS],
+        &scheduler,
+        &stacks,
+        &processors,
+    )?;
     run_scenario(
         "single_victim",
         &[TASK_COUNT, 0, 0, 0],
@@ -36,6 +43,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     run_scenario(
         "90_10_skew",
         &[TASK_COUNT - TASK_COUNT / 10, TASK_COUNT / 10, 0, 0],
+        &scheduler,
+        &stacks,
+        &processors,
+    )?;
+    run_scenario(
+        "burst_100_0",
+        &[TASK_COUNT, 0, 0, 0],
         &scheduler,
         &stacks,
         &processors,
