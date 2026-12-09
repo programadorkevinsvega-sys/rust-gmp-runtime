@@ -154,6 +154,17 @@ impl<T> ReusableReceiver<T> {
         self.recv()
     }
 
+    /// Returns cumulative receive-side spin, park, and wake counters.
+    pub(crate) fn metrics_snapshot(&self) -> ReceiveMetrics {
+        ReceiveMetrics {
+            spin_attempts: self.shared.spin_attempts.load(Ordering::Relaxed),
+            spin_hits: self.shared.spin_hits.load(Ordering::Relaxed),
+            park_calls: self.shared.park_calls.load(Ordering::Relaxed),
+            park_wait_ns: self.shared.park_wait_ns.load(Ordering::Relaxed),
+            wake_notifications: self.shared.wake_notifications.load(Ordering::Relaxed),
+        }
+    }
+
     pub(crate) fn recv(&self) -> Result<T, RecvError> {
         let mut state = lock_state(&self.shared);
         loop {
