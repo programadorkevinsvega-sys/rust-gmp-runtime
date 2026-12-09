@@ -2,6 +2,7 @@
 use std::error::Error;
 use std::time::Instant;
 
+#[allow(dead_code)]
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]
