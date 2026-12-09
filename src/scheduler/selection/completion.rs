@@ -38,7 +38,7 @@ impl Scheduler {
                     drop(completion.send(Err(WorkItemError::WorkerFailed(detail))));
                     self.stats.failed();
                 } else {
-                    self.work_available.notify_one();
+                    self.notify_work_available();
                 }
             }
             Ok(DispatchEvent::Waiting(routine, sender)) => {
