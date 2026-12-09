@@ -87,6 +87,7 @@ pub(super) fn trim_libc_heap() -> bool {
 /// The rollup snapshot cannot attribute retained virtual address space to the
 /// heap, anonymous mappings, or file-backed mappings. Keep this compact
 /// breakdown in the CI artifact so post-purge reservations can be investigated.
+#[allow(dead_code, reason = "used by the memory-cycle benchmark, not the cardinality benchmark")]
 pub(super) fn mapping_summary() -> String {
     use std::collections::BTreeMap;
 
@@ -130,13 +131,14 @@ pub(super) fn mapping_summary() -> String {
             finish(current.take(), &mut groups);
             let remaining = fields.collect::<Vec<_>>();
             let label = remaining.get(4..).unwrap_or_default().join(" ");
-            let group = if label == "[heap]" || label.starts_with("[stack") || label.starts_with('[') {
-                label
-            } else if label.starts_with('/') {
-                "file-backed".to_owned()
-            } else {
-                "anonymous".to_owned()
-            };
+            let group =
+                if label == "[heap]" || label.starts_with("[stack") || label.starts_with('[') {
+                    label
+                } else if label.starts_with('/') {
+                    "file-backed".to_owned()
+                } else {
+                    "anonymous".to_owned()
+                };
             current = Some((
                 group,
                 Totals {
