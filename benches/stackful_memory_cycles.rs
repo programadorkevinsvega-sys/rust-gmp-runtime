@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let libc_trim_released = process_memory::trim_libc_heap();
         let after_purge_memory = process_memory::snapshot();
         let mapping_summary = process_memory::mapping_summary();
+        println!("stack_allocator_component cycle={cycle} before_purge={before_purge:?} after_purge={after_purge:?}");
         let rss_delta_kib = match (baseline.rss_kib, after_purge_memory.rss_kib) {
             (Some(base), Some(current)) => Some(current.saturating_sub(base)),
             _ => None,
