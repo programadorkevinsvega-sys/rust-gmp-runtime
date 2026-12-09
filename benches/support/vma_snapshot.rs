@@ -9,7 +9,7 @@ mod model;
 #[path = "vma_snapshot_read.rs"]
 mod read;
 
-use model::{Mapping, range_key};
+use model::range_key;
 use read::{next_row, parse_smaps};
 
 /// Writes each VMA with exact range, permissions, backing identity and resident accounting.
