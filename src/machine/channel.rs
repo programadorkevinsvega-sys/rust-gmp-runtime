@@ -3,7 +3,9 @@ mod buffer;
 use buffer::QueueBuffer;
 use std::error::Error;
 use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Instant;
 
 struct State<T> {
     queue: QueueBuffer<T>,
@@ -17,6 +19,11 @@ struct Shared<T> {
     state: Mutex<State<T>>,
     not_empty: Condvar,
     not_full: Condvar,
+    spin_attempts: AtomicU64,
+    spin_hits: AtomicU64,
+    park_calls: AtomicU64,
+    park_wait_ns: AtomicU64,
+    wake_notifications: AtomicU64,
 }
 
 /// Multi-producer sender backed by a preallocated bounded queue. Sends block
@@ -35,6 +42,15 @@ pub(crate) struct SendError<T>(pub T);
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecvError;
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ReceiveMetrics {
+    pub spin_attempts: u64,
+    pub spin_hits: u64,
+    pub park_calls: u64,
+    pub park_wait_ns: u64,
+    pub wake_notifications: u64,
+}
+
 /// Creates a bounded channel whose message storage is allocated up front.
 pub(crate) fn bounded_channel<T>(capacity: usize) -> (ReusableSender<T>, ReusableReceiver<T>) {
     assert!(capacity > 0, "bounded channel capacity must be nonzero");
@@ -48,6 +64,11 @@ pub(crate) fn bounded_channel<T>(capacity: usize) -> (ReusableSender<T>, Reusabl
         }),
         not_empty: Condvar::new(),
         not_full: Condvar::new(),
+        spin_attempts: AtomicU64::new(0),
+        spin_hits: AtomicU64::new(0),
+        park_calls: AtomicU64::new(0),
+        park_wait_ns: AtomicU64::new(0),
+        wake_notifications: AtomicU64::new(0),
     });
     (
         ReusableSender {
@@ -66,6 +87,7 @@ impl<T> ReusableSender<T> {
             }
             if state.queue.len() < self.shared.capacity {
                 state.queue.push_back(value);
+                self.shared.wake_notifications.fetch_add(1, Ordering::Relaxed);
                 self.shared.not_empty.notify_one();
                 return Ok(());
             }
@@ -102,9 +124,11 @@ impl<T> ReusableReceiver<T> {
     /// senders, closing the wake-before-park window.
     pub(crate) fn recv_with_spin(&self, spin_iterations: usize) -> Result<T, RecvError> {
         for _ in 0..spin_iterations {
+            self.shared.spin_attempts.fetch_add(1, Ordering::Relaxed);
             match self.shared.state.try_lock() {
                 Ok(mut state) => {
                     if let Some(value) = state.queue.pop_front() {
+                        self.shared.spin_hits.fetch_add(1, Ordering::Relaxed);
                         self.shared.not_full.notify_one();
                         return Ok(value);
                     }
@@ -115,6 +139,7 @@ impl<T> ReusableReceiver<T> {
                 Err(std::sync::TryLockError::Poisoned(error)) => {
                     let mut state = error.into_inner();
                     if let Some(value) = state.queue.pop_front() {
+                        self.shared.spin_hits.fetch_add(1, Ordering::Relaxed);
                         self.shared.not_full.notify_one();
                         return Ok(value);
                     }
@@ -139,7 +164,11 @@ impl<T> ReusableReceiver<T> {
             if state.closed {
                 return Err(RecvError);
             }
+            self.shared.park_calls.fetch_add(1, Ordering::Relaxed);
+            let parked_at = Instant::now();
             state = wait(&self.shared.not_empty, state);
+            let waited = parked_at.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            self.shared.park_wait_ns.fetch_add(waited, Ordering::Relaxed);
         }
     }
 }
