@@ -59,7 +59,8 @@ impl Worker {
         let channels = controls.iter().map(|_| command_channel()).collect::<Vec<_>>();
         let signals = channels
             .iter()
-            .map(|channel| WorkerWakeSignal {
+            .zip(controls.iter())
+            .map(|(channel, control)| WorkerWakeSignal {
                 sender: channel.sender.clone(),
                 pending: Arc::clone(&channel.pending),
                 control: Arc::clone(control),
