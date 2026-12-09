@@ -1,12 +1,10 @@
 //! Repeats the full production stack lifecycle at one-million-routine scale.
 use std::error::Error;
 use std::time::Instant;
-
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
-
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitReason};
 use rust_gmp_runtime::scheduler::Scheduler;
