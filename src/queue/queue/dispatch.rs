@@ -13,26 +13,21 @@ impl WorkQueue {
         let mut inner = self.lock_inner()?;
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
-        let Some(front) = inner.items.front() else {
-            return Ok(None);
-        };
+        let Some(front) = inner.items.front() else { return Ok(None); };
         let id = front.routine_id();
-        if !inner.ids.contains(&id) {
-            return Err(QueueError::InvariantViolation(id));
-        }
-        let item = inner
-            .items
-            .pop_front()
-            .ok_or(QueueError::InvariantViolation(id))?;
+        if !inner.ids.contains(&id) { return Err(QueueError::InvariantViolation(id)); }
+        let item = inner.items.pop_front().ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
         self.pop_operations.fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "scheduler-instrumentation")]
-        self.pop_ns_total.fetch_add(
-            operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-            Ordering::Relaxed,
-        );
+        {
+            let elapsed = operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            self.pop_ns_total.fetch_add(elapsed, Ordering::Relaxed);
+            self.pop_ns_max.fetch_max(elapsed, Ordering::Relaxed);
+        }
         Ok(Some(item))
     }
+
     /// Removes the newest item for bounded work stealing and releases its duplicate index.
     ///
     /// # Errors
@@ -41,24 +36,18 @@ impl WorkQueue {
         let mut inner = self.lock_inner()?;
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
-        let Some(back) = inner.items.back() else {
-            return Ok(None);
-        };
+        let Some(back) = inner.items.back() else { return Ok(None); };
         let id = back.routine_id();
-        if !inner.ids.contains(&id) {
-            return Err(QueueError::InvariantViolation(id));
-        }
-        let item = inner
-            .items
-            .pop_back()
-            .ok_or(QueueError::InvariantViolation(id))?;
+        if !inner.ids.contains(&id) { return Err(QueueError::InvariantViolation(id)); }
+        let item = inner.items.pop_back().ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
         self.steal_operations.fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "scheduler-instrumentation")]
-        self.steal_ns_total.fetch_add(
-            operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-            Ordering::Relaxed,
-        );
+        {
+            let elapsed = operation_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+            self.steal_ns_total.fetch_add(elapsed, Ordering::Relaxed);
+            self.steal_ns_max.fetch_max(elapsed, Ordering::Relaxed);
+        }
         Ok(Some(item))
     }
 }
