@@ -13,7 +13,6 @@ const DEFAULT_ROUTINES: usize = 1_000_000;
 const CYCLES: usize = 3;
 const WORKERS: usize = 4;
 const POST_WARMUP_GROWTH_LIMIT_KIB: u64 = 1024;
-
 fn main() -> Result<(), Box<dyn Error>> {
     let routines_per_cycle = std::env::var("RUST_GMP_MEMORY_CYCLE_ROUTINES")
         .map(|value| value.parse::<usize>())
