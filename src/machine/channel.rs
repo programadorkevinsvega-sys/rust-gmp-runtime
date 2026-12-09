@@ -87,7 +87,9 @@ impl<T> ReusableSender<T> {
             }
             if state.queue.len() < self.shared.capacity {
                 state.queue.push_back(value);
-                self.shared.wake_notifications.fetch_add(1, Ordering::Relaxed);
+                self.shared
+                    .wake_notifications
+                    .fetch_add(1, Ordering::Relaxed);
                 self.shared.not_empty.notify_one();
                 return Ok(());
             }
@@ -179,7 +181,9 @@ impl<T> ReusableReceiver<T> {
             let parked_at = Instant::now();
             state = wait(&self.shared.not_empty, state);
             let waited = parked_at.elapsed().as_nanos().min(u64::MAX as u128) as u64;
-            self.shared.park_wait_ns.fetch_add(waited, Ordering::Relaxed);
+            self.shared
+                .park_wait_ns
+                .fetch_add(waited, Ordering::Relaxed);
         }
     }
 }
