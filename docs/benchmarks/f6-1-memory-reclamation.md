@@ -102,7 +102,7 @@ The benchmark's `stack_allocator_component` record is emitted at each pre-/post-
 
 ## Integrated VMA audit: commit `f47c0ff6088a00f1690608837a0a8b104b889ea3`
 
-The full three-cycle run completed in CI run [48409691831](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48409691831). Its `stackful-memory-vma-audit` artifact contains raw per-VMA TSV inventories for every lifecycle phase in all three cycles, the host description, and the raw benchmark report. The TSV inventories were checked against the summary: the waiting snapshot contains exactly 2,000,055 VMAs, including 1,000,000 Go-inspired guard/inaccessible mappings and 1,000,000 usable-stack mappings.
+The full three-cycle run completed in CI run [48409691831](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48409691831). Its `stackful-memory-vma-audit` artifact contains raw per-VMA TSV inventories for every lifecycle phase in all three cycles, the host description, and the raw benchmark report. The TSV inventories were checked directly: the Waiting snapshots contain 2,000,055 / 2,000,054 / 2,000,054 VMAs in cycles 1 / 2 / 3. Each contains exactly 1,000,000 Go-inspired guard/inaccessible mappings and 1,000,000 usable-stack mappings; the remaining 55 / 54 / 54 VMAs are non-stack mappings.
 
 Environment: Linux x86_64, AMD EPYC 7763, 4 vCPUs, 16 GiB RAM. The workflow raised `vm.max_map_count` from 262,144 to 4,194,304 for the measurement and restored the original value afterward. At one million suspended routines the observed VMA count was 2,000,055 (47.685% of the configured limit).
 
