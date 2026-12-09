@@ -15,10 +15,10 @@ pub struct QueueLockMetrics {
     pub pop_operations: u64,
     /// Successful work-steal operations.
     pub steal_operations: u64,
-    /// Cumulative push duration when scheduler-instrumentation is enabled.
+    /// Cumulative push critical-section duration, excluding mutex wait.
     pub push_ns_total: u64,
-    /// Cumulative pop duration when scheduler-instrumentation is enabled.
+    /// Cumulative pop critical-section duration, excluding mutex wait.
     pub pop_ns_total: u64,
-    /// Cumulative steal duration when scheduler-instrumentation is enabled.
+    /// Cumulative steal critical-section duration, excluding mutex wait.
     pub steal_ns_total: u64,
 }
