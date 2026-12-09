@@ -19,7 +19,7 @@ mod execution;
 
 pub(super) use control::WorkerControl;
 pub(super) use dispatch::{WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal};
-use dispatch::{DispatchTask, WorkerCommand, WorkerTopology, command_channel};
+use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,
