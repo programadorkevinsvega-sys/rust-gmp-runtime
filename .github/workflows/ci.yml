@@ -7,12 +7,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  # PR branches run through pull_request; push CI runs only on main.
-  # A newer commit supersedes the complete older run for the same branch.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -62,6 +56,11 @@ jobs:
   format:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Formatting
     runs-on: ubuntu-latest
     steps:
@@ -76,6 +75,11 @@ jobs:
   forbidden:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Forbidden patterns
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +94,11 @@ jobs:
   architecture:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Architectural boundaries
     runs-on: ubuntu-latest
     steps:
@@ -100,6 +109,11 @@ jobs:
   clippy:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Clippy
     runs-on: ubuntu-latest
     steps:
@@ -118,6 +132,11 @@ jobs:
   tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Tests
     runs-on: ubuntu-latest
     steps:
@@ -139,6 +158,11 @@ jobs:
   docs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Documentation
     runs-on: ubuntu-latest
     steps:
@@ -154,6 +178,11 @@ jobs:
   scheduler-benchmark-build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Scheduler benchmark build
     runs-on: ubuntu-latest
     steps:
@@ -167,6 +196,11 @@ jobs:
   scheduler-benchmark-execution:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
     steps:
@@ -191,6 +225,11 @@ jobs:
   stack-backend-integration-build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stack backend integration benchmark build
     runs-on: ubuntu-latest
     steps:
@@ -204,6 +243,11 @@ jobs:
   stack-backend-integration-execution:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stack backend integration benchmark execution
     runs-on: ubuntu-latest
     steps:
@@ -229,6 +273,11 @@ jobs:
   stackful-yield-resume-latency:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -313,6 +362,11 @@ jobs:
   stackful-allocation-calls:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -368,6 +422,11 @@ jobs:
   stackful-allocation-bytes:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -426,6 +485,11 @@ jobs:
   stackful-allocation-tracing:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful allocation tracing (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -485,6 +549,11 @@ jobs:
   stackful-suspended-cardinality:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -558,6 +627,11 @@ jobs:
   work-stealing-metrics:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Work-stealing metrics (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -589,6 +663,11 @@ jobs:
   stackful-migration:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful migration metrics (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -622,6 +701,11 @@ jobs:
   stackful-memory-cycles:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Stackful memory audit · cycle matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -668,6 +752,11 @@ jobs:
   allocator-tournament-build:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Allocator tournament build
     runs-on: ubuntu-latest
     steps:
@@ -686,6 +775,11 @@ jobs:
   vma-fragmentation-benchmark:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: VMA fragmentation measurements
     runs-on: ubuntu-24.04
     steps:
@@ -719,6 +813,11 @@ jobs:
   stackful-worker-spin-ping-pong:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # New code commits supersede only the matching job from an older code run.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.job }}
+      cancel-in-progress: true
     name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
