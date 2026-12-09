@@ -17,6 +17,48 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect documentation-only changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              *.md|*.mdx|*.rst|*.adoc|*.txt|README|README.*|CHANGELOG*|CONTRIBUTING*|LICENSE*|docs/*)
+                ;;
+              *)
+                code=true
+                break
+                ;;
+            esac
+          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  documentation-only:
+    name: Documentation-only change (Rust checks skipped)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    steps:
+      - run: echo "Only documentation changed; Rust builds, tests, lint, and benchmarks are intentionally skipped."
   format:
     name: Formatting
     runs-on: ubuntu-latest
