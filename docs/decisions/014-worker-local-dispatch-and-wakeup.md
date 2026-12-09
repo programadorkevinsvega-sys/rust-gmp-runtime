@@ -1,6 +1,6 @@
 # ADR 014 — Worker-local dispatch, bounded spinning and stackful resume latency
 
-- **Estado:** Propuesto para implementación y validación en F6.1; no habilita merge por sí solo.
+- **Estado:** En implementación parcial; aceptación y merge bloqueados hasta completar la validación descrita abajo.
 - **Fecha:** 2026-12-09
 - **Alcance:** backend Go-inspired de producción en Linux x86_64; Fixed Stack permanece disponible solo para comparación explícita.
 
@@ -12,7 +12,7 @@ El backend Go-inspired ya posee spans, slots, cachés locales y globales, activa
 
 ## Decisión
 
-1. **Separación del trabajo por worker (G-P-M):** cada worker tendrá una cola local acotada y un camino de propietario para consumir su trabajo. La publicación externa/injection y el robo serán caminos remotos diferenciados. El robo será acotado, medible y transferirá la propiedad del WorkItem antes del claim exclusivo de Routine. La implementación inicial priorizará Rust seguro y ownership explícito; no se introducirá una deque lock-free con `unsafe` ni dependencia nueva sin ADR y pruebas de modelo específicas.
+1. **Separación del trabajo por worker (G-P-M):** cada Machine worker posee una deque FIFO `crossbeam_deque::Worker`; el propietario ejecuta pop local sin mutex, los productores publican por un `Injector` concurrente y los peers roban directamente mediante `Stealer`. Se eligió `crossbeam-deque 0.8` como implementación segura encapsulada: el runtime conserva `unsafe_code = deny` y no implementa su propio Chase–Lev. La topología de stealers se construye antes de arrancar los workers. El worker drena lotes del Injector a su deque, notifica a los peers y limita cada turno a 64 dispatches para permitir progreso de otros workers. La admisión del Scheduler sigue siendo la primera barrera de backpressure; el Injector de Machine es actualmente no acotado y requiere resolver su presupuesto/backpressure antes de aceptación de producción.
 2. **Sincronización:** no se reemplazará un Mutex global por otro lock global. Se medirá por separado el coste de push/pop del propietario, push remoto, steal, claim y envío al worker. Las colas mantendrán protección contra duplicados, capacidad, backpressure y devolución del WorkItem original ante rechazo.
 3. **Park/unpark:** incorporar una política de espera configurable por worker con spin budget limitado (deshabilitado/0 por defecto hasta benchmark). El worker comprobará trabajo y stop durante el spin; agotado el presupuesto, bloqueará mediante el mecanismo existente. La notificación y la comprobación de cola deben compartir un protocolo que cierre wake-before-park y lost-wakeup. No se permite busy-spin ilimitado ni spinning global.
 4. **Stacks:** conservar intacta la implementación y las políticas del Go-inspired allocator. El camino no terminal yield/resume debe mantener el mismo lease/contexto stackful y no invocar reserve/commit/protect/decommit, `mmap`, `mprotect` ni operaciones equivalentes. La prueba contará llamadas reales en el límite de memoria y fallará si aparece alguna en resume. La primera activación de un slot nuevo no se confunde con una reanudación.
@@ -24,6 +24,15 @@ El backend Go-inspired ya posee spans, slots, cachés locales y globales, activa
    El camino caliente no añadirá una asignación ni un lock de instrumentación compartido; se usarán contadores atómicos por worker y buffers preasignados.
 6. **Benchmark:** añadir ping-pong de dos rutinas stackful, carga equilibrada, ráfagas, worker ocioso→activo y migraciones repetidas. Comparar spin budgets 0, breve y configurable con mismo workload/afinidad/carga. Ejecutar como mínimo diez muestras por celda y tres procesos independientes; publicar throughput, tiempo total, p50/p95/p99, CPU-seconds, utilización, park/unpark, spin-waste, steal attempts/successes, asignaciones/bytes/reallocations y syscalls de memoria.
 7. **Escala y seguridad:** validar 1k, 10k, 50k, 100k, 500k y 1M continuaciones realmente Waiting. Verificar cero asignaciones/reallocations/bytes en resume no terminal, cero syscalls de memoria en resume, y ausencia de pérdida, duplicación, doble claim, lost wakeup, carreras, starvation o migración con stack/contexto corrupto. Repetir pruebas de shutdown/cancel/panic.
+
+
+## Estado de implementación (PR #41, 2026-12-09)
+
+La implementación parcial en la rama `perf/f6-1-worker-wakeup-queues` ya introduce runqueues reales en la capa Machine: deques FIFO propietarias, Injector por worker, Stealers compartidos, notificación coalescida de workers y contadores por worker para pops locales, lotes inyectados, intentos y éxitos de robo. Se añadió una prueba de integración que satura un worker con tareas anidadas, exige ejecución por más de un worker y verifica que el total ejecutado coincide exactamente con el total publicado.
+
+También se añadió un benchmark independiente para distribuciones p50/p95/p99 de suspensión, publicación de wake y reanudación.
+
+Esto **no cierra** el ADR ni los objetivos F6.1. El Scheduler aún conserva la selección/pump centralizado; las colas `Processor::LocalWorkQueue` usadas por la admisión siguen respaldadas por `Mutex + VecDeque + HashSet`; el camino propietario de esas colas no ha sido reemplazado. La equidad bajo carga desigual aún no está aceptada, y las pruebas nuevas todavía deben compilar y ejecutarse en CI. No hay evidencia CI/artifacts confirmada para estos commits en este momento. No fusionar PR #41.
 
 ## Alternativas consideradas
 
