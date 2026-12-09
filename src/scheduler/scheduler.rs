@@ -88,6 +88,7 @@ pub struct Scheduler {
     lifecycle: Arc<Mutex<Lifecycle>>,
     idle: Condvar,
     work_available: Arc<Condvar>,
+    work_lock: Arc<Mutex<()>>,
     stats: SchedulerStats,
     continuations: Mutex<ContinuationQueue>,
     wake_receiver: Mutex<Receiver<RoutineId>>,
