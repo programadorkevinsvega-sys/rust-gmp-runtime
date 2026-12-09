@@ -54,6 +54,7 @@ impl Worker {
         let injector = Arc::clone(&queue.injector);
         let thread_injector = Arc::clone(&queue.injector);
         let self_wake = channel.sender.clone();
+        let thread_wake_signals = Arc::clone(&wake_signals);
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
@@ -67,6 +68,7 @@ impl Worker {
                     stealers,
                     channel.pending,
                     self_wake,
+                    thread_wake_signals,
                 )
             })
             .map_err(|source| MachineError::ThreadSpawn {
