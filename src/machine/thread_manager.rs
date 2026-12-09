@@ -102,11 +102,7 @@ impl MachineManager {
     where
         F: FnOnce() + Send + UnwindSafe + 'static,
     {
-        let worker = self
-            .workers
-            .get(machine_id.index())
-            .filter(|worker| worker.id == machine_id)
-            .ok_or(MachineError::UnknownMachine { machine_id })?;
+        let worker = self.accepting_worker(machine_id)?;
         if permit.routine_id() != routine.id() {
             return Err(MachineError::Routine(
                 crate::routine::RoutineError::ExecutionPermitMismatch,
@@ -122,11 +118,7 @@ impl MachineManager {
         permit: ExecutionPermit,
         completion: ReusableSender<super::join::DispatchEvent>,
     ) -> Result<(), MachineError> {
-        let worker = self
-            .workers
-            .get(machine_id.index())
-            .filter(|worker| worker.id == machine_id)
-            .ok_or(MachineError::UnknownMachine { machine_id })?;
+        let worker = self.accepting_worker(machine_id)?;
         if permit.routine_id() != routine.id() {
             return Err(MachineError::Routine(
                 crate::routine::RoutineError::ExecutionPermitMismatch,
@@ -169,6 +161,34 @@ impl MachineManager {
             Some(error) => Err(error),
             None => Ok(()),
         }
+    }
+
+    fn accepting_worker(&self, preferred: MachineId) -> Result<&Worker, MachineError> {
+        if self
+            .workers
+            .get(preferred.index())
+            .is_none_or(|worker| worker.id != preferred)
+        {
+            return Err(MachineError::UnknownMachine {
+                machine_id: preferred,
+            });
+        }
+        let mut fallback = None;
+        for worker in &self.workers {
+            if !worker.is_accepting()? {
+                continue;
+            }
+            if worker.id == preferred {
+                return Ok(worker);
+            }
+            if fallback.is_none() {
+                fallback = Some(worker);
+            }
+        }
+        fallback.ok_or(MachineError::WorkerChannelClosed {
+            machine_id: preferred,
+            message: "no Machine worker is accepting dispatches".into(),
+        })
     }
 
     fn rollback(&mut self, startup: MachineError) -> MachineError {
