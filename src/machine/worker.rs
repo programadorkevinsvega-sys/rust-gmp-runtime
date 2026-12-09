@@ -47,15 +47,22 @@ impl Worker {
         WorkerTopology::from_queues(queues)
     }
 
+    pub(super) fn create_controls(count: usize) -> Vec<Arc<WorkerControl>> {
+        (0..count)
+            .map(|index| Arc::new(WorkerControl::new(MachineId::new(index))))
+            .collect()
+    }
+
     pub(super) fn create_wake_channels(
-        count: usize,
+        controls: &[Arc<WorkerControl>],
     ) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
-        let channels = (0..count).map(|_| command_channel()).collect::<Vec<_>>();
+        let channels = controls.iter().map(|_| command_channel()).collect::<Vec<_>>();
         let signals = channels
             .iter()
             .map(|channel| WorkerWakeSignal {
                 sender: channel.sender.clone(),
                 pending: Arc::clone(&channel.pending),
+                control: Arc::clone(control),
             })
             .collect::<Vec<_>>();
         (channels, Arc::new(signals))
@@ -64,13 +71,13 @@ impl Worker {
     pub(super) fn spawn(
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        control: Arc<WorkerControl>,
         queue: WorkerRunQueue,
         topology: WorkerTopology,
         injector: WorkerInjector,
         channel: WorkerWakeChannel,
         wake_signals: Arc<Vec<WorkerWakeSignal>>,
     ) -> Result<Self, MachineError> {
-        let control = Arc::new(WorkerControl::new(id));
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
         let injector = injector.0;
@@ -147,6 +154,10 @@ impl Worker {
         let Some(signal) = self.wake_signals.get(index) else {
             return false;
         };
+        if signal.control.is_stopping().unwrap_or(true) {
+            signal.pending.store(false, Ordering::Release);
+            return false;
+        }
         if signal.pending.swap(true, Ordering::AcqRel) {
             return true;
         }
