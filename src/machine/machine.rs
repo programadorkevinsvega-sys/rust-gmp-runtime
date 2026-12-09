@@ -50,6 +50,6 @@ pub struct MachineSnapshot {
     pub injector_batches: u64,
     /// Number of attempts to steal from peer workers.
     pub steal_attempts: u64,
-    /// Number of tasks successfully stolen from peer workers.
+    /// Number of successful peer-steal operations; one operation may transfer a batch.
     pub steal_successes: u64,
 }
