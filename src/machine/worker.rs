@@ -21,7 +21,6 @@ pub(super) use control::WorkerControl;
 pub(super) use dispatch::{WorkerRunQueue, WorkerWakeChannel, WorkerWakeSignal};
 use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
-#[derive(Debug)]
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
@@ -188,5 +187,15 @@ impl Worker {
 
     pub(super) fn is_joinable(&self) -> bool {
         self.join.is_some()
+    }
+}
+
+impl std::fmt::Debug for Worker {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Worker")
+            .field("id", &self.id)
+            .field("control", &self.control)
+            .field("joinable", &self.join.is_some())
+            .finish_non_exhaustive()
     }
 }
