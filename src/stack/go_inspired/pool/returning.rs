@@ -1,8 +1,8 @@
 use crate::stack::StackError;
 
 use super::super::metrics::AtomicMetrics;
-use super::super::slot::SlotToken;
 use super::super::slot::GLOBAL_FREE;
+use super::super::slot::SlotToken;
 use super::GlobalStackPool;
 
 impl GlobalStackPool {
