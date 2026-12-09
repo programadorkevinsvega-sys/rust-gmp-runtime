@@ -1,5 +1,5 @@
 use rust_gmp_runtime::queue::QueueLockMetrics;
-use rust_gmp_runtime::scheduler::SchedulerMetricsSnapshot;
+use rust_gmp_runtime::metrics::SchedulerMetricsSnapshot;
 
 pub(super) fn print_queue_metrics(
     scenario: &str,
