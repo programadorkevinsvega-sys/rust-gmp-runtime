@@ -32,10 +32,12 @@ impl Scheduler {
         let (wake_sender, wake_receiver) = mpsc::channel();
         let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
         let work_available = Arc::new(Condvar::new());
+        let work_lock = Arc::new(Mutex::new(()));
         let wake_pending = Arc::new(AtomicBool::new(false));
         let wake_publishers = Arc::new(AtomicUsize::new(0));
         let wake_closed = Arc::new(AtomicBool::new(false));
         let notifier_condition = Arc::clone(&work_available);
+        let notifier_work_lock = Arc::clone(&work_lock);
         let notifier_pending = Arc::clone(&wake_pending);
         let notifier_publishers = Arc::clone(&wake_publishers);
         let notifier_closed = Arc::clone(&wake_closed);
@@ -55,11 +57,16 @@ impl Scheduler {
                 notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
                 return Err("scheduler is shutting down".into());
             }
+            let work_guard = match notifier_work_lock.lock() {
+                Ok(guard) => guard,
+                Err(error) => error.into_inner(),
+            };
             let published = notifier_sender.send(id);
             if published.is_ok() {
                 notifier_pending.store(true, std::sync::atomic::Ordering::Release);
                 notifier_condition.notify_one();
             }
+            drop(work_guard);
             notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
             published.map_err(|error| format!("scheduler wake channel is closed: {error}"))
         }));
@@ -74,6 +81,7 @@ impl Scheduler {
             lifecycle,
             idle: Condvar::new(),
             work_available,
+            work_lock,
             stats: SchedulerStats::new(worker_count),
             continuations: Mutex::new(ContinuationQueue::default()),
             wake_receiver: Mutex::new(wake_receiver),
