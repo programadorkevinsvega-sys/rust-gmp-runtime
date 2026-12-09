@@ -1,5 +1,5 @@
 use crate::machine::ReusableSender;
-use crossbeam_deque::{Injector, Stealer};
+use crossbeam_deque::Injector;
 use std::panic::UnwindSafe;
 use std::sync::{Arc, RwLock};
 use std::sync::atomic::Ordering;
@@ -32,6 +32,10 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    pub(super) fn create_topology(queues: &[WorkerRunQueue]) -> WorkerTopology {
+        WorkerTopology::from_queues(queues)
+    }
+
     pub(super) fn create_wake_channels(count: usize) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
         let channels = (0..count).map(|_| command_channel()).collect::<Vec<_>>();
         let signals = channels.iter().map(|channel| WorkerWakeSignal {
