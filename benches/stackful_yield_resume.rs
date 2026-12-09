@@ -2,10 +2,6 @@
 //!
 //! Unlike context_switching, each measured dispatch after the first resumes the
 //! saved instruction pointer and stack of the same Routine.
-#[expect(
-    dead_code,
-    reason = "support module is shared by benchmark targets with different measurement paths"
-)]
 #[path = "support/counting_allocator.rs"]
 mod counting_allocator;
 #[path = "support/resume_metrics.rs"]
