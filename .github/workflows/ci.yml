@@ -492,11 +492,11 @@ jobs:
           toolchain: 1.85.0
           components: clippy
       - name: Lint real local-queue work-stealing benchmark
-        run: cargo clippy --bench work_stealing -- -D warnings
+        run: cargo clippy --bench work_stealing --features scheduler-instrumentation -- -D warnings
       - name: Measure local-queue steal attempts and outcomes
         run: |
           set -euo pipefail
-          cargo bench --bench work_stealing 2>&1 | tee work-stealing-attempt-${{ matrix.attempt }}.txt
+          cargo bench --bench work_stealing --features scheduler-instrumentation 2>&1 | tee work-stealing-attempt-${{ matrix.attempt }}.txt
       - name: Preserve work-stealing metrics
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
