@@ -25,10 +25,11 @@ pub(super) fn run_worker(
     injector: Arc<Injector<DispatchTask>>,
     stealers: Vec<Stealer<DispatchTask>>,
     wake_pending: Arc<AtomicBool>,
+    self_wake: crate::machine::ReusableSender<WorkerCommand>,
 ) -> Result<(), MachineError> {
     let result = worker_loop(
         id, bootstrap.as_ref(), &control, commands, &mut local,
-        &injector, &stealers, &wake_pending,
+        &injector, &stealers, &wake_pending, &self_wake,
     );
     if let Err(error) = &result {
         control.mark_failed(error.to_string())?;
@@ -45,6 +46,7 @@ fn worker_loop(
     injector: &Injector<DispatchTask>,
     stealers: &[Stealer<DispatchTask>],
     wake_pending: &AtomicBool,
+    self_wake: &crate::machine::ReusableSender<WorkerCommand>,
 ) -> Result<(), MachineError> {
     register_current_machine(id)?;
     let binding = match bootstrap.bind_current(id) {
@@ -76,14 +78,11 @@ fn worker_loop(
                     dispatched += 1;
                 }
                 if dispatched == DISPATCH_QUANTUM
-                    && ( !local.is_empty() || !injector.is_empty() )
+                    && (!local.is_empty() || !injector.is_empty())
                     && !wake_pending.swap(true, Ordering::AcqRel)
+                    && self_wake.send(WorkerCommand::Wake).is_err()
                 {
-                    // Yield a bounded quantum to peers and then resume this
-                    // worker's FIFO deque without requiring a producer.
-                    // A failed self-notification means shutdown has closed
-                    // the channel; queued tasks are dropped with failure.
-                    // The receiver remains alive until Stop is observed.
+                    wake_pending.store(false, Ordering::Release);
                 }
             }
             WorkerCommand::Stop => break,
