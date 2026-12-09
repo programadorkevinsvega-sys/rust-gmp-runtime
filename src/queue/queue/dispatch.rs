@@ -1,10 +1,10 @@
+use super::super::{QueueError, WorkItem};
 use super::WorkQueue;
-use super::super::QueueError;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 impl WorkQueue {
-/// Removes the oldest item and releases its duplicate-index entry.
+    /// Removes the oldest item and releases its duplicate-index entry.
     ///
     /// # Errors
     /// Returns LockPoisoned or InvariantViolation.
