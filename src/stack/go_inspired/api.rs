@@ -55,6 +55,14 @@ impl GoInspiredStackManager {
         })
     }
 
+    /// Returns the page-aligned usable capacity of each routine stack, in bytes.
+    ///
+    /// The requested size is rounded up to the operating system page size. The
+    /// guard page and span-slot padding are not included in this value.
+    pub fn stack_size(&self) -> usize {
+        self.inner.layout.usable_size
+    }
+
     /// Stable identity used by the runtime adapter to select this manager's
     /// current-thread cache without exposing cache ownership to other subsystems.
     pub(crate) fn cache_key(&self) -> usize {

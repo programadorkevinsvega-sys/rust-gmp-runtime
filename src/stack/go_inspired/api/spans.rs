@@ -1,6 +1,11 @@
 use super::*;
 
 impl GoInspiredStackManager {
+    /// Returns the warm-span retention target used by the no-argument `trim`.
+    pub fn retained_spans(&self) -> usize {
+        self.inner.layout.retained_spans
+    }
+
     /// Releases completely idle spans beyond the configured retention count.
     ///
     /// A span referenced by a lease or local cache is never released.
@@ -76,6 +81,20 @@ impl GoInspiredStackManager {
     ) -> Result<usize, StackError> {
         self.flush_all_caches(caches)?;
         self.release_empty_spans()
+    }
+
+    /// Purges all fully idle spans after flushing every supplied worker cache.
+    ///
+    /// This is the explicit full-reclamation operation for a coordinated
+    /// scheduler safe point. The caller must provide every live cache owned by
+    /// this manager; active stack leases are never reclaimed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a cache is foreign, a cache transfer fails, or a
+    /// span cannot be safely unmapped.
+    pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {
+        self.flush_all_caches_and_release_empty_spans(caches)
     }
 
     /// Releases every span with no active or locally cached slots.

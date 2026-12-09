@@ -73,3 +73,12 @@ Resultados completos y datos reproducibles: `docs/benchmarks/results/2026-12-08-
 - El contrato de referencias/recursos thread-affine de closures debe documentarse y probarse; `Send + 'static` por sí solo no demuestra seguridad semántica de migración.
 - El protocolo de continuación debe preservar exactamente una notificación final y ownership de la entrada tras cualquier fallo de dispatch.
 - El layout de contextos y trampoline sigue limitado a Linux x86_64/System V AMD64 hasta que exista un backend y validación por arquitectura.
+
+## Seguimiento de memoria y reclamación
+
+El seguimiento de memoria de F6.1 se implementa en [F6.1 stack memory reclamation](../benchmarks/f6-1-memory-reclamation.md) y en el PR de seguimiento #38.
+
+- La API de producción expone el tamaño útil efectivo del stack, el objetivo de spans calientes retenidos, `trim`, ajuste explícito del objetivo y `purge` coordinado de cachés/spans inactivos.
+- El benchmark de ciclos ejecuta tres secuencias de un millón de rutinas stackful sobre el backend Go-inspired persistente; cada ciclo verifica suspensión real, reanudación, shutdown, purge y contadores de memoria.
+- La ausencia de fuga en el allocator se demuestra con contadores de ownership/reserva en cero después de cada purge. RSS residual y bytes por rutina se informan por separado y se contrastan entre ciclos; 19 B/rutina es un objetivo medido, no una aserción independiente del entorno.
+- No se aplica `MADV_DONTNEED` a stacks suspendidos. `MADV_COLD`/`MADV_PAGEOUT` quedan como política opcional futura hasta demostrar preservación del contenido, exclusión durante Waiting, migración/reanudación y coste de page faults. El objetivo de 1–2 KiB/rutina no se considera demostrado sin esos artifacts.
