@@ -162,10 +162,8 @@ impl Worker {
                 })
             };
         }
-        let mut peer = self.next_waker.fetch_add(1, Ordering::Relaxed) % worker_count;
-        if peer == self.id.index() {
-            peer = (peer + 1) % worker_count;
-        }
+        let peer_offset = self.next_waker.fetch_add(1, Ordering::Relaxed) % (worker_count - 1);
+        let peer = (self.id.index() + 1 + peer_offset) % worker_count;
         let peer_notified = self.notify_worker(peer);
         if target_notified || peer_notified {
             Ok(())
@@ -228,7 +226,7 @@ impl Worker {
             permit,
             completion,
         ));
-        if let Err(error) = self.notify_all_workers() {
+        if let Err(error) = self.notify_target_and_peer() {
             self.discard_injected_work();
             return Err(error);
         }
