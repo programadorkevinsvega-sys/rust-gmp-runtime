@@ -1,7 +1,7 @@
 //! Scheduler queue inspection and coordinated shutdown.
 use crate::machine::MachineState;
-use crate::runtime::MachineProcessorSnapshot;
 use crate::metrics::{QueueDepths, SchedulerMetricsSnapshot, WorkerActivity};
+use crate::runtime::MachineProcessorSnapshot;
 mod drain;
 
 use super::{Scheduler, SchedulerError};
