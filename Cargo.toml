@@ -11,6 +11,7 @@ name = "rust_gmp_runtime"
 path = "src/lib.rs"
 
 [dependencies]
+crossbeam-deque = "0.8"
 
 [dev-dependencies]
 
