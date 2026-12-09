@@ -88,8 +88,10 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Transfers a routine already claimed by Scheduler to a selected Machine.
+    /// Publishes a routine already claimed by Scheduler to a selected worker ingress.
     ///
+    /// The target selects the initial Injector; peer workers may steal the task,
+    /// so execution is migratable rather than pinned to the target Machine.
     /// Runtime preserves the established M-P composition and forwards the
     /// execution capability without inspecting or changing Routine lifecycle.
     ///
