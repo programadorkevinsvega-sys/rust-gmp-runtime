@@ -33,25 +33,35 @@ impl Scheduler {
         let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
         let work_available = Arc::new(Condvar::new());
         let wake_pending = Arc::new(AtomicBool::new(false));
-        let notifier_lifecycle = Arc::clone(&lifecycle);
+        let wake_publishers = Arc::new(AtomicUsize::new(0));
+        let wake_closed = Arc::new(AtomicBool::new(false));
         let notifier_condition = Arc::clone(&work_available);
         let notifier_pending = Arc::clone(&wake_pending);
+        let notifier_publishers = Arc::clone(&wake_publishers);
+        let notifier_closed = Arc::clone(&wake_closed);
         let notifier_sender = wake_sender.clone();
+        // The callback must not take Scheduler::lifecycle: queue admission
+        // takes that lock before checking Routine state, while Routine::wake
+        // holds the Routine lifecycle lock before invoking this callback.
+        // An atomic in-flight gate serializes the send with shutdown without
+        // introducing a Scheduler-lock -> Routine-lock / Routine-lock ->
+        // Scheduler-lock inversion.
         let wake_notifier = Arc::new(crate::routine::WakeNotifier::new(move |id| {
-            let lifecycle = notifier_lifecycle
-                .lock()
-                .map_err(|error| format!("scheduler lifecycle lock poisoned: {error}"))?;
-            // Serialize publication against shutdown. The wake id is retained
-            // even when closure has begun; shutdown drains/cancels the waiting
-            // registry and continuation queue after active dispatches finish.
-            let _is_closing = lifecycle.closed;
-            notifier_sender
-                .send(id)
-                .map_err(|error| format!("scheduler wake channel is closed: {error}"))?;
-            notifier_pending.store(true, std::sync::atomic::Ordering::Release);
-            notifier_condition.notify_one();
-            drop(lifecycle);
-            Ok(())
+            if notifier_closed.load(std::sync::atomic::Ordering::Acquire) {
+                return Err("scheduler is shutting down".into());
+            }
+            notifier_publishers.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            if notifier_closed.load(std::sync::atomic::Ordering::Acquire) {
+                notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+                return Err("scheduler is shutting down".into());
+            }
+            let published = notifier_sender.send(id);
+            if published.is_ok() {
+                notifier_pending.store(true, std::sync::atomic::Ordering::Release);
+                notifier_condition.notify_one();
+            }
+            notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+            published.map_err(|error| format!("scheduler wake channel is closed: {error}"))
         }));
         Ok(Self {
             admission,
@@ -68,6 +78,8 @@ impl Scheduler {
             continuations: Mutex::new(ContinuationQueue::default()),
             wake_receiver: Mutex::new(wake_receiver),
             wake_pending,
+            wake_publishers,
+            wake_closed,
             wake_notifier,
             waiting: Mutex::new(HashMap::new()),
         })
