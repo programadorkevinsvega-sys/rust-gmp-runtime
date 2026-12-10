@@ -2,7 +2,6 @@ use std::panic::UnwindSafe;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use crate::machine::ReusableSender;
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineWorkerBootstrap;
@@ -122,27 +121,14 @@ impl MachineManager {
         worker.dispatch(routine, permit, entry)
     }
 
-    pub(crate) fn dispatch_continuation_to(
-        &self,
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<super::join::DispatchEvent>,
-    ) -> Result<(), MachineError> {
-        let worker = self.accepting_worker(machine_id)?;
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        worker.dispatch_continuation(routine, permit, completion)
-    }
-
     /// Publishes an already-claimed routine without a Scheduler-selected destination.
     ///
     /// The selected Machine is only a wake hint for the shared injector. The worker
     /// pool owns execution placement: any worker can drain ingress or steal a local
     /// batch, so the hint does not establish affinity.
+    ///
+    /// # Errors
+    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
     pub fn dispatch_claimed_any<F>(
         &self,
         routine: Routine,
