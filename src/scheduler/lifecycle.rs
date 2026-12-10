@@ -13,7 +13,7 @@ impl Scheduler {
     /// Returns an error if the runtime manager or a worker snapshot cannot be read.
     pub fn worker_snapshots(&self) -> Result<Vec<MachineProcessorSnapshot>, SchedulerError> {
         self.runtime
-            .lock()
+            .read()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
             .machines()
             .map_err(SchedulerError::Machine)
@@ -82,7 +82,7 @@ impl Scheduler {
 
         let machines = self
             .runtime
-            .lock()
+            .read()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
             .machines()
             .map_err(SchedulerError::Machine)?;
