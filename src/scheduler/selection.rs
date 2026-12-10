@@ -141,7 +141,7 @@ impl Scheduler {
             ))));
             return None;
         }
-        let dispatched = match self.runtime.lock() {
+        let dispatched = match self.runtime.read() {
             Ok(runtime) => match entry {
                 Some(entry) => runtime.dispatch_claimed_any(routine, permit, entry).map(|(id, join)| (id, join)),
                 None => {
