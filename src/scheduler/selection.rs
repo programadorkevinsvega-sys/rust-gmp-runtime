@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::machine::{MachineId, RoutineJoinHandle};
+use crate::machine::RoutineJoinHandle;
 use crate::metrics::QueueSource;
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 
@@ -13,7 +13,7 @@ mod continuations;
 use super::{Scheduler, SchedulerError};
 
 impl Scheduler {
-    pub(super) fn take_next_work(&self) -> Result<Option<(WorkItem, MachineId)>, SchedulerError> {
+    pub(super) fn take_next_work(&self) -> Result<Option<WorkItem>, SchedulerError> {
         self.process_wakeups()?;
         let local_index =
             self.next_processor.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
@@ -29,9 +29,8 @@ impl Scheduler {
                             .take_scheduled_work_item()
                             .map_err(SchedulerError::Processor)?
                         {
-                            let machine_id = self.machine_ids[local_index];
                             self.stats.selected(QueueSource::Local);
-                            return Ok(Some((item, machine_id)));
+                            return Ok(Some(item));
                         }
                     }
                 }
@@ -41,9 +40,8 @@ impl Scheduler {
                         .take_injection()
                         .map_err(SchedulerError::Queue)?
                     {
-                        let machine_id = self.select_machine();
                         self.stats.selected(QueueSource::Injection);
-                        return Ok(Some((item, machine_id)));
+                        return Ok(Some(item));
                     }
                 }
                 2 => {
@@ -52,9 +50,8 @@ impl Scheduler {
                         .take_global()
                         .map_err(SchedulerError::Queue)?
                     {
-                        let machine_id = self.select_machine();
                         self.stats.selected(QueueSource::Global);
-                        return Ok(Some((item, machine_id)));
+                        return Ok(Some(item));
                     }
                 }
                 3 => {
@@ -71,9 +68,8 @@ impl Scheduler {
                         match victim.steal_work_item() {
                             Ok(Some(item)) => {
                                 self.stats.steal_successful();
-                                let machine_id = self.machine_ids[local_index];
                                 self.stats.selected(QueueSource::Stealing);
-                                return Ok(Some((item, machine_id)));
+                                return Ok(Some(item));
                             }
                             Ok(None) => self.stats.steal_failed(),
                             Err(error) => {
@@ -86,7 +82,7 @@ impl Scheduler {
                 4 => {
                     if let Some(item) = self.take_continuation()? {
                         self.stats.selected(QueueSource::Continuation);
-                        return Ok(Some((item, self.select_machine())));
+                        return Ok(Some(item));
                     }
                 }
                 _ => unreachable!("source index is reduced modulo five"),
@@ -95,8 +91,8 @@ impl Scheduler {
         Ok(None)
     }
 
-    pub(super) fn dispatch_item(&self, item: WorkItem, machine_id: MachineId) {
-        if let Some((completion, join)) = self.prepare_dispatch(item, machine_id) {
+    pub(super) fn dispatch_item(&self, item: WorkItem) {
+        if let Some((completion, join)) = self.prepare_dispatch(item) {
             self.complete_dispatch(completion, join);
         }
     }
@@ -104,9 +100,7 @@ impl Scheduler {
     pub(super) fn prepare_dispatch(
         &self,
         item: WorkItem,
-        machine_id: MachineId,
     ) -> Option<(WorkCompletionSender, RoutineJoinHandle)> {
-        self.stats.attempted(machine_id.index());
         let (routine, entry, completion) = item.into_dispatch_parts();
         let routine_id = routine.id();
         let is_continuation = entry.is_none();
@@ -149,7 +143,7 @@ impl Scheduler {
         }
         let dispatched = match self.runtime.lock() {
             Ok(runtime) => match entry {
-                Some(entry) => runtime.dispatch_claimed_to(machine_id, routine, permit, entry),
+                Some(entry) => runtime.dispatch_claimed_any(routine, permit, entry).map(|(id, join)| (id, join)),
                 None => {
                     let Some((sender, join)) = continuation_channel else {
                         self.stats.failed();
@@ -158,8 +152,8 @@ impl Scheduler {
                         ))));
                         return None;
                     };
-                    match runtime.dispatch_continuation_to(machine_id, routine, permit, sender) {
-                        Ok(()) => Ok(join),
+                    match runtime.dispatch_continuation_any(routine, permit, sender) {
+                        Ok(id) => Ok((id, join)),
                         Err(error) => Err(error),
                     }
                 }
@@ -176,7 +170,10 @@ impl Scheduler {
             }
         };
         match dispatched {
-            Ok(join) => Some((completion, join)),
+            Ok((machine_id, join)) => {
+                self.stats.attempted(machine_id.index());
+                Some((completion, join))
+            }
             Err(error) => {
                 if is_continuation {
                     self.release_continuation_claim(routine_id);
