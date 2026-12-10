@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 # Cancel only superseded workflow runs for this branch. Do not use job-level
 # concurrency: sibling jobs and matrix shards in the same run must all execute.
@@ -17,6 +18,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fail-fast-monitor:
+    name: Fail-fast cancellation monitor
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Cancel run when any sibling job fails
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while true; do
+            failed="$(
+              gh api \
+                --paginate \
+                --slurp \
+                "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" |
+                jq '[.[] | .jobs[] | select(.name != "Fail-fast cancellation monitor" and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure"))] | length'
+            )"
+            if [[ "$failed" -gt 0 ]]; then
+              gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+              exit 0
+            fi
+            sleep 10
+          done
+
   changes:
     name: Detect documentation-only changes
     runs-on: ubuntu-latest
