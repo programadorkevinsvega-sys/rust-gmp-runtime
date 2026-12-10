@@ -1,6 +1,4 @@
-use std::sync::atomic::Ordering;
-
-use crate::machine::{DispatchEvent, MachineId, ReusableSender, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
 use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
@@ -159,10 +157,6 @@ impl Scheduler {
         Ok(())
     }
 
-    pub(super) fn select_machine(&self) -> MachineId {
-        let index = self.next_machine.fetch_add(1, Ordering::Relaxed) % self.machine_ids.len();
-        self.machine_ids[index]
-    }
     pub(super) fn publish_awakened(
         &self,
         item: WorkItem,
