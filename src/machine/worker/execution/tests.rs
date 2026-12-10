@@ -4,6 +4,7 @@ use crate::machine::worker::control::WorkerControl;
 use crate::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState};
 use crate::stack::{StackConfig, StackManager};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 #[test]
 fn worker_returns_a_yielded_continuation_without_completing_it()
