@@ -75,7 +75,6 @@ impl Scheduler {
             processors,
             runtime: Mutex::new(runtime),
             machine_ids,
-            next_machine: AtomicUsize::new(0),
             next_processor: AtomicUsize::new(0),
             next_source: AtomicUsize::new(0),
             lifecycle,
