@@ -18,7 +18,8 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
 
     let first_signal = executed_tx.clone();
     let first = WorkItem::new(published(&stacks)?, move || {
-        drop(first_signal.send(1));
+        let result = first_signal.send(1);
+        assert!(result.is_ok(), "first execution signal failed: {result:?}");
     });
     scheduler.submit(first)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(1) {
@@ -31,7 +32,8 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     // The lifecycle gate makes either interleaving safe.
     let second_signal = executed_tx.clone();
     let second = WorkItem::new(published(&stacks)?, move || {
-        drop(second_signal.send(2));
+        let result = second_signal.send(2);
+        assert!(result.is_ok(), "second execution signal failed: {result:?}");
     });
     scheduler.publish(second)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(2) {
@@ -46,7 +48,8 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
         .ok_or("processor missing")?;
     let third_signal = executed_tx.clone();
     let third = WorkItem::new(published(&stacks)?, move || {
-        drop(third_signal.send(3));
+        let result = third_signal.send(3);
+        assert!(result.is_ok(), "third execution signal failed: {result:?}");
     });
     scheduler.enqueue_local(processor, third)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(3) {
@@ -83,7 +86,11 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
     let (returned_tx, returned_rx) = mpsc::channel();
     let runner = std::thread::spawn(move || {
         let result = runner_scheduler.run_until_shutdown();
-        drop(returned_tx.send(()));
+        let signal_result = returned_tx.send(());
+        assert!(
+            signal_result.is_ok(),
+            "scheduler return signal failed: {signal_result:?}"
+        );
         result
     });
 

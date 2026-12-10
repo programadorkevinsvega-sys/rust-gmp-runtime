@@ -11,7 +11,7 @@ use super::MachineId;
 pub enum RoutineJoinError {
     /// The routine's execution returned a runtime error or panic payload.
     Execution(RoutineRunError),
-    /// The selected worker encountered an internal dispatch failure.
+    /// The selected worker encountered a dispatch or completion failure.
     WorkerFailed {
         /// Worker that attempted this routine.
         machine_id: MachineId,
@@ -100,10 +100,83 @@ impl RoutineJoinHandle {
     pub fn join(self) -> Result<(), RoutineJoinError> {
         match self.completion.recv() {
             Ok(result) => result,
-            Err(_) => Err(RoutineJoinError::CompletionLost {
+            Err(source) => Err(RoutineJoinError::WorkerFailed {
                 machine_id: self.machine_id,
                 routine_id: self.routine_id,
+                message: format!("completion result channel closed: {source}"),
             }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RoutineJoinError, RoutineJoinHandle};
+    use crate::machine::{MachineError, MachineId};
+    use crate::routine::RoutineId;
+    use std::error::Error;
+    use std::sync::mpsc;
+
+    #[test]
+    fn public_error_variants_keep_legacy_shapes() -> Result<(), Box<dyn Error>> {
+        let machine_id = MachineId::new(2);
+        let routine_id = RoutineId::allocate()?;
+        let panic_error = MachineError::WorkerPanicked { machine_id };
+        match panic_error {
+            MachineError::WorkerPanicked { machine_id: actual } => {
+                assert_eq!(actual.index(), machine_id.index())
+            }
+            other @ (MachineError::EmptyWorkerSet
+            | MachineError::UnknownMachine { .. }
+            | MachineError::Routine(_)
+            | MachineError::WorkerChannelClosed { .. }
+            | MachineError::DispatchRejected { .. }
+            | MachineError::ThreadSpawn { .. }
+            | MachineError::StartupCleanup { .. }
+            | MachineError::ControlPoisoned { .. }
+            | MachineError::WorkerFailed { .. }) => {
+                return Err(other.to_string().into());
+            }
+        }
+
+        let completion_error = RoutineJoinError::CompletionLost {
+            machine_id,
+            routine_id,
+        };
+        match completion_error {
+            RoutineJoinError::CompletionLost {
+                machine_id: actual_machine,
+                routine_id: actual_routine,
+            } => {
+                assert_eq!(actual_machine.index(), machine_id.index());
+                assert_eq!(actual_routine, routine_id);
+            }
+            RoutineJoinError::Execution(error) => return Err(error.into()),
+            RoutineJoinError::WorkerFailed { message, .. } => return Err(message.into()),
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn disconnected_completion_reports_receive_error_context() -> Result<(), Box<dyn Error>> {
+        let (sender, receiver) = mpsc::channel();
+        drop(sender);
+        let routine_id = RoutineId::allocate()?;
+        let handle = RoutineJoinHandle::new(MachineId::new(2), routine_id, receiver);
+
+        let error = match handle.join() {
+            Err(error) => error,
+            Ok(()) => return Err("disconnected completion unexpectedly succeeded".into()),
+        };
+        match error {
+            RoutineJoinError::WorkerFailed { message, .. } => {
+                assert!(message.contains("closed"));
+                Ok(())
+            }
+            RoutineJoinError::CompletionLost { .. } => {
+                Err("disconnected completion used the incomplete error variant".into())
+            }
+            RoutineJoinError::Execution(error) => Err(error.into()),
         }
     }
 }
