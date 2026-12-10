@@ -39,9 +39,15 @@ fn local_queue_overflow_returns_the_original_work_item() -> Result<(), Box<dyn E
     let pool = ProcessorPool::new_with_queue_capacity(1, 1)?;
     let processor = pool.iter().next().ok_or("empty pool")?;
     processor.enqueue_work_item(WorkItem::without_payload(runnable_routine()?))?;
-    let rejected = processor
-        .enqueue_work_item(WorkItem::without_payload(runnable_routine()?))
-        .unwrap_err();
+    let rejected = match processor.enqueue_work_item(WorkItem::without_payload(runnable_routine()?))
+    {
+        Err(rejected) => rejected,
+        Ok(()) => {
+            return Err(
+                std::io::Error::other("second queue admission unexpectedly succeeded").into(),
+            );
+        }
+    };
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
     assert_eq!(
         rejected.into_item().routine().state()?,

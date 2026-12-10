@@ -54,7 +54,14 @@ fn measure_worker_count(
     for routine in warmup {
         let machine_id = machine_ids[next_machine % machine_ids.len()];
         next_machine += 1;
-        warmup_handles.push(machines.dispatch_to(machine_id, routine, benchmark_entry)?);
+        routine.publish()?;
+        let permit = routine.try_start()?;
+        warmup_handles.push(machines.dispatch_claimed_to(
+            machine_id,
+            routine,
+            permit,
+            benchmark_entry,
+        )?);
     }
     for handle in warmup_handles {
         handle.join()?;
@@ -67,7 +74,14 @@ fn measure_worker_count(
         for routine in routines {
             let machine_id = machine_ids[next_machine % machine_ids.len()];
             next_machine += 1;
-            handles.push(machines.dispatch_to(machine_id, routine, benchmark_entry)?);
+            routine.publish()?;
+            let permit = routine.try_start()?;
+            handles.push(machines.dispatch_claimed_to(
+                machine_id,
+                routine,
+                permit,
+                benchmark_entry,
+            )?);
         }
         for handle in handles {
             handle.join()?;

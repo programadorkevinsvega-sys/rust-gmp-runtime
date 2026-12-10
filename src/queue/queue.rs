@@ -83,27 +83,61 @@ impl WorkQueue {
         let id = item.routine_id();
         let state = match item.routine().state() {
             Ok(state) => state,
-            Err(error) => return Err(RejectedWorkItem::new(QueueError::Routine(error.to_string()), item)),
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::Routine(error.to_string()),
+                    item,
+                ));
+            }
         };
         if state != RoutineState::Runnable {
-            return Err(RejectedWorkItem::new(QueueError::RoutineNotRunnable { routine_id: id, state }, item));
+            return Err(RejectedWorkItem::new(
+                QueueError::RoutineNotRunnable {
+                    routine_id: id,
+                    state,
+                },
+                item,
+            ));
         }
         match item.routine().has_started() {
-            Ok(true) => return Err(RejectedWorkItem::new(QueueError::RoutineAlreadyStarted(id), item)),
+            Ok(true) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::RoutineAlreadyStarted(id),
+                    item,
+                ));
+            }
             Ok(false) => {}
-            Err(error) => return Err(RejectedWorkItem::new(QueueError::Routine(error.to_string()), item)),
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::Routine(error.to_string()),
+                    item,
+                ));
+            }
         }
         let mut inner = match self.lock_inner() {
             Ok(inner) => inner,
-            Err(error) => return Err(RejectedWorkItem::new(QueueError::LockPoisoned(error.to_string()), item)),
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
+                    QueueError::LockPoisoned(error.to_string()),
+                    item,
+                ));
+            }
         };
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
         if inner.ids.contains(&id) {
-            return Err(RejectedWorkItem::new(QueueError::DuplicateRoutine(id), item));
+            return Err(RejectedWorkItem::new(
+                QueueError::DuplicateRoutine(id),
+                item,
+            ));
         }
         if inner.items.len() >= self.capacity.get() {
-            return Err(RejectedWorkItem::new(QueueError::Full { capacity: self.capacity.get() }, item));
+            return Err(RejectedWorkItem::new(
+                QueueError::Full {
+                    capacity: self.capacity.get(),
+                },
+                item,
+            ));
         }
         inner.ids.insert(id);
         inner.items.push_back(item);

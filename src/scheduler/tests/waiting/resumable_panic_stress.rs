@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::queue::{WorkItem, WorkItemError};
@@ -10,6 +11,10 @@ use crate::scheduler::Scheduler;
 use crate::stack::{StackBackend, StackConfig};
 
 #[test]
+#[expect(
+    clippy::panic,
+    reason = "intentional resumed-routine panic verifies terminal panic handling"
+)]
 fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
 -> Result<(), Box<dyn Error>> {
     const ROUTINES: usize = 100;
@@ -19,6 +24,7 @@ fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(4, 256, 256, 256)?;
     let executions = Arc::new(AtomicUsize::new(0));
+    let yield_errors = Arc::new(Mutex::new(Vec::new()));
     let mut routines = Vec::with_capacity(ROUTINES);
     let mut completions = Vec::with_capacity(ROUTINES);
 
@@ -26,12 +32,16 @@ fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
         let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
         routine.publish()?;
         let observed = Arc::clone(&executions);
+        let observed_yield_errors = Arc::clone(&yield_errors);
         let should_panic = index % PANIC_EVERY == 0;
         let mut item = WorkItem::new(routine.clone(), move || {
             for _ in 0..YIELDS {
                 observed.fetch_add(1, Ordering::Relaxed);
-                if ExecutionPermit::yield_current().is_err() {
-                    std::process::abort();
+                if let Err(error) = ExecutionPermit::yield_current() {
+                    match observed_yield_errors.lock() {
+                        Ok(mut errors) => errors.push(error.to_string()),
+                        Err(poison) => poison.into_inner().push(error.to_string()),
+                    }
                 }
             }
             observed.fetch_add(1, Ordering::Relaxed);
@@ -51,6 +61,14 @@ fn resumed_panics_are_terminal_and_do_not_strand_neighbor_continuations()
     assert_eq!(
         scheduler.run_until_idle(expected_dispatches)?,
         expected_dispatches
+    );
+    let recorded_errors = match yield_errors.lock() {
+        Ok(errors) => errors.clone(),
+        Err(poison) => poison.into_inner().clone(),
+    };
+    assert!(
+        recorded_errors.is_empty(),
+        "routine yields returned errors: {recorded_errors:?}"
     );
 
     let mut panicked = 0;

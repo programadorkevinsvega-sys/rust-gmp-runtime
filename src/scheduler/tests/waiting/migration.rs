@@ -14,6 +14,7 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
     use std::sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        mpsc,
     };
 
     const YIELDS: usize = 256;
@@ -22,10 +23,12 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
-    let worker_ids = Arc::new(Mutex::new(HashSet::with_capacity(4)));
-    let worker_sequence = Arc::new(Mutex::new(Vec::with_capacity(YIELDS + 1)));
-    let observed_workers = Arc::clone(&worker_ids);
-    let observed_sequence = Arc::clone(&worker_sequence);
+    let (worker_sender, worker_receiver) = mpsc::channel();
+    let observed_worker_sender = worker_sender.clone();
+    let yield_errors = Arc::new(Mutex::new(Vec::new()));
+    let observed_yield_errors = Arc::clone(&yield_errors);
+    let channel_errors = Arc::new(Mutex::new(Vec::new()));
+    let observed_channel_errors = Arc::clone(&channel_errors);
     let stack_address = Arc::new(AtomicUsize::new(0));
     let observed_stack_address = Arc::clone(&stack_address);
     let mut item = WorkItem::new(routine.clone(), move || {
@@ -34,27 +37,32 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         observed_stack_address.store(address, Ordering::Release);
         for _ in 0..YIELDS {
             let worker = std::thread::current().id();
-            observed_workers
-                .lock()
-                .expect("worker identity set")
-                .insert(worker);
-            observed_sequence
-                .lock()
-                .expect("worker sequence")
-                .push(worker);
+            if observed_worker_sender.send(worker).is_err() {
+                match observed_channel_errors.lock() {
+                    Ok(mut errors) => errors.push("worker identity channel closed".to_owned()),
+                    Err(poison) => poison
+                        .into_inner()
+                        .push("worker identity channel closed".to_owned()),
+                }
+            }
             observed.fetch_add(1, Ordering::Relaxed);
-            ExecutionPermit::yield_current().expect("repeated cooperative yield");
+            if let Err(error) = ExecutionPermit::yield_current() {
+                match observed_yield_errors.lock() {
+                    Ok(mut errors) => errors.push(error.to_string()),
+                    Err(poison) => poison.into_inner().push(error.to_string()),
+                }
+            }
             assert_eq!((&stack_local as *const u8) as usize, address);
         }
         let worker = std::thread::current().id();
-        observed_workers
-            .lock()
-            .expect("worker identity set")
-            .insert(worker);
-        observed_sequence
-            .lock()
-            .expect("worker sequence")
-            .push(worker);
+        if observed_worker_sender.send(worker).is_err() {
+            match observed_channel_errors.lock() {
+                Ok(mut errors) => errors.push("worker sequence channel closed".to_owned()),
+                Err(poison) => poison
+                    .into_inner()
+                    .push("worker sequence channel closed".to_owned()),
+            }
+        }
         observed.fetch_add(1, Ordering::Relaxed);
         assert_eq!((&stack_local as *const u8) as usize, address);
     });
@@ -65,20 +73,32 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
 
     assert_eq!(scheduler.run_until_idle(YIELDS + 1)?, YIELDS + 1);
     assert!(completion.join().is_ok());
+    let recorded_yield_errors = match yield_errors.lock() {
+        Ok(errors) => errors.clone(),
+        Err(poison) => poison.into_inner().clone(),
+    };
+    assert!(
+        recorded_yield_errors.is_empty(),
+        "migration yields returned errors: {recorded_yield_errors:?}"
+    );
+    let recorded_channel_errors = match channel_errors.lock() {
+        Ok(errors) => errors.clone(),
+        Err(poison) => poison.into_inner().clone(),
+    };
+    assert!(
+        recorded_channel_errors.is_empty(),
+        "migration channels returned errors: {recorded_channel_errors:?}"
+    );
     assert_eq!(executions.load(Ordering::Relaxed), YIELDS + 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     assert_ne!(stack_address.load(Ordering::Acquire), 0);
-    let distinct_workers = worker_ids
-        .lock()
-        .map_err(|error| std::io::Error::other(error.to_string()))?
-        .len();
+    drop(worker_sender);
+    let sequence = worker_receiver.iter().collect::<Vec<_>>();
+    let distinct_workers = sequence.iter().copied().collect::<HashSet<_>>().len();
     assert!(
         distinct_workers >= 2,
         "the same suspended Routine must resume on a different native worker"
     );
-    let sequence = worker_sequence
-        .lock()
-        .map_err(|error| std::io::Error::other(error.to_string()))?;
     let migrations = sequence
         .windows(2)
         .filter(|pair| pair[0] != pair[1])

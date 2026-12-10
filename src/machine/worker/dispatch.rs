@@ -1,11 +1,11 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
 use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use crate::routine::{ExecutionPermit, Routine};
 use super::control::WorkerControl;
+use crate::routine::{ExecutionPermit, Routine};
 
 use super::super::identity::MachineId;
 use super::super::join::DispatchEvent;
@@ -29,10 +29,7 @@ impl WorkerRunQueue {
     pub(super) fn new() -> Self {
         let local = LocalDeque::new_fifo();
         let stealer = local.stealer();
-        Self {
-            local,
-            stealer,
-        }
+        Self { local, stealer }
     }
 }
 
@@ -55,10 +52,7 @@ pub(in crate::machine) struct WorkerTopology {
 impl WorkerTopology {
     pub(super) fn from_queues(queues: &[WorkerRunQueue]) -> Self {
         Self {
-            stealers: queues
-                .iter()
-                .map(|queue| queue.stealer.clone())
-                .collect(),
+            stealers: queues.iter().map(|queue| queue.stealer.clone()).collect(),
         }
     }
 }

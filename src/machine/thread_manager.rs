@@ -1,16 +1,14 @@
-use std::panic::UnwindSafe;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-
-use crate::machine::ReusableSender;
-use crate::routine::{ExecutionPermit, Routine};
+use std::sync::atomic::AtomicUsize;
 
 use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
-use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
-use super::worker::Worker;
+use super::worker::{Worker, WorkerSpawn};
+
+#[path = "thread_manager/dispatch.rs"]
+mod dispatch;
 
 /// Owns native worker threads and their command/lifecycle state.
 ///
@@ -58,12 +56,14 @@ impl MachineManager {
             let worker = match Worker::spawn(
                 id,
                 Arc::clone(&bootstrap),
-                control,
-                queue,
-                topology.clone(),
-                injector.clone(),
-                channel,
-                Arc::clone(&wake_signals),
+                WorkerSpawn {
+                    control,
+                    queue,
+                    topology: topology.clone(),
+                    injector: injector.clone(),
+                    channel,
+                    wake_signals: Arc::clone(&wake_signals),
+                },
             ) {
                 Ok(worker) => worker,
                 Err(error) => return Err(manager.rollback(error)),
@@ -83,92 +83,6 @@ impl MachineManager {
     /// Returns the stable identifiers of all managed Machines.
     pub fn machine_ids(&self) -> impl ExactSizeIterator<Item = MachineId> + '_ {
         self.workers.iter().map(|worker| worker.id)
-    }
-
-    /// Publishes an already-claimed routine to the shared lock-free ingress.
-    ///
-    /// The target Machine is the initial wake hint, not an execution affinity:
-    /// any awakened worker may drain ingress, and peers may steal from another
-    /// worker's local runqueue. If the target is stopping, an accepting peer is
-    /// selected instead. The caller (normally Scheduler) owns admission and
-    /// must obtain the exclusive permit from Routine before calling this method. Machine
-    /// transports and executes the supplied work; it never publishes or claims
-    /// the routine on this path.
-    ///
-    /// The permit is consumed by this call. If validation or worker transport
-    /// fails, dropping the permit marks its claimed routine as Abandoned; the
-    /// capability cannot be retried or silently returned to the runnable set.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the target is unknown, the permit belongs to a
-    /// different routine, no worker accepts dispatches, or transport fails.
-    pub fn dispatch_claimed_to<F>(
-        &self,
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        entry: F,
-    ) -> Result<RoutineJoinHandle, MachineError>
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        let worker = self.accepting_worker(machine_id)?;
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        worker.dispatch(routine, permit, entry)
-    }
-
-    /// Publishes an already-claimed routine without a Scheduler-selected destination.
-    ///
-    /// The selected Machine is only a wake hint for the shared injector. The worker
-    /// pool owns execution placement: any worker can drain ingress or steal a local
-    /// batch, so the hint does not establish affinity.
-    ///
-    /// # Errors
-    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
-    pub fn dispatch_claimed_any<F>(
-        &self,
-        routine: Routine,
-        permit: ExecutionPermit,
-        entry: F,
-    ) -> Result<(MachineId, RoutineJoinHandle), MachineError>
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        let start = self.next_dispatcher.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        let preferred = self.workers[start].id;
-        let worker = self.accepting_worker(preferred)?;
-        let id = worker.id;
-        worker.dispatch(routine, permit, entry).map(|join| (id, join))
-    }
-
-    /// Publishes a continuation without asking Scheduler to choose a destination.
-    pub(crate) fn dispatch_continuation_any(
-        &self,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<super::join::DispatchEvent>,
-    ) -> Result<MachineId, MachineError> {
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        let start = self.next_dispatcher.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        let preferred = self.workers[start].id;
-        let worker = self.accepting_worker(preferred)?;
-        let id = worker.id;
-        worker.dispatch_continuation(routine, permit, completion)?;
-        Ok(id)
     }
 
     /// Returns lifecycle snapshots in stable Machine ID order.

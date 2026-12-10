@@ -18,7 +18,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
 
     let first_signal = executed_tx.clone();
     let first = WorkItem::new(published(&stacks)?, move || {
-        drop(first_signal.send(1));
+        assert!(first_signal.send(1).is_ok());
     });
     scheduler.submit(first)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(1) {
@@ -31,7 +31,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     // The lifecycle gate makes either interleaving safe.
     let second_signal = executed_tx.clone();
     let second = WorkItem::new(published(&stacks)?, move || {
-        drop(second_signal.send(2));
+        assert!(second_signal.send(2).is_ok());
     });
     scheduler.publish(second)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(2) {
@@ -46,7 +46,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
         .ok_or("processor missing")?;
     let third_signal = executed_tx.clone();
     let third = WorkItem::new(published(&stacks)?, move || {
-        drop(third_signal.send(3));
+        assert!(third_signal.send(3).is_ok());
     });
     scheduler.enqueue_local(processor, third)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(3) {
@@ -83,7 +83,7 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
     let (returned_tx, returned_rx) = mpsc::channel();
     let runner = std::thread::spawn(move || {
         let result = runner_scheduler.run_until_shutdown();
-        drop(returned_tx.send(()));
+        assert!(returned_tx.send(()).is_ok());
         result
     });
 

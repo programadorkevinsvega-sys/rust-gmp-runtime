@@ -1,7 +1,7 @@
 use crate::machine::ReusableSender;
-use crossbeam_deque::{Injector, Steal};
+use crossbeam_deque::Injector;
 use std::panic::UnwindSafe;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
@@ -12,16 +12,22 @@ use super::representation::MachineSnapshot;
 
 #[path = "worker/control.rs"]
 mod control;
+#[path = "worker/debug.rs"]
+mod debug;
 #[path = "worker/dispatch.rs"]
 mod dispatch;
 #[path = "worker/execution.rs"]
 mod execution;
+#[path = "worker/factory.rs"]
+mod factory;
+#[path = "worker/notifications.rs"]
+mod notifications;
 
 pub(super) use control::WorkerControl;
+use dispatch::{DispatchTask, WorkerCommand};
 pub(super) use dispatch::{
     WorkerInjector, WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal,
 };
-use dispatch::{DispatchTask, WorkerCommand, command_channel};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,
@@ -34,52 +40,29 @@ pub(super) struct Worker {
     join: Option<JoinHandle<Result<(), MachineError>>>,
 }
 
+pub(super) struct WorkerSpawn {
+    pub(super) control: Arc<WorkerControl>,
+    pub(super) queue: WorkerRunQueue,
+    pub(super) topology: WorkerTopology,
+    pub(super) injector: WorkerInjector,
+    pub(super) channel: WorkerWakeChannel,
+    pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
+}
+
 impl Worker {
-    pub(super) fn create_injector() -> WorkerInjector {
-        WorkerInjector::new()
-    }
-
-    pub(super) fn create_runqueues(count: usize) -> Vec<WorkerRunQueue> {
-        (0..count).map(|_| WorkerRunQueue::new()).collect()
-    }
-
-    pub(super) fn create_topology(queues: &[WorkerRunQueue]) -> WorkerTopology {
-        WorkerTopology::from_queues(queues)
-    }
-
-    pub(super) fn create_controls(count: usize) -> Vec<Arc<WorkerControl>> {
-        (0..count)
-            .map(|index| Arc::new(WorkerControl::new(MachineId::new(index))))
-            .collect()
-    }
-
-    pub(super) fn create_wake_channels(
-        controls: &[Arc<WorkerControl>],
-    ) -> (Vec<WorkerWakeChannel>, Arc<Vec<WorkerWakeSignal>>) {
-        let channels = controls.iter().map(|_| command_channel()).collect::<Vec<_>>();
-        let signals = channels
-            .iter()
-            .zip(controls.iter())
-            .map(|(channel, control)| WorkerWakeSignal {
-                sender: channel.sender.clone(),
-                pending: Arc::clone(&channel.pending),
-                control: Arc::clone(control),
-            })
-            .collect::<Vec<_>>();
-        (channels, Arc::new(signals))
-    }
-
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn spawn(
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
-        control: Arc<WorkerControl>,
-        queue: WorkerRunQueue,
-        topology: WorkerTopology,
-        injector: WorkerInjector,
-        channel: WorkerWakeChannel,
-        wake_signals: Arc<Vec<WorkerWakeSignal>>,
+        spawn: WorkerSpawn,
     ) -> Result<Self, MachineError> {
+        let WorkerSpawn {
+            control,
+            queue,
+            topology,
+            injector,
+            channel,
+            wake_signals,
+        } = spawn;
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
         let injector = injector.0;
@@ -93,13 +76,15 @@ impl Worker {
                     id,
                     bootstrap,
                     Arc::clone(&thread_control),
-                    channel.receiver,
-                    queue.local,
-                    thread_injector,
-                    stealers,
-                    channel.pending,
-                    self_wake,
-                    thread_wake_signals,
+                    execution::WorkerRunContext {
+                        commands: channel.receiver,
+                        local: queue.local,
+                        injector: thread_injector,
+                        stealers,
+                        wake_pending: channel.pending,
+                        self_wake,
+                        wake_signals: thread_wake_signals,
+                    },
                 )
             })
             .map_err(|source| MachineError::ThreadSpawn {
@@ -138,68 +123,15 @@ impl Worker {
             .command_gate
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.commands
-            .send(WorkerCommand::Stop)
-            .map_err(|error| {
-                let message = match error.0 {
-                    WorkerCommand::Wake => "unexpected wake command returned",
-                    WorkerCommand::Stop => "unexpected stop command returned",
-                };
-                MachineError::WorkerChannelClosed {
-                    machine_id: self.id,
-                    message: format!("worker stop notification failed: {message}"),
-                }
-            })
-    }
-
-    fn notify_worker(&self, index: usize) -> bool {
-        let Some(signal) = self.wake_signals.get(index) else {
-            return false;
-        };
-        if signal.control.is_stopping().unwrap_or(true) {
-            signal.pending.store(false, Ordering::Release);
-            return false;
-        }
-        if signal.pending.swap(true, Ordering::AcqRel) {
-            return true;
-        }
-        if signal.sender.send(WorkerCommand::Wake).is_ok() {
-            true
-        } else {
-            signal.pending.store(false, Ordering::Release);
-            false
-        }
-    }
-
-    fn notify_target_and_peer(&self) -> Result<(), MachineError> {
-        let worker_count = self.wake_signals.len();
-        let target_notified = self.notify_worker(self.id.index());
-        if worker_count == 1 {
-            return if target_notified {
-                Ok(())
-            } else {
-                Err(MachineError::WorkerChannelClosed {
-                    machine_id: self.id,
-                    message: "worker rejected its runqueue wake notification".into(),
-                })
+        self.commands.send(WorkerCommand::Stop).map_err(|error| {
+            let message = match error.0 {
+                WorkerCommand::Wake => "unexpected wake command returned",
+                WorkerCommand::Stop => "unexpected stop command returned",
             };
-        }
-        let peer_offset =
-            self.next_waker.fetch_add(1, Ordering::Relaxed) % (worker_count - 1);
-        let peer = (self.id.index() + 1 + peer_offset) % worker_count;
-        let peer_notified = self.notify_worker(peer);
-        if target_notified || peer_notified {
-            return Ok(());
-        }
-        for offset in 1..(worker_count - 1) {
-            let fallback = (peer + offset) % worker_count;
-            if fallback != self.id.index() && self.notify_worker(fallback) {
-                return Ok(());
+            MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: format!("worker stop notification failed: {message}"),
             }
-        }
-        Err(MachineError::WorkerChannelClosed {
-            machine_id: self.id,
-            message: "no worker accepted a runqueue wake notification".into(),
         })
     }
 
@@ -237,26 +169,13 @@ impl Worker {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.injector.push(DispatchTask::new_continuation(
-            self.id,
-            routine,
-            permit,
-            completion,
+            self.id, routine, permit, completion,
         ));
         if let Err(error) = self.notify_target_and_peer() {
             self.discard_injected_work();
             return Err(error);
         }
         Ok(())
-    }
-
-    fn discard_injected_work(&self) {
-        loop {
-            match self.injector.steal() {
-                Steal::Success(task) => drop(task),
-                Steal::Retry => continue,
-                Steal::Empty => break,
-            }
-        }
     }
 
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
@@ -267,23 +186,14 @@ impl Worker {
             Ok(result) => result,
             Err(payload) => {
                 drop(payload);
-                Err(MachineError::WorkerPanicked { machine_id: self.id })
+                Err(MachineError::WorkerPanicked {
+                    machine_id: self.id,
+                })
             }
         }
     }
 
     pub(super) fn is_joinable(&self) -> bool {
         self.join.is_some()
-    }
-}
-
-impl std::fmt::Debug for Worker {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Worker")
-            .field("id", &self.id)
-            .field("control", &self.control)
-            .field("joinable", &self.join.is_some())
-            .finish_non_exhaustive()
     }
 }

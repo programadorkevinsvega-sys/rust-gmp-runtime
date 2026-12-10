@@ -7,6 +7,10 @@ use super::super::super::Scheduler;
 use super::super::published;
 
 #[test]
+#[expect(
+    clippy::panic,
+    reason = "intentional routine panic verifies scheduler panic recovery"
+)]
 fn scheduler_captures_routine_panic_without_killing_worker() -> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
     use crate::routine::{RoutineCompletion, RoutineRunError, RoutineState};
@@ -45,14 +49,21 @@ fn scheduler_captures_routine_panic_without_killing_worker() -> Result<(), Box<d
 #[test]
 fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(), Box<dyn Error>> {
     use crate::queue::WorkItemError;
-    use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
-    use std::sync::{Arc, Barrier};
+    use crate::routine::{ExecutionPermit, RoutineError, RoutineState, WaitReason};
+    use std::sync::{Arc, Barrier, Mutex};
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Arc::new(Scheduler::new(2, 8, 8, 8)?);
     let routine = published(&stacks)?;
-    let mut item = WorkItem::new(routine.clone(), || {
-        ExecutionPermit::wait_current(WaitReason::External).expect("external wait");
+    let wait_errors = Arc::new(Mutex::new(Vec::new()));
+    let observed_wait_errors = Arc::clone(&wait_errors);
+    let mut item = WorkItem::new(routine.clone(), move || {
+        if let Err(error) = ExecutionPermit::wait_current(WaitReason::External) {
+            match observed_wait_errors.lock() {
+                Ok(mut errors) => errors.push(error.to_string()),
+                Err(poison) => poison.into_inner().push(error.to_string()),
+            }
+        }
     });
     let completion = item
         .take_completion_handle()
@@ -66,7 +77,14 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
     let wake_barrier = Arc::clone(&barrier);
     let waker = std::thread::spawn(move || {
         wake_barrier.wait();
-        wake_routine.wake().is_ok()
+        match wake_routine.wake() {
+            Ok(()) => Ok(true),
+            Err(RoutineError::InvalidTransition {
+                current: RoutineState::Dead,
+                requested: RoutineState::Runnable,
+            }) => Ok(false),
+            Err(error) => Err(format!("wake failed during shutdown race: {error}")),
+        }
     });
     let shutdown_scheduler = Arc::clone(&scheduler);
     let shutdown_barrier = Arc::clone(&barrier);
@@ -76,9 +94,10 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
     });
 
     barrier.wait();
-    let _wake_won = waker
+    let wake_won = waker
         .join()
-        .map_err(|error| format!("waker thread panicked: {error:?}"))?;
+        .map_err(|payload| format!("waker thread panicked: {payload:?}"))?
+        .map_err(std::io::Error::other)?;
     shutdown
         .join()
         .map_err(|error| format!("shutdown thread panicked: {error:?}"))??;
@@ -87,7 +106,19 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
         completion.join(),
         Err(WorkItemError::Cancelled(_))
     ));
-    assert_eq!(routine.state()?, RoutineState::Dead);
+    assert_eq!(
+        routine.state()?,
+        RoutineState::Dead,
+        "shutdown did not complete after wake_won={wake_won}"
+    );
+    let recorded_errors = match wait_errors.lock() {
+        Ok(errors) => errors.clone(),
+        Err(poison) => poison.into_inner().clone(),
+    };
+    assert!(
+        recorded_errors.is_empty(),
+        "shutdown-race waits returned errors: {recorded_errors:?}"
+    );
     assert_eq!(scheduler.queued_len()?, 0);
     Ok(())
 }
@@ -97,7 +128,7 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
 {
     use crate::routine::ExecutionPermit;
     use std::sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     };
 
@@ -106,16 +137,23 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(4, 2048, 2048, 2048)?;
     let executions = Arc::new(AtomicUsize::new(0));
+    let yield_errors = Arc::new(Mutex::new(Vec::new()));
     let mut routines = Vec::with_capacity(ROUTINES);
     let mut completions = Vec::with_capacity(ROUTINES);
 
     for _ in 0..ROUTINES {
         let routine = published(&stacks)?;
         let observed = Arc::clone(&executions);
+        let observed_yield_errors = Arc::clone(&yield_errors);
         let mut item = WorkItem::new(routine.clone(), move || {
             for _ in 0..YIELDS_PER_ROUTINE {
                 observed.fetch_add(1, Ordering::Relaxed);
-                ExecutionPermit::yield_current().expect("routine continuation yield");
+                if let Err(error) = ExecutionPermit::yield_current() {
+                    match observed_yield_errors.lock() {
+                        Ok(mut errors) => errors.push(error.to_string()),
+                        Err(poison) => poison.into_inner().push(error.to_string()),
+                    }
+                }
             }
             observed.fetch_add(1, Ordering::Relaxed);
         });
@@ -137,6 +175,14 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
     assert_eq!(
         executions.load(Ordering::Relaxed),
         ROUTINES * (YIELDS_PER_ROUTINE + 1)
+    );
+    let recorded_errors = match yield_errors.lock() {
+        Ok(errors) => errors.clone(),
+        Err(poison) => poison.into_inner().clone(),
+    };
+    assert!(
+        recorded_errors.is_empty(),
+        "stress yields returned errors: {recorded_errors:?}"
     );
     for routine in routines {
         assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);

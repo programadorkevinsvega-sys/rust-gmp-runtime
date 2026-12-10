@@ -13,6 +13,8 @@ use crate::stack::StackManager;
 
 #[path = "tests/dispatch.rs"]
 mod dispatch;
+#[path = "tests/stealing.rs"]
+mod stealing;
 
 pub(super) fn new_routine(manager: &StackManager) -> Result<Routine, Box<dyn Error>> {
     Ok(Routine::new(manager, RoutineMetadata::new())?)
@@ -145,105 +147,6 @@ fn machine_manager_runs_without_processor_domain() -> Result<(), Box<dyn Error>>
             .machines()?
             .iter()
             .all(|machine| machine.state == MachineState::Terminated)
-    );
-    Ok(())
-}
-
-
-
-#[test]
-fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn Error>> {
-    const NESTED_TASKS: usize = 96;
-    let manager = Arc::new(MachineManager::start(3, Arc::new(NoopBootstrap))?);
-    let stacks = Arc::new(crate::stack::StackBackend::production(
-        crate::stack::StackConfig::new(32 * 1024)?,
-    )?);
-    let nested_handles = Arc::new(std::sync::Mutex::new(Vec::with_capacity(NESTED_TASKS)));
-    let nested_executed = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-
-    let outer = Routine::new_production(&stacks, RoutineMetadata::new())?;
-    outer.publish()?;
-    let outer_permit = outer.try_start()?;
-    let worker_manager = std::panic::AssertUnwindSafe(Arc::clone(&manager));
-    let worker_stacks = Arc::clone(&stacks);
-    let worker_handles = Arc::clone(&nested_handles);
-    let worker_executed = Arc::clone(&nested_executed);
-    let outer_handle = manager.dispatch_claimed_to(
-        MachineId::new(0),
-        outer,
-        outer_permit,
-        move || {
-            for _ in 0..NESTED_TASKS {
-                let routine = Routine::new_production(&worker_stacks, RoutineMetadata::new())
-                    .expect("nested routine construction");
-                routine.publish().expect("nested routine publication");
-                let permit = routine.try_start().expect("nested routine claim");
-                let executed = Arc::clone(&worker_executed);
-                let handle = worker_manager
-                    .dispatch_claimed_to(
-                        MachineId::new(0),
-                        routine,
-                        permit,
-                        move || {
-                            executed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        },
-                    )
-                    .expect("nested worker dispatch");
-                worker_handles
-                    .lock()
-                    .expect("nested handle registry")
-                    .push(handle);
-            }
-        },
-    )?;
-
-    outer_handle.join()?;
-    let handles = {
-        let mut handles = nested_handles
-            .lock()
-            .map_err(|error| std::io::Error::other(error.to_string()))?;
-        std::mem::take(&mut *handles)
-    };
-    assert_eq!(handles.len(), NESTED_TASKS);
-    for handle in handles {
-        handle.join()?;
-    }
-
-    let snapshots = manager.machines()?;
-    let steal_attempts = snapshots
-        .iter()
-        .map(|snapshot| snapshot.steal_attempts)
-        .sum::<u64>();
-    let steals = snapshots
-        .iter()
-        .map(|snapshot| snapshot.steal_successes)
-        .sum::<u64>();
-    let local_pops = snapshots
-        .iter()
-        .map(|snapshot| snapshot.local_queue_pops)
-        .sum::<u64>();
-    let workers_served = snapshots
-        .iter()
-        .filter(|snapshot| snapshot.completed_dispatches > 0)
-        .count();
-
-    assert_eq!(
-        nested_executed.load(std::sync::atomic::Ordering::Relaxed),
-        NESTED_TASKS
-    );
-    assert!(workers_served >= 2, "uneven peer load must be shared by multiple workers");
-    assert!(steal_attempts >= steals);
-    assert!(
-        steals > 0,
-        "workers must execute tasks stolen from a peer runqueue"
-    );
-    assert!(local_pops > 0, "owner must pop tasks from its own runqueue");
-    assert_eq!(
-        snapshots
-            .iter()
-            .map(|snapshot| snapshot.completed_dispatches)
-            .sum::<u64>(),
-        (NESTED_TASKS + 1) as u64,
     );
     Ok(())
 }

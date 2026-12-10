@@ -63,8 +63,9 @@ fn resumable_context_yields_and_resumes_the_same_stack_repeatedly() -> Result<()
     let address = observed_address.load(Ordering::Acquire);
     assert!((stack_start..stack_end).contains(&address));
 
-    // SAFETY: a completed context is rejected before any transfer.
     assert!(matches!(
+        // SAFETY: the pinned continuation and both contexts remain live and are
+        // exclusively accessed; this completed context is rejected before transfer.
         unsafe {
             context
                 .as_mut()

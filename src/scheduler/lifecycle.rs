@@ -162,7 +162,8 @@ impl Scheduler {
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             lifecycle.closed = true;
-            self.wake_closed.store(true, std::sync::atomic::Ordering::Release);
+            self.wake_closed
+                .store(true, std::sync::atomic::Ordering::Release);
             let _work_guard = match self.work_lock.lock() {
                 Ok(guard) => guard,
                 Err(error) => error.into_inner(),
@@ -178,7 +179,11 @@ impl Scheduler {
         }
         // Any wake that passed the atomic admission gate before closure must
         // finish its channel send before the waiting registry is drained.
-        while self.wake_publishers.load(std::sync::atomic::Ordering::Acquire) != 0 {
+        while self
+            .wake_publishers
+            .load(std::sync::atomic::Ordering::Acquire)
+            != 0
+        {
             std::thread::yield_now();
         }
         let drain_result = self.drain_pending_work();

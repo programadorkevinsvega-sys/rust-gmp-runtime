@@ -114,7 +114,9 @@ impl Scheduler {
                 return Ok(());
             }
 
-            let wake_guard = self.work_lock.lock()
+            let wake_guard = self
+                .work_lock
+                .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
             if self.wake_closed.load(std::sync::atomic::Ordering::Acquire) {
                 drop(wake_guard);
@@ -125,7 +127,9 @@ impl Scheduler {
                 continue;
             }
             if self.queued_len()? == 0 {
-                let wake_guard = self.work_available.wait(wake_guard)
+                let wake_guard = self
+                    .work_available
+                    .wait(wake_guard)
                     .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
                 drop(wake_guard);
                 continue;

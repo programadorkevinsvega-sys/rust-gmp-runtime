@@ -24,7 +24,7 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     for _ in 0..WORK_ITEMS {
         let signal = executed_tx.clone();
         items.push(WorkItem::new(published(&stacks)?, move || {
-            drop(signal.send(()));
+            assert!(signal.send(()).is_ok());
         }));
     }
 

@@ -149,7 +149,9 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
 
     let routine = published(&stacks)?;
     let item = WorkItem::without_payload(routine);
-    let rejection = scheduler.submit(item).unwrap_err();
+    let Err(rejection) = scheduler.submit(item) else {
+        return Err("shutdown admission accepted a work item".into());
+    };
     assert!(matches!(rejection.error(), QueueError::AdmissionClosed));
     assert!(matches!(
         scheduler.dispatch_one(),

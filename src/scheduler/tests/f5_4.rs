@@ -11,7 +11,7 @@ use crate::stack::{StackBackend, StackConfig};
 /// admission/dispatch trace across all four Scheduler selection sources.
 #[test]
 fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), Box<dyn Error>> {
-    const SEED: u64 = 0x5eed_f5_04_cafe_babe;
+    const SEED: u64 = 0x5eed_f504_cafe_babe;
     const RANDOM_OPERATIONS: usize = 252;
     const TOTAL_OPERATIONS: usize = RANDOM_OPERATIONS + 4;
 
@@ -158,7 +158,7 @@ fn enqueue_model_item(
         0 | 3 => scheduler.enqueue_local(processor, item)?,
         1 => scheduler.submit(item)?,
         2 => scheduler.publish(item)?,
-        _ => return Err("invalid deterministic source".into()),
+        4.. => return Err("invalid deterministic source".into()),
     }
     Ok(())
 }

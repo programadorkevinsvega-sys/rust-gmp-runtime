@@ -1,7 +1,7 @@
 //! Separately measures stackful suspension, wake publication, and resume latency.
 use std::error::Error;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItem;
@@ -21,7 +21,11 @@ fn percentile(sorted: &[u128], percentile: usize) -> u128 {
     if sorted.is_empty() {
         return 0;
     }
-    sorted[sorted.len().saturating_mul(percentile).div_ceil(100).saturating_sub(1)]
+    sorted[sorted
+        .len()
+        .saturating_mul(percentile)
+        .div_ceil(100)
+        .saturating_sub(1)]
 }
 
 fn report(stage: &str, values: &mut [u128]) {
@@ -46,10 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(DEFAULT_ROUTINES_PER_SAMPLE);
-    if samples == 0
-        || routines_per_sample == 0
-        || routines_per_sample > MAX_ROUTINES_PER_SAMPLE
-    {
+    if samples == 0 || routines_per_sample == 0 || routines_per_sample > MAX_ROUTINES_PER_SAMPLE {
         return Err("samples and routines must be nonzero; routines must not exceed 10000".into());
     }
 
@@ -92,19 +93,18 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             suspend_latencies.push(started.elapsed().as_nanos());
             if routine.state()? != RoutineState::Waiting {
-                return Err(
-                    format!("routine {} did not enter Waiting", routine.id().get()).into(),
-                );
+                return Err(format!("routine {} did not enter Waiting", routine.id().get()).into());
             }
 
             let wake_started = Instant::now();
             routine.wake()?;
             wake_latencies.push(wake_started.elapsed().as_nanos());
             if routine.state()? != RoutineState::Runnable {
-                return Err(
-                    format!("routine {} was not made Runnable by wake", routine.id().get())
-                        .into(),
-                );
+                return Err(format!(
+                    "routine {} was not made Runnable by wake",
+                    routine.id().get()
+                )
+                .into());
             }
 
             let resume_started = Instant::now();
@@ -114,10 +114,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             resume_latencies.push(resume_started.elapsed().as_nanos());
             completion.join()?;
             if routine.state()? != RoutineState::Dead {
-                return Err(
-                    format!("routine {} did not complete after resume", routine.id().get())
-                        .into(),
-                );
+                return Err(format!(
+                    "routine {} did not complete after resume",
+                    routine.id().get()
+                )
+                .into());
             }
         }
         println!(

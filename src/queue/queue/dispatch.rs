@@ -13,10 +13,17 @@ impl WorkQueue {
         let mut inner = self.lock_inner()?;
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
-        let Some(front) = inner.items.front() else { return Ok(None); };
+        let Some(front) = inner.items.front() else {
+            return Ok(None);
+        };
         let id = front.routine_id();
-        if !inner.ids.contains(&id) { return Err(QueueError::InvariantViolation(id)); }
-        let item = inner.items.pop_front().ok_or(QueueError::InvariantViolation(id))?;
+        if !inner.ids.contains(&id) {
+            return Err(QueueError::InvariantViolation(id));
+        }
+        let item = inner
+            .items
+            .pop_front()
+            .ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
         self.pop_operations.fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "scheduler-instrumentation")]
@@ -36,10 +43,17 @@ impl WorkQueue {
         let mut inner = self.lock_inner()?;
         #[cfg(feature = "scheduler-instrumentation")]
         let operation_started = Instant::now();
-        let Some(back) = inner.items.back() else { return Ok(None); };
+        let Some(back) = inner.items.back() else {
+            return Ok(None);
+        };
         let id = back.routine_id();
-        if !inner.ids.contains(&id) { return Err(QueueError::InvariantViolation(id)); }
-        let item = inner.items.pop_back().ok_or(QueueError::InvariantViolation(id))?;
+        if !inner.ids.contains(&id) {
+            return Err(QueueError::InvariantViolation(id));
+        }
+        let item = inner
+            .items
+            .pop_back()
+            .ok_or(QueueError::InvariantViolation(id))?;
         inner.ids.remove(&id);
         self.steal_operations.fetch_add(1, Ordering::Relaxed);
         #[cfg(feature = "scheduler-instrumentation")]

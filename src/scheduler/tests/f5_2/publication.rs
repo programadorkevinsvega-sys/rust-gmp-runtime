@@ -78,9 +78,11 @@ fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<d
     let second = published(&stacks)?;
 
     scheduler.enqueue_local(processor, WorkItem::without_payload(first.clone()))?;
-    let rejection = scheduler
-        .enqueue_local(processor, WorkItem::without_payload(second.clone()))
-        .unwrap_err();
+    let Err(rejection) =
+        scheduler.enqueue_local(processor, WorkItem::without_payload(second.clone()))
+    else {
+        return Err("local queue overflow did not reject the work item".into());
+    };
     assert!(matches!(
         rejection.error(),
         crate::queue::QueueError::Full { capacity: 1 }
