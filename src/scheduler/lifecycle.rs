@@ -184,7 +184,7 @@ impl Scheduler {
         let drain_result = self.drain_pending_work();
         let shutdown_result = self
             .runtime
-            .lock()
+            .write()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
             .shutdown()
             .map_err(SchedulerError::Machine);
