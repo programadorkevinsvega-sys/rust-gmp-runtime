@@ -80,7 +80,7 @@ struct Lifecycle {
 pub struct Scheduler {
     admission: AdmissionQueues,
     processors: Arc<ProcessorPool>,
-    runtime: Mutex<MachineProcessorManager>,
+    runtime: RwLock<MachineProcessorManager>,
     machine_ids: Vec<MachineId>,
     next_processor: AtomicUsize,
     next_source: AtomicUsize,
