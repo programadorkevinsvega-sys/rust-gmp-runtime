@@ -151,9 +151,13 @@ fn legacy_dequeue_preserves_real_work_items_and_completion() -> Result<(), Box<d
         .map_err(|rejected| std::io::Error::other(rejected.error().to_string()))?;
 
     let mut binding = processor.bind_current()?;
-    let error = binding
-        .dequeue()
-        .expect_err("legacy dequeue must reject a payload-bearing item");
+    let error = match binding.dequeue() {
+        Err(error) => error,
+        Ok(item) => {
+            drop(item);
+            return Err("legacy dequeue accepted a payload-bearing item".into());
+        }
+    };
     let ProcessorError::WorkItemRequiresFullDequeue(item) = error else {
         return Err("unexpected dequeue error".into());
     };

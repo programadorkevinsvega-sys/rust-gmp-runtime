@@ -62,9 +62,9 @@ mod refill_burst;
 #[path = "workers/synchronized_refill.rs"]
 mod synchronized_refill;
 
-pub(super) use controlled::*;
-pub(super) use controlled_workers::*;
-pub(super) use demand_refill::*;
-pub(super) use lifetime::*;
-pub(super) use refill_burst::*;
-pub(super) use synchronized_refill::*;
+pub(super) use controlled::run_controlled_sample;
+use controlled_workers::{WorkerBarriers, spawn_snapshotter, spawn_workers};
+pub(super) use demand_refill::run_demand_refill_sample;
+pub(super) use lifetime::run_lifetime_sample;
+pub(super) use refill_burst::run_refill_burst_sample;
+pub(super) use synchronized_refill::run_synchronized_refill_sample;

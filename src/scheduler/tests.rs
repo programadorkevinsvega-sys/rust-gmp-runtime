@@ -34,9 +34,11 @@ fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), B
     admission.admit_global(WorkItem::without_payload(published(&stacks)?))?;
     admission.admit_injection(WorkItem::without_payload(published(&stacks)?))?;
 
-    let global_rejection = admission
-        .admit_global(WorkItem::without_payload(published(&stacks)?))
-        .unwrap_err();
+    let global_rejection =
+        match admission.admit_global(WorkItem::without_payload(published(&stacks)?)) {
+            Err(rejection) => rejection,
+            Ok(()) => return Err("expected global queue overflow".into()),
+        };
     assert!(matches!(
         global_rejection.error(),
         QueueError::Full { capacity: 1 }
@@ -46,9 +48,11 @@ fn global_and_injection_overflow_return_the_original_work_item() -> Result<(), B
         crate::routine::RoutineState::Runnable
     );
 
-    let injection_rejection = admission
-        .admit_injection(WorkItem::without_payload(published(&stacks)?))
-        .unwrap_err();
+    let injection_rejection =
+        match admission.admit_injection(WorkItem::without_payload(published(&stacks)?)) {
+            Err(rejection) => rejection,
+            Ok(()) => return Err("expected injection queue overflow".into()),
+        };
     assert!(matches!(
         injection_rejection.error(),
         QueueError::Full { capacity: 1 }
