@@ -123,6 +123,34 @@ impl MachineProcessorManager {
             .dispatch_continuation_to(machine_id, routine, permit, completion)
     }
 
+    /// Publishes an already-claimed routine through worker-owned placement.
+    ///
+    /// Scheduler supplies the routine and its exclusive permit, but does not
+    /// select a Processor or execution destination. The Machine pool chooses only
+    /// a rotating wake hint; workers perform ingress draining and stealing.
+    pub fn dispatch_claimed_any<F>(
+        &self,
+        routine: Routine,
+        permit: ExecutionPermit,
+        entry: F,
+    ) -> Result<(MachineId, RoutineJoinHandle), MachineError>
+    where
+        F: FnOnce() + Send + UnwindSafe + 'static,
+    {
+        self.machines.dispatch_claimed_any(routine, permit, entry)
+    }
+
+    /// Publishes a resumable continuation without a Scheduler-selected destination.
+    pub fn dispatch_continuation_any(
+        &self,
+        routine: Routine,
+        permit: ExecutionPermit,
+        completion: ReusableSender<crate::machine::DispatchEvent>,
+    ) -> Result<MachineId, MachineError> {
+        self.machines
+            .dispatch_continuation_any(routine, permit, completion)
+    }
+
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
     ///
     /// # Errors
