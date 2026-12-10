@@ -240,7 +240,7 @@ jobs:
               ;;
             work_stealing)
               taskset -c "$CPU_SET" cargo bench --bench work_stealing 2>&1 | tee diagnostic-raw.txt
-              test "$(grep -c '^work_stealing scenario=.* sample=' diagnostic-raw.txt)" -eq 20
+              test "$(grep -c '^work_stealing scenario=.* sample=' diagnostic-raw.txt)" -eq 40
               ;;
             allocator_high_cardinality)
               taskset -c "$CPU_SET" cargo bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee diagnostic-raw.txt
