@@ -44,7 +44,7 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job supere 9 mi
 - T2 | S2-S4 | inline | pending | commit: pending — Implementar runqueues WorkItem y selección worker-side.
 - T3 | S4-S5 | inline | pending | commit: pending — Retirar selección central y completar wake/claim/stealing.
 - T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de carreras, fairness, starvation y shutdown.
-- T5 | S6-S8 | inline | in_progress | commit: pending — Reorganizar jobs de CI sin reducir gates, conservar artifacts y validar el SHA final.
+- T5 | S6-S8 | inline | in_progress | commit: `daccdc2` — Partición parcial de benchmarks y corrección del monitor; quedan jobs >9 minutos y CI pendiente.
 
 ## Log
 - L1: `continua` — continuación aprobada después del cierre técnico y aprobación explícita de Fase 5.
@@ -64,3 +64,4 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job supere 9 mi
 - L15 (2026-12-10): `las comparaciones rust vs go deberia de ser cada una ne una vm independiente para que no peleen por los recursos de otros test o entre ellos`
 - L16 (2026-12-10): Se dividió la comparación Rust/Go en 27 celdas independientes (3 repeticiones × 3 cantidades de workers × 3 cardinalidades), con 10 muestras por runtime en cada celda y artifacts obligatorios. El audit de scheduler se dividió en 15 celdas (5 cardinalidades × 3 configuraciones de workers), preservando 3 muestras por celda y 45 totales. Pasaron localmente los tests selectores Rust/Go, Clippy focalizado, compilación del benchmark scheduler, parseo YAML y `scripts/check-forbidden.sh`. No se ejecutó CI. T5 sigue incompleto: `ci.yml` y el workflow Go todavía contienen jobs con límites de 10–120 minutos; el audit de memoria de tres ciclos en el mismo proceso requiere optimización antes de poder cumplir el límite sin cortar la comprobación.
 - L17 (2026-12-10): La revisión independiente volvió a ejecutar las verificaciones locales y detectó que el monitor usaba `gh api --field`, que envía POST por defecto. Se añadió `--method GET`; el YAML y `git diff --check` pasan. La revisión confirmó que quedan jobs por encima de 9 minutos, así que T5 continúa incompleto y CI no se ha ejecutado.
+- L18 (2026-12-10): Commit local `daccdc2` (`ci: shard PR 43 benchmark gates`) creado con los cambios de T5. El usuario autorizó usar la sesión ya iniciada para subirlo; no se ejecutó CI localmente.
