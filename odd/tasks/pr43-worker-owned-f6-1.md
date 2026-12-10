@@ -37,7 +37,8 @@ Criterio: el último commit tiene `formal gate`, tests, benchmarks y artifacts v
 ### S8 — Limitar duración de jobs sin perder comprobaciones
 Solicitud original: `deben de separarse en diferentes job ningun job puede soperar 9 minutos`
 Aclaración: `el problema es que no podemos perder las pcomprobaciones`
-Criterio: separar los gates aplicables a PR #43 para que ningún job supere 9 minutos, conservando todas las comprobaciones, cardinalidades, repeticiones y artefactos requeridos; cada comparación Rust-vs-Go emparejada corre en una VM independiente de las otras pruebas y celdas. No rebajar, omitir ni cambiar la semántica de una comprobación sin autorización explícita.
+Aclaración: `osea el global no peude quedar limitado a 9 minutos me referia a los jobs individuales`
+Criterio: separar los gates aplicables a PR #43 para que ningún job individual de trabajo supere 9 minutos, conservando todas las comprobaciones, cardinalidades, repeticiones y artefactos requeridos. El monitor global de fail-fast puede durar más de 9 minutos para observar los jobs; cada comparación Rust-vs-Go emparejada corre en una VM independiente de las otras pruebas y celdas. No rebajar, omitir ni cambiar la semántica de una comprobación sin autorización explícita.
 
 ## Tasks
 - T1 | S2-S3 | inline | done | commit: `9494dbb` — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
@@ -65,3 +66,5 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job supere 9 mi
 - L16 (2026-12-10): Se dividió la comparación Rust/Go en 27 celdas independientes (3 repeticiones × 3 cantidades de workers × 3 cardinalidades), con 10 muestras por runtime en cada celda y artifacts obligatorios. El audit de scheduler se dividió en 15 celdas (5 cardinalidades × 3 configuraciones de workers), preservando 3 muestras por celda y 45 totales. Pasaron localmente los tests selectores Rust/Go, Clippy focalizado, compilación del benchmark scheduler, parseo YAML y `scripts/check-forbidden.sh`. No se ejecutó CI. T5 sigue incompleto: `ci.yml` y el workflow Go todavía contienen jobs con límites de 10–120 minutos; el audit de memoria de tres ciclos en el mismo proceso requiere optimización antes de poder cumplir el límite sin cortar la comprobación.
 - L17 (2026-12-10): La revisión independiente volvió a ejecutar las verificaciones locales y detectó que el monitor usaba `gh api --field`, que envía POST por defecto. Se añadió `--method GET`; el YAML y `git diff --check` pasan. La revisión confirmó que quedan jobs por encima de 9 minutos, así que T5 continúa incompleto y CI no se ha ejecutado.
 - L18 (2026-12-10): Commit local `daccdc2` (`ci: shard PR 43 benchmark gates`) creado con los cambios de T5. El usuario autorizó usar la sesión ya iniciada para subirlo; no se ejecutó CI localmente.
+- L19 (2026-12-10): `osea el global no peude quedar limitado a 9 minutos me referia a los jobs individuales`
+- L20 (2026-12-10): Se quitó el timeout explícito de 9 minutos del monitor global. YAML y `git diff --check` pasan; no se ejecutó CI. T5 sigue incompleto porque quedan jobs individuales por encima de 9 minutos.

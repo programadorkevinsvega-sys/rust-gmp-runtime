@@ -21,7 +21,6 @@ jobs:
   fail-fast-monitor:
     name: Fail-fast cancellation monitor
     runs-on: ubuntu-latest
-    timeout-minutes: 9
     steps:
       - name: Cancel run when any sibling job fails
         env:
