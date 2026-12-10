@@ -42,7 +42,7 @@ Criterio: cada job individual de trabajo dura como máximo 9 minutos; el monitor
 
 ## Tasks
 - T1 | S2-S3 | inline | done | commit: `9494dbb` — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
-- T2 | S2-S3 | inline | done | commit: pending — Transportar WorkItem/continuaciones en runqueues propietarias e Injector, sin cambiar políticas de allocator; corregir el caso singleton y el orden de notificación.
+- T2 | S2-S3 | inline | done | commit: `7cb0abf` — Transportar WorkItem/continuaciones en runqueues propietarias e Injector, sin cambiar políticas de allocator; corregir el caso singleton y el orden de notificación.
 - T3 | S4-S5 | inline | in_progress | commit: pending — Mover selección/claim/stealing y ciclo de continuación a workers; retirar pump central.
 - T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de concurrencia, stress, equidad, métricas y benchmarks.
 - T5 | S6-S8 | inline | in_progress | commit: `daccdc2`, `51c9e34`, `2852944`, `faaa705` — Partición parcial de CI y monitor; quedan jobs individuales >9 minutos, gates funcionales y CI final.
@@ -364,3 +364,4 @@ Al terminar, informa:
 - L28: T3 queda pendiente: la selección de admisión, claim de Routine y manejo de Yielded/Waiting todavía pertenecen al Scheduler y al pump. Se requiere mover también el procesamiento de continuaciones y wakeups a workers, no solo el acceso a la runqueue Machine.
 - L29: La revisión independiente detectó que un Injector con un único item podía dejarlo solo en el shard stealable del único worker; también señaló notificación de peers antes de publicar el batch. Se añadió test que reprodujo RED; el fix conserva al menos un item en la cola propietaria y notifica peers solo después de publicar batches. El recheck independiente confirmó ambos arreglos. `cargo test --lib worker_can_consume_a_single_item_from_the_injector` pasó 1/1; `cargo test --lib machine::worker` pasó 8/8; `cargo clippy --lib --all-features -- -D warnings`, `cargo fmt --all -- --check`, `scripts/check-forbidden.sh` y `git diff --check` pasaron.
 - L30: T2 está cerrado; T3 inicia ahora. El Scheduler aún selecciona fuentes y claims, y el pump aún procesa Yielded/Waiting; estos comportamientos no se dan por implementados ni se cubren con la prueba de runqueue.
+- L31: Commit de T2 `7cb0abf` (`feat(scheduler): carry WorkItem in worker runqueues`). Los hooks locales ejecutaron scanners de arquitectura/boundaries y el test focalizado de workers: todos pasaron. El cambio no incluyó el `.gitignore` preexistente.
