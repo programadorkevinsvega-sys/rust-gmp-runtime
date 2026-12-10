@@ -1,4 +1,5 @@
 use std::panic::UnwindSafe;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use crate::machine::ReusableSender;
@@ -18,6 +19,7 @@ use super::worker::Worker;
 #[derive(Debug)]
 pub struct MachineManager {
     workers: Vec<Worker>,
+    next_dispatcher: AtomicUsize,
 }
 
 impl MachineManager {
@@ -39,6 +41,7 @@ impl MachineManager {
         }
         let mut manager = Self {
             workers: Vec::with_capacity(worker_count),
+            next_dispatcher: AtomicUsize::new(0),
         };
         let queues = Worker::create_runqueues(worker_count);
         let topology = Worker::create_topology(&queues);
@@ -133,6 +136,52 @@ impl MachineManager {
             ));
         }
         worker.dispatch_continuation(routine, permit, completion)
+    }
+
+    /// Publishes an already-claimed routine without a Scheduler-selected destination.
+    ///
+    /// The selected Machine is only a wake hint for the shared injector. The worker
+    /// pool owns execution placement: any worker can drain ingress or steal a local
+    /// batch, so the hint does not establish affinity.
+    pub fn dispatch_claimed_any<F>(
+        &self,
+        routine: Routine,
+        permit: ExecutionPermit,
+        entry: F,
+    ) -> Result<(MachineId, RoutineJoinHandle), MachineError>
+    where
+        F: FnOnce() + Send + UnwindSafe + 'static,
+    {
+        if permit.routine_id() != routine.id() {
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
+        }
+        let start = self.next_dispatcher.fetch_add(1, Ordering::Relaxed) % self.workers.len();
+        let preferred = self.workers[start].id;
+        let worker = self.accepting_worker(preferred)?;
+        let id = worker.id;
+        worker.dispatch(routine, permit, entry).map(|join| (id, join))
+    }
+
+    /// Publishes a continuation without asking Scheduler to choose a destination.
+    pub(crate) fn dispatch_continuation_any(
+        &self,
+        routine: Routine,
+        permit: ExecutionPermit,
+        completion: ReusableSender<super::join::DispatchEvent>,
+    ) -> Result<MachineId, MachineError> {
+        if permit.routine_id() != routine.id() {
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
+        }
+        let start = self.next_dispatcher.fetch_add(1, Ordering::Relaxed) % self.workers.len();
+        let preferred = self.workers[start].id;
+        let worker = self.accepting_worker(preferred)?;
+        let id = worker.id;
+        worker.dispatch_continuation(routine, permit, completion)?;
+        Ok(id)
     }
 
     /// Returns lifecycle snapshots in stable Machine ID order.
