@@ -164,7 +164,7 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
     let outer = Routine::new_production(&stacks, RoutineMetadata::new())?;
     outer.publish()?;
     let outer_permit = outer.try_start()?;
-    let worker_manager = Arc::clone(&manager);
+    let worker_manager = std::panic::AssertUnwindSafe(Arc::clone(&manager));
     let worker_stacks = Arc::clone(&stacks);
     let worker_handles = Arc::clone(&nested_handles);
     let worker_executed = Arc::clone(&nested_executed);
