@@ -1,5 +1,5 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
-use crossbeam_deque::{Stealer, Worker as LocalDeque};
+use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ mod task_drop;
 const COMMAND_QUEUE_CAPACITY: usize = 1;
 
 /// A FIFO deque owned exclusively by its native worker, with a shared stealer.
-pub(super) struct WorkerRunQueue {
+pub(in crate::machine) struct WorkerRunQueue {
     pub(super) local: LocalDeque<DispatchTask>,
     stealer: Stealer<DispatchTask>,
 }
@@ -38,7 +38,7 @@ impl WorkerRunQueue {
 
 /// Shared lock-free ingress for tasks published by external producers.
 #[derive(Clone)]
-pub(super) struct WorkerInjector(pub(super) Arc<Injector<DispatchTask>>);
+pub(in crate::machine) struct WorkerInjector(pub(super) Arc<Injector<DispatchTask>>);
 
 impl WorkerInjector {
     pub(super) fn new() -> Self {
@@ -48,7 +48,7 @@ impl WorkerInjector {
 
 /// Peer-stealer topology shared with every native worker.
 #[derive(Clone)]
-pub(super) struct WorkerTopology {
+pub(in crate::machine) struct WorkerTopology {
     pub(super) stealers: Vec<Stealer<DispatchTask>>,
 }
 
@@ -69,13 +69,13 @@ pub(super) enum WorkerCommand {
     Stop,
 }
 
-pub(super) struct WorkerWakeChannel {
+pub(in crate::machine) struct WorkerWakeChannel {
     pub(super) sender: ReusableSender<WorkerCommand>,
     pub(super) receiver: ReusableReceiver<WorkerCommand>,
     pub(super) pending: Arc<AtomicBool>,
 }
 
-pub(super) struct WorkerWakeSignal {
+pub(in crate::machine) struct WorkerWakeSignal {
     pub(super) sender: ReusableSender<WorkerCommand>,
     pub(super) pending: Arc<AtomicBool>,
     pub(super) control: Arc<WorkerControl>,
