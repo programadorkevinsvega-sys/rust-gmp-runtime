@@ -112,22 +112,14 @@ impl MachineProcessorManager {
             .dispatch_claimed_to(machine_id, routine, permit, entry)
     }
 
-    pub(crate) fn dispatch_continuation_to(
-        &self,
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<crate::machine::DispatchEvent>,
-    ) -> Result<(), MachineError> {
-        self.machines
-            .dispatch_continuation_to(machine_id, routine, permit, completion)
-    }
-
     /// Publishes an already-claimed routine through worker-owned placement.
     ///
     /// Scheduler supplies the routine and its exclusive permit, but does not
     /// select a Processor or execution destination. The Machine pool chooses only
     /// a rotating wake hint; workers perform ingress draining and stealing.
+    ///
+    /// # Errors
+    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
     pub fn dispatch_claimed_any<F>(
         &self,
         routine: Routine,
@@ -141,7 +133,10 @@ impl MachineProcessorManager {
     }
 
     /// Publishes a resumable continuation without a Scheduler-selected destination.
-    pub fn dispatch_continuation_any(
+    ///
+    /// # Errors
+    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
+    pub(crate) fn dispatch_continuation_any(
         &self,
         routine: Routine,
         permit: ExecutionPermit,
