@@ -16,6 +16,7 @@ thread_local! {
 
 const DISPATCH_QUANTUM: usize = 64;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
@@ -46,6 +47,7 @@ pub(super) fn run_worker(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn worker_loop(
     id: MachineId,
     bootstrap: &dyn MachineWorkerBootstrap,
