@@ -69,6 +69,7 @@ impl Worker {
         (channels, Arc::new(signals))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn spawn(
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
