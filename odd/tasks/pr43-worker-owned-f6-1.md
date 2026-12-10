@@ -45,7 +45,7 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job individual 
 - T2 | S2-S4 | inline | pending | commit: pending — Implementar runqueues WorkItem y selección worker-side.
 - T3 | S4-S5 | inline | pending | commit: pending — Retirar selección central y completar wake/claim/stealing.
 - T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de carreras, fairness, starvation y shutdown.
-- T5 | S6-S8 | inline | in_progress | commit: `daccdc2` — Partición parcial de benchmarks y corrección del monitor; quedan jobs >9 minutos y CI pendiente.
+- T5 | S6-S8 | inline | in_progress | commit: `daccdc2`, `2852944` — Partición parcial de benchmarks y corrección del monitor; quedan jobs >9 minutos y CI pendiente.
 
 ## Log
 - L1: `continua` — continuación aprobada después del cierre técnico y aprobación explícita de Fase 5.
@@ -68,3 +68,4 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job individual 
 - L18 (2026-12-10): Commit local `daccdc2` (`ci: shard PR 43 benchmark gates`) creado con los cambios de T5. El usuario autorizó usar la sesión ya iniciada para subirlo; no se ejecutó CI localmente.
 - L19 (2026-12-10): `osea el global no peude quedar limitado a 9 minutos me referia a los jobs individuales`
 - L20 (2026-12-10): Se quitó el timeout explícito de 9 minutos del monitor global. YAML y `git diff --check` pasan; no se ejecutó CI. T5 sigue incompleto porque quedan jobs individuales por encima de 9 minutos.
+- L21 (2026-12-10): Commit `2852944` (`ci: allow fail-fast monitor to await jobs`) guarda la corrección del timeout global y la aclaración de S8.
