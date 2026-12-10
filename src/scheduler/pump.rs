@@ -59,9 +59,9 @@ impl Scheduler {
 
             while joins.len() < concurrency_limit && dispatched < max_dispatches {
                 match self.take_next_work() {
-                    Ok(Some((item, machine_id))) => {
+                    Ok(Some(item)) => {
                         dispatched += 1;
-                        if let Some(join) = self.prepare_dispatch(item, machine_id) {
+                        if let Some(join) = self.prepare_dispatch(item) {
                             joins.push(join);
                         }
                     }
