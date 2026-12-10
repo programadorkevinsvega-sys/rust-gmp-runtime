@@ -73,7 +73,7 @@ impl Scheduler {
         Ok(Self {
             admission,
             processors,
-            runtime: Mutex::new(runtime),
+            runtime: RwLock::new(runtime),
             machine_ids,
             next_processor: AtomicUsize::new(0),
             next_source: AtomicUsize::new(0),
