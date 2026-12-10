@@ -10,7 +10,10 @@ mod support;
 use support::{Sample, lock_metrics_delta, percentile, process_usage, report_summary};
 #[path = "measurement/scaling.rs"]
 mod scaling;
-use scaling::{load_points, sample_count, worker_counts};
+use scaling::{
+    load_points, optional_filter, sample_count, select_load_points, select_worker_counts,
+    worker_counts,
+};
 
 const SAMPLE_COUNT: usize = 10;
 const SCALE_SAMPLE_COUNT: usize = 3;
@@ -18,11 +21,14 @@ const WARMUP_TASKS: usize = 16;
 
 pub(super) fn run() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    let loads = load_points();
+    let task_filter = optional_filter("RUST_GMP_BENCH_TASKS")?;
+    let worker_filter = optional_filter("RUST_GMP_BENCH_WORKERS")?;
+    let loads = select_load_points(&load_points(), task_filter)?;
     let sample_count = sample_count(SAMPLE_COUNT, SCALE_SAMPLE_COUNT);
 
     for &(task_count, load_name) in &loads {
-        for worker_count in worker_counts(task_count)? {
+        let workers = worker_counts(task_count)?;
+        for worker_count in select_worker_counts(&workers, worker_filter)? {
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
             run_batch(&scheduler, &stacks, WARMUP_TASKS)?;
             let mut samples = Vec::with_capacity(sample_count);

@@ -21,9 +21,15 @@ concurrency:
 
 jobs:
   scheduler-cardinality:
-    name: 1k–1M routines, three samples per worker configuration
+    name: ${{ matrix.cardinality }} routines · ${{ matrix.workers }} workers · three samples
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 8
+    strategy:
+      fail-fast: true
+      max-parallel: 5
+      matrix:
+        cardinality: [1000, 10000, 100000, 500000, 1000000]
+        workers: [1, 2, 4]
     steps:
       - name: Checkout exact candidate commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -55,6 +61,8 @@ jobs:
           {
             echo "candidate_head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "workflow_merge_commit=$GITHUB_SHA"
+            echo "cardinality=${{ matrix.cardinality }}"
+            echo "workers=${{ matrix.workers }}"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
             echo "allowed_cpu_set=$allowed"
@@ -79,49 +87,51 @@ jobs:
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_RUN_SCHEDULER_SCALE: "1"
+          RUST_GMP_BENCH_TASKS: ${{ matrix.cardinality }}
+          RUST_GMP_BENCH_WORKERS: ${{ matrix.workers }}
         run: |
           set -euo pipefail
           CPU_SET="${{ steps.cpus.outputs.list }}"
-          taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee scheduler-cardinality-raw.txt
-          python3 - <<'PY'
-          from collections import Counter
-          import re
-          from pathlib import Path
-
-          raw = Path("scheduler-cardinality-raw.txt").read_text()
-          samples = re.findall(r"^scheduler sample .*?tasks=(\d+) index=(\d+) ", raw, re.M)
-          summaries = re.findall(r"^scheduler summary .*?tasks=(\d+) ", raw, re.M)
-          expected = {"1000", "10000", "100000", "500000", "1000000"}
-          counts = Counter(task for task, _ in samples)
-          summary_counts = Counter(summaries)
-          if set(counts) != expected:
-              raise SystemExit(f"cardinality levels mismatch: {dict(counts)}")
-          if any(counts[level] != 9 for level in expected):
-              raise SystemExit(f"expected 9 samples per cardinality (3 workers × 3 samples): {dict(counts)}")
-          if set(summary_counts) != expected or any(summary_counts[level] != 3 for level in expected):
-              raise SystemExit(f"expected 3 worker summaries per cardinality: {dict(summary_counts)}")
-          if len(samples) != 45:
-              raise SystemExit(f"expected 45 scheduler samples, observed {len(samples)}")
-          print("validated_cardinality_levels=5")
-          print("validated_samples=45")
-          print("validated_summaries=15")
-          print("samples_per_cardinality=9 (3 worker counts × 3 samples)")
-          PY
+          raw="scheduler-cardinality-${{ matrix.cardinality }}-workers-${{ matrix.workers }}.txt"
+          taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee "$raw"
+          test "$(grep -c '^scheduler sample ' "$raw")" -eq 3
+          test "$(grep -c '^scheduler summary ' "$raw")" -eq 1
+          grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$raw"
+          grep -q "^scheduler summary workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$raw"
           {
-            echo "### Scheduler cardinality audit"
-            echo "- Commit: $GITHUB_SHA"
-            echo "- Cardinalities: 1k, 10k, 100k, 500k, 1m"
-            echo "- Samples: 45 total; 9 per cardinality across 1, 2 and 4 workers"
-            echo "- Summaries: 15"
+            echo "cardinality=${RUST_GMP_BENCH_TASKS}"
+            echo "workers=${RUST_GMP_BENCH_WORKERS}"
+            echo "samples=3"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve raw results and environment
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: scheduler-cardinality-${{ github.sha }}
+          name: scheduler-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.cardinality }}-workers-${{ matrix.workers }}
           path: |
             scheduler-cardinality-environment.txt
-            scheduler-cardinality-raw.txt
-          if-no-files-found: warn
+            scheduler-cardinality-${{ matrix.cardinality }}-workers-${{ matrix.workers }}.txt
+          if-no-files-found: error
           retention-days: 90
+
+  scheduler-cardinality-gate:
+    name: Verify all 45 cardinality samples
+    needs: scheduler-cardinality
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Require all 15 cardinality-worker cells
+        env:
+          MATRIX_RESULT: ${{ needs.scheduler-cardinality.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$MATRIX_RESULT" != "success" ]]; then
+            echo "Scheduler cardinality matrix result: $MATRIX_RESULT" >&2
+            exit 1
+          fi
+          echo "cardinality_levels=5" >> "$GITHUB_STEP_SUMMARY"
+          echo "worker_counts=3" >> "$GITHUB_STEP_SUMMARY"
+          echo "samples_per_cell=3" >> "$GITHUB_STEP_SUMMARY"
+          echo "samples_total=45" >> "$GITHUB_STEP_SUMMARY"

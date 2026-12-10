@@ -25,18 +25,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compare:
-    name: Linux x86_64 homogeneous-runner comparison (3 sequential repeats)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+  benchmark-selector-tests:
+    name: Benchmark cell selector tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Checkout frozen candidate
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Test Rust benchmark cell selection
+        run: cargo test --test scheduler_benchmark_selection
+      - name: Test Go benchmark cell selection
+        run: GO111MODULE=off go test ./benchmarks/go-runtime-comparison
 
-      - name: Verify runner, pin CPUs, and record hardware identity
-        id: environment
+  paired-comparison:
+    name: Paired Rust-vs-Go comparison · repeat ${{ matrix.repeat }} · workers ${{ matrix.workers }} · tasks ${{ matrix.tasks }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    needs: benchmark-selector-tests
+    strategy:
+      fail-fast: true
+      max-parallel: 9
+      matrix:
+        repeat: [1, 2, 3]
+        workers: [1, 2, 4]
+        tasks: [32, 128, 512]
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Pin CPUs and record isolated runner identity
+        id: cpus
         shell: bash
         run: |
           set -euo pipefail
@@ -68,42 +98,63 @@ jobs:
             lscpu
           } | tee comparison-environment.txt
 
-      - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-
-      - name: Run three paired repetitions on this same VM
+      - name: Measure this paired Rust and Go cell
         shell: bash
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          CPU_SET: ${{ steps.environment.outputs.list }}
+          RUST_GMP_BENCH_WORKERS: ${{ matrix.workers }}
+          RUST_GMP_BENCH_TASKS: ${{ matrix.tasks }}
+          CPU_SET: ${{ steps.cpus.outputs.list }}
         run: |
           set -euo pipefail
-          for repeat in 1 2 3; do
-            echo "=== PAIRED REPETITION $repeat ==="
-            taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee "rust-gmp-repeat-$repeat.txt"
-            test "$(grep -c '^scheduler sample ' "rust-gmp-repeat-$repeat.txt")" -eq 90
-            test "$(grep -c '^scheduler summary ' "rust-gmp-repeat-$repeat.txt")" -eq 9
+          rust_output="rust-gmp-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt"
+          go_output="go-runtime-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt"
+          taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee "$rust_output"
+          test "$(grep -c '^scheduler sample ' "$rust_output")" -eq 10
+          test "$(grep -c '^scheduler summary ' "$rust_output")" -eq 1
+          grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$rust_output"
+          taskset -c "$CPU_SET" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee "$go_output"
+          test "$(grep -c '^go comparison sample ' "$go_output")" -eq 10
+          test "$(grep -c '^go comparison summary ' "$go_output")" -eq 1
+          grep -q "^go comparison sample workers=${RUST_GMP_BENCH_WORKERS} tasks=${RUST_GMP_BENCH_TASKS} " "$go_output"
+          {
+            echo "repeat=${{ matrix.repeat }}"
+            echo "workers=${{ matrix.workers }}"
+            echo "tasks=${{ matrix.tasks }}"
+            echo "paired_cells_per_runtime=10"
+            echo "comparison_cells=isolated GitHub-hosted VM"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-            taskset -c "$CPU_SET" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee "go-runtime-repeat-$repeat.txt"
-            test "$(grep -c '^go comparison sample ' "go-runtime-repeat-$repeat.txt")" -eq 90
-            test "$(grep -c '^go comparison summary ' "go-runtime-repeat-$repeat.txt")" -eq 9
-          done
-          echo "paired_repetitions=3" >> "$GITHUB_STEP_SUMMARY"
-          echo "runner_identity=single GitHub-hosted VM; three sequential paired repetitions" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Preserve all paired raw measurements
+      - name: Preserve this paired raw measurement and environment
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: rust-vs-go-runtime-${{ github.event.pull_request.head.sha || github.sha }}-three-paired-repeats
+          name: rust-vs-go-runtime-${{ github.event.pull_request.head.sha || github.sha }}-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}
           path: |
             comparison-environment.txt
-            rust-gmp-repeat-*.txt
-            go-runtime-repeat-*.txt
-          if-no-files-found: warn
+            rust-gmp-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt
+            go-runtime-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt
+          if-no-files-found: error
           retention-days: 90
+
+  paired-comparison-gate:
+    name: Verify all paired comparison cells
+    needs: paired-comparison
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Require all 27 isolated pairs to pass
+        env:
+          MATRIX_RESULT: ${{ needs.paired-comparison.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$MATRIX_RESULT" != "success" ]]; then
+            echo "Paired comparison matrix result: $MATRIX_RESULT" >&2
+            exit 1
+          fi
+          echo "paired_comparisons=27" >> "$GITHUB_STEP_SUMMARY"
+          echo "samples_per_runtime=270" >> "$GITHUB_STEP_SUMMARY"
 
   runtime-diagnostics:
     name: Runtime diagnostic ${{ matrix.benchmark }} (repeat ${{ matrix.repeat }})

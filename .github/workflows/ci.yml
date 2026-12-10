@@ -21,7 +21,7 @@ jobs:
   fail-fast-monitor:
     name: Fail-fast cancellation monitor
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 9
     steps:
       - name: Cancel run when any sibling job fails
         env:
@@ -29,15 +29,28 @@ jobs:
         run: |
           set -euo pipefail
           while true; do
-            failed="$(
+            job_states="$(
               gh api \
                 --paginate \
-                --slurp \
-                "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" |
-                jq '[.[] | .jobs[] | select(.name != "Fail-fast cancellation monitor" and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure"))] | length'
+                --method GET \
+                --field per_page=100 \
+                "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+                --jq '.jobs[] | select(.name != "Fail-fast cancellation monitor") | [.status, (.conclusion // ""), .name] | @tsv'
             )"
-            if [[ "$failed" -gt 0 ]]; then
+            if [[ -z "$job_states" ]]; then
+              sleep 10
+              continue
+            fi
+            failed_jobs="$(printf '%s\n' "$job_states" | awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $3 }')"
+            if [[ -n "$failed_jobs" ]]; then
+              echo "Terminal sibling jobs detected:"
+              printf '%s\n' "$failed_jobs"
               gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+              exit 0
+            fi
+            active_jobs="$(printf '%s\n' "$job_states" | awk -F '\t' '$1 != "completed" { print $3 }')"
+            if [[ -z "$active_jobs" ]]; then
+              echo "All sibling jobs completed."
               exit 0
             fi
             sleep 10
