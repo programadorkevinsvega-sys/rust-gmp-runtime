@@ -49,7 +49,7 @@ pub fn maybe_start_allocation_trace(
     started: &mut bool,
 ) {
     if allocation_trace_requested() && sample == 0 && !*started && starts_before == routines {
-        start_allocation_trace(8);
+        start_allocation_trace(64);
         *started = true;
     }
 }

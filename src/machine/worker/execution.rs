@@ -18,7 +18,7 @@ thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
 }
 
-const DISPATCH_QUANTUM: usize = 64;
+const DISPATCH_QUANTUM: usize = 8;
 
 pub(super) struct WorkerRunContext {
     pub(super) commands: ReusableReceiver<WorkerCommand>,
