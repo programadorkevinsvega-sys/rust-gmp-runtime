@@ -149,10 +149,10 @@ impl Scheduler {
     /// Returns an error if lifecycle, queue, Processor, or Machine operations fail.
     pub fn dispatch_one(&self) -> Result<bool, SchedulerError> {
         let _active = self.begin_dispatch()?;
-        let Some((item, machine_id)) = self.take_next_work()? else {
+        let Some(item) = self.take_next_work()? else {
             return Ok(false);
         };
-        self.dispatch_item(item, machine_id);
+        self.dispatch_item(item);
         Ok(true)
     }
 
