@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex};
 use crate::machine::ReusableReceiver;
 
 use super::control::WorkerControl;
-use super::dispatch::{DispatchTask, WorkerCommand, WorkerWakeSignal};
+use super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::runqueue::WorkerInjector;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
+use crate::queue::WorkItem;
 
 #[path = "execution/lifecycle.rs"]
 mod lifecycle;
@@ -25,7 +26,7 @@ pub(super) struct WorkerRunContext {
     pub(super) commands: ReusableReceiver<WorkerCommand>,
     pub(super) local: super::runqueue::WorkerRunQueue,
     pub(super) injector: WorkerInjector,
-    pub(super) stealers: Vec<Arc<Mutex<VecDeque<DispatchTask>>>>,
+    pub(super) stealers: Vec<Arc<Mutex<VecDeque<WorkItem>>>>,
     pub(super) wake_pending: Arc<AtomicBool>,
     pub(super) self_wake: crate::machine::ReusableSender<WorkerCommand>,
     pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
@@ -86,9 +87,6 @@ fn worker_loop(
                     };
                     lifecycle::execute_task(task, id, control, thread_id, machine_tls_id)?;
                     dispatched += 1;
-                }
-                if dispatched == DISPATCH_QUANTUM && !context.local.is_owner_empty() {
-                    selection::notify_peer_stealers(id, &context.wake_signals);
                 }
                 if dispatched == DISPATCH_QUANTUM
                     && (!context.local.is_owner_empty() || !context.injector.is_empty())

@@ -88,7 +88,7 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Publishes a routine already claimed by Scheduler to the shared lock-free ingress.
+    /// Publishes a routine already claimed by Scheduler to the shared worker ingress.
     ///
     /// The target selects the initial wake hint; any worker may drain ingress or
     /// steal from a peer's local deque, so execution is migratable rather than pinned.

@@ -52,4 +52,8 @@ pub struct MachineSnapshot {
     pub steal_attempts: u64,
     /// Number of successful peer-steal operations; one operation may transfer a batch.
     pub steal_successes: u64,
+    /// Number of unsuccessful peer-steal operations.
+    pub steal_failures: u64,
+    /// Number of dispatches executed by this worker after publication to another worker.
+    pub migrated_dispatches: u64,
 }

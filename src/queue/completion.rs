@@ -19,6 +19,8 @@ pub enum WorkItemError {
     CompletionLost,
     /// The item represents a suspended continuation and has no initial entry.
     MissingExecutionPayload,
+    /// The item has no scheduler-owned completion channel.
+    MissingCompletionSender,
 }
 impl fmt::Display for WorkItemError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -29,6 +31,9 @@ impl fmt::Display for WorkItemError {
             Self::CompletionLost => f.write_str("work item completion was lost"),
             Self::MissingExecutionPayload => {
                 f.write_str("work item continuation has no initial execution payload")
+            }
+            Self::MissingCompletionSender => {
+                f.write_str("work item has no scheduler completion sender")
             }
         }
     }
@@ -41,6 +46,7 @@ impl Error for WorkItemError {
             | Self::Cancelled(_)
             | Self::CompletionLost
             | Self::MissingExecutionPayload => None,
+            Self::MissingCompletionSender => None,
         }
     }
 }

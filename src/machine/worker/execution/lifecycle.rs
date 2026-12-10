@@ -1,16 +1,21 @@
 use crate::routine::{RoutineDispatchOutcome, RoutineRunError};
 
 use super::super::control::WorkerControl;
-use super::DispatchTask;
+use super::super::dispatch::DispatchTask;
 use crate::machine::{MachineError, MachineId, RoutineJoinError};
+use crate::queue::WorkItem;
 
 pub(in crate::machine) fn execute_task(
-    mut task: DispatchTask,
+    item: WorkItem,
     machine_id: MachineId,
     control: &WorkerControl,
     thread_id: std::thread::ThreadId,
     tls_machine_id: Option<MachineId>,
 ) -> Result<(), MachineError> {
+    let mut task = DispatchTask::from_work_item(machine_id, item)?;
+    if task.origin_machine_id() != machine_id {
+        control.record_migration();
+    }
     #[cfg(feature = "allocation-instrumentation")]
     let _dispatch_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
         machine_id.index(),

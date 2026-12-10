@@ -115,7 +115,25 @@ impl Scheduler {
         join: RoutineJoinHandle,
         message: &str,
     ) {
-        let (routine, entry, completion) = item.into_dispatch_parts();
+        let (routine, entry, completion) = match item.into_dispatch_parts() {
+            Ok(parts) => parts,
+            Err(item) => {
+                let routine_id = item.routine_id();
+                drop(sender);
+                drop(join);
+                let detail = match item.routine().cancel_waiting() {
+                    Ok(()) => message.to_owned(),
+                    Err(error) => format!("{message}; cancellation failed: {error}"),
+                };
+                drop(item);
+                self.stats.failed();
+                eprintln!(
+                    "suspended routine {} has no completion sender: {detail}",
+                    routine_id.get()
+                );
+                return;
+            }
+        };
         drop(entry);
         drop(sender);
         drop(join);

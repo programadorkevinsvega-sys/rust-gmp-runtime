@@ -1,0 +1,154 @@
+use super::*;
+use crate::machine::worker::{WorkerInjector, WorkerRunQueue};
+
+#[test]
+fn worker_owner_pops_a_work_item_from_its_local_queue() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let routine_id = routine.id();
+    let mut owner = WorkerRunQueue::new();
+
+    owner.push_owner(WorkItem::without_payload(routine));
+
+    let item = owner
+        .pop_owner()
+        .ok_or_else(|| io::Error::other("owner queue did not return its WorkItem"))?;
+    assert_eq!(item.routine_id(), routine_id);
+    assert!(owner.pop_owner().is_none());
+    Ok(())
+}
+
+#[test]
+fn worker_injector_transfers_work_items_to_the_owner_queue()
+-> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let routine_id = routine.id();
+    let mut owner = WorkerRunQueue::new();
+    let injector = WorkerInjector::new();
+
+    injector.push(WorkItem::without_payload(routine));
+
+    assert_eq!(injector.drain(&mut owner), 1);
+    let item = owner
+        .pop_owner()
+        .ok_or_else(|| io::Error::other("owner queue did not receive the injected WorkItem"))?;
+    assert_eq!(item.routine_id(), routine_id);
+    assert!(owner.pop_owner().is_none());
+    Ok(())
+}
+
+#[test]
+fn worker_can_consume_a_single_item_from_the_injector() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let routine_id = routine.id();
+    let injector = WorkerInjector::new();
+    injector.push(WorkItem::without_payload(routine));
+    let owner = WorkerRunQueue::new();
+    let stealers = vec![owner.stealer()];
+    let mut local = owner;
+    let mut steal_cursor = 0;
+
+    let item = selection::take_next_task(
+        MachineId::new(0),
+        &mut local,
+        &injector,
+        &stealers,
+        &mut steal_cursor,
+        &WorkerControl::new(MachineId::new(0)),
+        &[],
+    );
+
+    assert_eq!(
+        item.map(|item| item.routine_id()),
+        Some(routine_id),
+        "the only worker must be able to consume the item it drained"
+    );
+    Ok(())
+}
+
+#[test]
+fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dyn std::error::Error>>
+{
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let injector = WorkerInjector::new();
+    let barrier = Arc::new(Barrier::new(5));
+    let mut items = Vec::new();
+    let mut expected = Vec::new();
+    for _ in 0..4 {
+        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        routine.publish()?;
+        expected.push(routine.id());
+        items.push(WorkItem::without_payload(routine));
+    }
+
+    let mut producers = Vec::new();
+    for item in items {
+        let injector = injector.clone();
+        let barrier = Arc::clone(&barrier);
+        producers.push(thread::spawn(move || {
+            barrier.wait();
+            injector.push(item);
+        }));
+    }
+    barrier.wait();
+    for producer in producers {
+        match producer.join() {
+            Ok(()) => {}
+            Err(payload) => {
+                drop(payload);
+                return Err(io::Error::other("work-item producer panicked").into());
+            }
+        }
+    }
+
+    let mut owner = WorkerRunQueue::new();
+    assert_eq!(injector.drain(&mut owner), expected.len());
+    let mut seen = Vec::new();
+    while let Some(item) = owner.pop_owner() {
+        seen.push(item.routine_id());
+    }
+    assert_eq!(seen.len(), expected.len());
+    for routine_id in expected {
+        assert!(seen.contains(&routine_id));
+    }
+    Ok(())
+}
+
+#[test]
+fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn std::error::Error>>
+{
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let mut peer = WorkerRunQueue::new();
+    for _ in 0..8 {
+        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        routine.publish()?;
+        peer.push_owner(WorkItem::without_payload(routine));
+    }
+    assert_eq!(peer.offer_stealable(), 4);
+    let stealers = vec![peer.stealer(), peer.stealer()];
+    let mut local = WorkerRunQueue::new();
+    let mut peer_cursor = 0;
+    let control = WorkerControl::new(MachineId::new(1));
+    let stolen = selection::take_next_task(
+        MachineId::new(1),
+        &mut local,
+        &WorkerInjector::new(),
+        &stealers,
+        &mut peer_cursor,
+        &control,
+        &[],
+    )
+    .ok_or_else(|| io::Error::other("worker failed to steal a peer batch"))?;
+
+    assert!(local.pop_owner().is_some());
+    assert_eq!(control.snapshot()?.steal_attempts, 1);
+    assert_eq!(control.snapshot()?.steal_successes, 1);
+    assert_eq!(control.snapshot()?.steal_failures, 0);
+    drop(stolen);
+    Ok(())
+}

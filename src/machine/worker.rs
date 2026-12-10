@@ -1,5 +1,4 @@
 use crate::machine::ReusableSender;
-use std::panic::UnwindSafe;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
@@ -15,6 +14,8 @@ mod control;
 mod debug;
 #[path = "worker/dispatch.rs"]
 mod dispatch;
+#[path = "worker/dispatch_api.rs"]
+mod dispatch_api;
 #[path = "worker/execution.rs"]
 mod execution;
 #[path = "worker/factory.rs"]
@@ -25,7 +26,7 @@ mod notifications;
 mod runqueue;
 
 pub(super) use control::WorkerControl;
-use dispatch::{DispatchTask, WorkerCommand};
+use dispatch::WorkerCommand;
 pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
 pub(super) use runqueue::{WorkerInjector, WorkerRunQueue, WorkerTopology};
 
@@ -132,49 +133,6 @@ impl Worker {
                 message: format!("worker stop notification failed: {message}"),
             }
         })
-    }
-
-    pub(super) fn dispatch<F>(
-        &self,
-        routine: crate::routine::Routine,
-        permit: crate::routine::ExecutionPermit,
-        entry: F,
-    ) -> Result<crate::machine::RoutineJoinHandle, MachineError>
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        let _gate = self
-            .command_gate
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
-        self.injector.push(task);
-        if let Err(error) = self.notify_target_and_peer() {
-            self.discard_injected_work();
-            drop(handle);
-            return Err(error);
-        }
-        Ok(handle)
-    }
-
-    pub(super) fn dispatch_continuation(
-        &self,
-        routine: crate::routine::Routine,
-        permit: crate::routine::ExecutionPermit,
-        completion: ReusableSender<crate::machine::DispatchEvent>,
-    ) -> Result<(), MachineError> {
-        let _gate = self
-            .command_gate
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.injector.push(DispatchTask::new_continuation(
-            self.id, routine, permit, completion,
-        ));
-        if let Err(error) = self.notify_target_and_peer() {
-            self.discard_injected_work();
-            return Err(error);
-        }
-        Ok(())
     }
 
     pub(super) fn join(&mut self) -> Result<(), MachineError> {

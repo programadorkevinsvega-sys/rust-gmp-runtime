@@ -2,7 +2,7 @@
 Objetivo: completar la migración de selección y ejecución a workers sin cerrar F6.1 mientras haya gates pendientes.
 Rama: `feat/f6-1-worker-owned-dispatch`, base `perf/f6-1-worker-wakeup-queues` (#41).
 Entrega: `ask-on-risk`; tests rápidos locales, suites completas, benchmarks y matrices largas en GitHub Actions.
-Riesgo: items 3 y 5 por contratos compartidos y ausencia de tests que cubran regresiones de concurrencia.
+Riesgo: items 3, 4 y 6 por contratos compartidos, publicación concurrente y falta de cobertura que detecte regresiones de ownership.
 
 ## Specs
 
@@ -12,40 +12,40 @@ Criterio: trabajar sobre `feat/f6-1-worker-owned-dispatch`, base actual sobre `p
 
 ### S2 — Implementar runqueues propietarias para WorkItem
 Solicitud original: `Implementar las runqueues propietarias de cada worker para WorkItem, no solamente para DispatchTask.`
-Criterio: el fast path local usa exclusivamente una runqueue propietaria sin `Mutex`; no quedan runqueues de `DispatchTask` como unidad de scheduling. Los productores externos publican en un Injector concurrente no casero.
+Criterio: cada worker consume directamente `WorkItem` y continuaciones reales desde su runqueue local, conserva ownership del payload y contexto, y hace pop propietario sin `Mutex`. Los productores externos publican solo mediante un Injector concurrente; nunca escriben en la deque propietaria. Cada worker accede a stealers de sus peers.
 
 ### S3 — Eliminar Mutex del fast path y usar Injector concurrente
 Solicitud original: `Eliminar el Mutex del fast path del propietario. Los productores externos deben publicar mediante un Injector concurrente.`
-Criterio: no se usa una implementación casera de deque presentada como lock-free. El código de PR #43 conserva `crossbeam-deque` o reemplaza su uso por un contenedor explícitamente sincronizado y probado; no se entrega una copia Chase-Lev.
+Criterio: cero crates externos en runtime, pruebas y benchmarks, conforme a PR #44; no usar `crossbeam-deque` ni implementar una deque lock-free casera. Usar `std`, atomics y primitivas nativas; locks explícitos se permiten solo fuera del fast path propietario. Auditar manifests y árbol de dependencias, y documentar incompatibilidades técnicas antes de reconsiderar esta política.
 
 ### S4 — Mover selección, ejecución y stealing a workers
 Solicitud original: `Trasladar la selección, ejecución y work-stealing a los workers. El pump central no debe seleccionar trabajo.`
-Criterio: workers hacen pop local, selección de fuentes, claim, execution, continuation, y stealing; el pump deja de ser motor de selección/dispatch.
+Criterio: cada worker busca en orden runqueue local, Injector compartido, work-stealing rotativo de peers, y park; al despertar repite la búsqueda. El worker hace claim y ejecuta `WorkItem`. Scheduler no selecciona worker ni origen de trabajo; `take_next_work`, `prepare_dispatch`, los pumps y cualquier segundo motor central no realizan selección/dispatch.
 
 ### S5 — Completar semántica concurrente
 Solicitud original: `Completar publicación exactamente una vez, exclusión de ejecución, wake/resume, equidad y prevención de starvation.`
-Criterio: pruebas de exactamente una vez, doble claim, wake-before-park, lost wakeup, fairness 90/10 y 100/0, starvation, push/pop/steal/growth/reclamation y shutdown.
+Criterio: ciclo Created→Runnable→Running→Yielded/Waiting→Wake/Published→Resuming→Completed/Cancelled/Failed con publicación exactamente una vez; sin lost wakeup, doble publicación/claim, ejecución concurrente duplicada, corrupción al migrar stack/contexto, fugas, ni pérdida en shutdown/panic/cancel. Tests para propietario, publicación concurrente e Injector/batches, stealing, exclusión/claim/publicación, wake-before-park, migración, fairness, skew, ráfagas, starvation/recuperación, shutdown, panic y ownership del contexto; stress repetido y evidencia preservada.
 
 ### S6 — Probar producción y comparar Fixed Stack
 Solicitud original: `Completar benchmarks y pruebas con el backend Go-inspired de producción. Fixed Stack permanece para comparación.`
-Criterio: CI ejecuta las suites largas y benchmarks; no se ejecutan benchmarks o suites lentas localmente.
+Criterio: Go-inspired es el backend de producción en pruebas, benchmarks y gates; Fixed Stack solo se conserva para comparación. No modificar algoritmos ni políticas internas de Go-inspired (caches, spans, slots, pools, accounting, lease o release). Integrarse mediante APIs públicas. Suites largas y benchmarks se ejecutan en GitHub Actions, no localmente.
 
 ### S7 — Conservar artefactos y gates
 Solicitud original: `Conseguir CI completamente verde sobre el último commit y conservar los artefactos de evidencia.`
-Criterio: el último commit tiene `formal gate`, tests, benchmarks y artifacts verdes. Los gates actuales de stealing, quantum 1, asignaciones/resume siguen abiertos hasta demostrarlos.
+Criterio: reportar throughput, percentiles p50/p95/p99, push/pop/steal, lock wait, distribución por worker, publish-to-dispatch, park/wake, CPU, allocations/bytes/reallocations, migraciones y continuaciones Waiting. Medir balanced, skew 90/10, burst 100/0, ping-pong, migración repetida y 1k/10k/50k/100k/500k/1M continuaciones realmente suspendidas. Preservar muestras crudas, entorno, configuración, comando y commit; no afirmar éxito por compilación.
 
 ### S8 — Limitar duración de jobs sin perder comprobaciones
 Solicitud original: `deben de separarse en diferentes job ningun job puede soperar 9 minutos`
 Aclaración: `el problema es que no podemos perder las pcomprobaciones`
 Aclaración: `osea el global no peude quedar limitado a 9 minutos me referia a los jobs individuales`
-Criterio: separar los gates aplicables a PR #43 para que ningún job individual de trabajo supere 9 minutos, conservando todas las comprobaciones, cardinalidades, repeticiones y artefactos requeridos. El monitor global de fail-fast puede durar más de 9 minutos para observar los jobs; cada comparación Rust-vs-Go emparejada corre en una VM independiente de las otras pruebas y celdas. No rebajar, omitir ni cambiar la semántica de una comprobación sin autorización explícita.
+Criterio: cada job individual de trabajo dura como máximo 9 minutos; el monitor/coordinador global puede durar más. Separar o acelerar gates sin perder comprobaciones, cardinalidades, repeticiones, métricas ni artefactos. Cada celda Rust-vs-Go emparejada corre en una VM aislada. El SHA final debe tener format, all-targets/features, tests, Clippy, docs, stress, benchmarks, auditorías y artefactos verdes en CI; no aceptar jobs pendientes, cancelados o fallidos.
 
 ## Tasks
 - T1 | S2-S3 | inline | done | commit: `9494dbb` — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
-- T2 | S2-S4 | inline | pending | commit: pending — Implementar runqueues WorkItem y selección worker-side.
-- T3 | S4-S5 | inline | pending | commit: pending — Retirar selección central y completar wake/claim/stealing.
-- T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de carreras, fairness, starvation y shutdown.
-- T5 | S6-S8 | inline | in_progress | commit: `daccdc2`, `2852944` — Partición parcial de benchmarks y corrección del monitor; quedan jobs >9 minutos y CI pendiente.
+- T2 | S2-S3 | inline | done | commit: pending — Transportar WorkItem/continuaciones en runqueues propietarias e Injector, sin cambiar políticas de allocator; corregir el caso singleton y el orden de notificación.
+- T3 | S4-S5 | inline | in_progress | commit: pending — Mover selección/claim/stealing y ciclo de continuación a workers; retirar pump central.
+- T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de concurrencia, stress, equidad, métricas y benchmarks.
+- T5 | S6-S8 | inline | in_progress | commit: `daccdc2`, `51c9e34`, `2852944`, `faaa705` — Partición parcial de CI y monitor; quedan jobs individuales >9 minutos, gates funcionales y CI final.
 
 ## Log
 - L1: `continua` — continuación aprobada después del cierre técnico y aprobación explícita de Fase 5.
@@ -69,3 +69,298 @@ Criterio: separar los gates aplicables a PR #43 para que ningún job individual 
 - L19 (2026-12-10): `osea el global no peude quedar limitado a 9 minutos me referia a los jobs individuales`
 - L20 (2026-12-10): Se quitó el timeout explícito de 9 minutos del monitor global. YAML y `git diff --check` pasan; no se ejecutó CI. T5 sigue incompleto porque quedan jobs individuales por encima de 9 minutos.
 - L21 (2026-12-10): Commit `2852944` (`ci: allow fail-fast monitor to await jobs`) guarda la corrección del timeout global y la aclaración de S8.
+- L22 (2026-12-10): Solicitud ampliada del usuario, texto íntegro:
+```text
+claro es por que en el pr 43 no hemos cerrado todas estas mejoras # IMPLEMENTACIÓN COMPLETA F6.1 — PR #43
+**Repositorio:** `programadorkevinsvega-sys/rust-gmp-runtime`
+**PR de trabajo:** #43
+**Rama:** `feat/f6-1-worker-owned-dispatch`
+**Base:** `perf/f6-1-worker-wakeup-queues` (PR #41)
+**Backend de producción:** Go-inspired
+**Estado:** Draft. No fusionar ningún PR.
+
+## 1. OBJETIVO
+Completar la transformación del runtime hacia scheduling propiedad de los workers, eliminando el modelo de selección y despacho centralizado.
+
+No quiero una propuesta, un análisis, una lista de tareas ni documentación que describa una arquitectura futura.
+
+Quiero implementación real en el código, commits en la rama del PR #43, CI ejecutado y evidencia verificable.
+
+## 2. PR SOBRE EL QUE DEBES TRABAJAR
+Trabaja exclusivamente sobre la rama del PR #43.
+
+No abras otro PR para duplicar los cambios.
+
+No modifiques directamente los PR #37, #40, #41 ni #44.
+
+Respeta la cadena de dependencias existente:
+
+- #43 depende de #41.
+- #41 depende de #40.
+- #40 depende de #37.
+- #37 tiene como destino `main`.
+La integración posterior deberá seguir este orden:
+
+**#43 → #41 → #40 → #37 → main.**
+
+No fusiones ninguno.
+
+## 3. IMPLEMENTACIÓN ARQUITECTÓNICA OBLIGATORIA
+
+### A. Worker-owned runqueues
+Implementa una runqueue verdaderamente propiedad de cada worker.
+
+Requisitos:
+
+- Fast path del propietario sin Mutex.
+- El worker realiza directamente el pop de su deque.
+- Los productores externos publican mediante un Injector concurrente.
+- Los productores externos nunca escriben directamente en la deque propietaria.
+- Cada worker dispone de acceso a los stealers de los demás workers.
+- Las colas deben transportar `WorkItem` y continuaciones reales, no únicamente `DispatchTask`.
+- Debe conservarse el ownership completo del payload y del contexto de ejecución.
+
+### B. Selección ejecutada por workers
+Traslada la selección de trabajo al ciclo de los workers.
+
+El orden normal de búsqueda será:
+
+1. Runqueue local.
+2. Injector compartido.
+3. Work-stealing de otros workers.
+4. Park cuando no exista trabajo.
+5. Wake y repetición de la búsqueda.
+El worker debe poder obtener y ejecutar `WorkItem` sin que Scheduler le entregue una tarea ya seleccionada.
+
+Scheduler no debe elegir el worker de destino ni el origen del trabajo.
+
+### C. Eliminar el pump centralizado
+Elimina progresivamente el papel de motor de ejecución de:
+
+- `Scheduler::take_next_work()`.
+- `Scheduler::run_until_idle()`.
+- `Scheduler::run_until_shutdown()`.
+- `Scheduler::prepare_dispatch()`.
+- El ciclo centralizado que selecciona, reclama y entrega trabajo.
+Scheduler debe limitarse a admisión, publicación, coordinación, métricas y ciclo de vida global.
+
+No mantengas dos implementaciones paralelas de scheduling.
+
+### D. Ciclo de vida stackful
+Integra el ciclo completo:
+
+- Created.
+- Runnable.
+- Running.
+- Yielded.
+- Waiting.
+- Wake.
+- Published.
+- Resuming.
+- Completed.
+- Cancelled.
+- Failed.
+La publicación de una continuación después de Yielded o Wake debe realizarse exactamente una vez.
+
+Garantiza:
+
+- Ausencia de lost wakeups.
+- Ausencia de doble publicación.
+- Ausencia de doble claim.
+- Una rutina nunca se ejecuta simultáneamente en dos workers.
+- Migración entre workers sin mover ni corromper su stack.
+- Permisos de ejecución exclusivos en cada reanudación.
+- Finalización, cancelación, panic y shutdown correctamente coordinados.
+No mantengas el procesamiento de Yielded/Waiting como responsabilidad del pump.
+
+### E. Work-stealing real
+Implementa stealing desde los propios workers.
+
+Añade:
+
+- Selección rotativa de víctimas.
+- Robo eficiente de batches.
+- Prevención de starvation.
+- Equidad bajo carga equilibrada.
+- Distribución de trabajo bajo carga skew 90/10.
+- Distribución de trabajo bajo ráfagas 100/0.
+- Métricas por worker de intentos, éxitos y fallos.
+- Medición de migraciones reales entre workers.
+No confundas distribución mediante Injector con work-stealing.
+
+## 4. RESTRICCIONES DEL BACKEND
+Go-inspired es el único backend de producción.
+
+Fixed Stack se conserva para compatibilidad y comparación.
+
+No modificar ni duplicar las políticas internas de Go-inspired:
+
+- `ProcessorStackCache`.
+- `allocate_cached()`.
+- `release_to_cache()`.
+- Span/slot/pool.
+- Cachés locales por thread.
+- Reutilización de stacks.
+- Accounting y reclamación de memoria.
+Scheduler debe integrarse mediante las APIs públicas del backend.
+
+**Restricción de dependencias:** audita la contradicción entre `crossbeam_deque` utilizado actualmente por #43 y la política de cero dependencias externas documentada en #44. No introduzcas nuevas dependencias. Respeta la política de cero terceros usando `std`, atomics y primitivas nativas. Si encuentras una incompatibilidad técnica que impida cumplirla, documenta el conflicto y presenta evidencia antes de cambiar esa decisión arquitectónica.
+
+## 5. ARCHIVOS QUE DEBES AUDITAR Y MODIFICAR CUANDO CORRESPONDA
+
+- `src/processor/local_queue.rs`
+- `src/processor/processor.rs`
+- `src/processor/processor/queue_ops.rs`
+- `src/machine/worker/execution.rs`
+- `src/machine/worker/control.rs`
+- `src/machine/worker/dispatch.rs`
+- `src/machine/thread_manager.rs`
+- `src/scheduler/selection.rs`
+- `src/scheduler/selection/completion.rs`
+- `src/scheduler/pump.rs`
+- `src/scheduler/scheduler.rs`
+- `src/runtime/mod.rs`
+- `src/queue/queue.rs`
+- `src/metrics/scheduler_stats.rs`
+No te limites a estos archivos si la integración real requiere otros.
+
+## 6. PRUEBAS OBLIGATORIAS
+Implementa pruebas reales para:
+
+1. Fast path propietario sin Mutex.
+2. Publicación concurrente desde productores externos.
+3. Injector y transferencia de batches.
+4. Stealing real entre workers.
+5. Ausencia de doble ejecución.
+6. Ausencia de doble claim.
+7. Publicación exactamente una vez.
+8. Wake-before-park.
+9. Lost wakeups.
+10. Migración de continuaciones stackful.
+11. Fairness bajo carga equilibrada.
+12. Distribución 90/10.
+13. Distribución 100/0.
+14. Starvation y recuperación de workers.
+15. Shutdown con trabajo pendiente.
+16. Panic durante ejecución y reanudación.
+17. Ausencia de corrupción de stack y contexto.
+18. Ausencia de fugas de continuaciones.
+19. Ausencia de asignaciones no terminales no justificadas.
+20. Ausencia de syscalls de asignación de memoria durante resume, según el contrato del benchmark.
+Ejecuta stress tests repetidos y conserva sus resultados.
+
+## 7. MÉTRICAS Y BENCHMARKS OBLIGATORIOS
+Todas las mediciones de producción deben utilizar Go-inspired.
+
+Recoge y publica:
+
+- Throughput global y por worker.
+- Latencia p50/p95/p99.
+- Tiempo de push/pop.
+- Tiempo de steal.
+- Lock wait.
+- Intentos y éxitos de stealing.
+- Distribución de trabajo por worker.
+- Tiempo desde publicación hasta comienzo del dispatch.
+- Tiempo de park y wake.
+- CPU-seconds y utilización efectiva.
+- Asignaciones, bytes y reallocations.
+- Migraciones reales entre workers.
+- Distribución de continuaciones en estado Waiting.
+Ejecuta:
+
+- Carga equilibrada.
+- Skew 90/10.
+- Ráfagas 100/0.
+- Ping-pong stackful.
+- Migración repetida.
+- Cardinalidad de 1.000, 10.000, 50.000, 100.000, 500.000 y 1.000.000 de continuaciones realmente suspendidas.
+Cada comparación debe preservar los datos crudos, configuración, commit, entorno y muestras.
+
+No inventes resultados ni presentes compilaciones como benchmarks satisfactorios.
+
+## 8. CORREGIR LOS FALLOS ACTUALES DEL CI
+Primero recupera el estado actual del PR #43 y de su último SHA.
+
+Revisa los logs de los fallos existentes:
+
+- Formatting.
+- Forbidden patterns.
+- Rust vs Go: work-stealing, tres ejecuciones.
+- Benchmarks de work-stealing.
+- Stackful allocation calls.
+- Stackful allocation bytes.
+- Stackful allocation tracing.
+- Yield/resume latency.
+Corrige la causa real de cada fallo.
+
+No repitas cambios ya realizados.
+
+No des por verde un workflow que tenga jobs pendientes, cancelados o fallidos.
+
+## 9. VALIDACIÓN
+La validación debe realizarse mediante GitHub Actions.
+
+No sustituyas la evidencia del CI por afirmaciones de que el código debería compilar.
+
+Exige:
+
+- Formatting.
+- Check de todos los targets y features.
+- Tests completos.
+- Clippy con warnings denegados.
+- Documentación.
+- Stress tests.
+- Benchmarks.
+- Artefactos de medición.
+- Auditoría de concurrencia y ownership.
+Todo debe corresponder al mismo HEAD definitivo del PR #43.
+
+## 10. CRITERIOS DE CIERRE
+No marques #43 como terminado hasta demostrar:
+
+- El worker consume directamente `WorkItem`.
+- El fast path propietario no usa Mutex.
+- Los productores externos usan Injector.
+- El stealing se ejecuta realmente desde los workers.
+- Scheduler ya no selecciona ni distribuye trabajo.
+- El pump centralizado deja de ser el motor de ejecución.
+- Yielded/Waiting/Wake/Resume funcionan sin pérdida ni duplicación.
+- Se demuestra equidad y ausencia de starvation.
+- Todas las pruebas y benchmarks obligatorios están implementados y ejecutados.
+- CI está completamente verde.
+- Los artefactos del último commit están disponibles y auditables.
+Si queda un solo gate pendiente, F6.1 sigue abierto.
+
+## 11. REPORTE FINAL OBLIGATORIO
+Al terminar, informa:
+
+1. SHA definitivo de la rama.
+2. Archivos modificados.
+3. Resumen de implementación real.
+4. Qué partes del pump centralizado fueron eliminadas.
+5. Cómo funciona ahora el fast path del propietario.
+6. Cómo se realiza el Injector y el stealing.
+7. Pruebas ejecutadas y resultados.
+8. Benchmarks y métricas obtenidas.
+9. Jobs CI con sus resultados.
+10. Artefactos y enlaces directos.
+11. Gates pendientes, si existe alguno.
+**PROHIBIDO:**
+
+- Fusionar #43.
+- Fusionar #41, #40 o #37.
+- Modificar `main`.
+- Abrir un PR duplicado.
+- Declarar F6.1 completada sin evidencia.
+- Entregar solamente documentación o explicaciones.
+**Comienza recuperando el estado real del PR #43 y continúa directamente con la implementación. No te detengas después del diagnóstico.**
+```
+- L23 (2026-12-10): Confirmación `true` del usuario: autoriza la excepción a R-552 para que en PR #43 los workers seleccionen y distribuyan trabajo.
+- L24 (2026-12-10): Se recuperó el estado real: PR #43 sigue OPEN/Draft, base `perf/f6-1-worker-wakeup-queues`, HEAD remoto/local `faaa70505a2b474644e293ebed5aac3c5f2ca1aa`; CI Rust GMP Runtime cancelado, Go/scheduler aún en cola. El worktree contiene un cambio preexistente en `.gitignore` (`mejoras.md`), que se preserva.
+- L25 (2026-12-10): `gh pr view 43` y el checkout confirman `faaa70505a2b474644e293ebed5aac3c5f2ca1aa` como HEAD remoto/local; la observación histórica de Engram que cita `5e623c4` no coincide y no se toma como estado actual. La reproducción local del benchmark `stackful_yield_resume` excedió 120 segundos sin muestras; se detuvo y queda para GitHub Actions.
+- L26 (2026-12-10): T2 comenzó. Se actualizó ADR 014 para resolver la contradicción `DispatchTask`/`WorkItem` y fijar orden de búsqueda worker-side; no se han modificado algoritmos de allocator ni aún código de runtime.
+- L27: T2 implementó colas de propietario `VecDeque<WorkItem>` sin lock en `pop_owner`, publicación de productores mediante Injector compartido con mutex, transferencia por lotes de steal y métricas por worker. Se añadieron tests de pop propietario, transferencia, productores concurrentes y batch stealing; `cargo test --lib machine::worker` pasó 7/7, `cargo clippy --lib --all-features -- -D warnings`, `cargo fmt --all -- --check`, `scripts/check-forbidden.sh` y `git diff --check` pasaron. Se dividieron módulos de código para mantener R-011 (<=200 líneas por archivo). No se ejecutaron suites largas ni benchmarks localmente.
+- L28: T3 queda pendiente: la selección de admisión, claim de Routine y manejo de Yielded/Waiting todavía pertenecen al Scheduler y al pump. Se requiere mover también el procesamiento de continuaciones y wakeups a workers, no solo el acceso a la runqueue Machine.
+- L29: La revisión independiente detectó que un Injector con un único item podía dejarlo solo en el shard stealable del único worker; también señaló notificación de peers antes de publicar el batch. Se añadió test que reprodujo RED; el fix conserva al menos un item en la cola propietaria y notifica peers solo después de publicar batches. El recheck independiente confirmó ambos arreglos. `cargo test --lib worker_can_consume_a_single_item_from_the_injector` pasó 1/1; `cargo test --lib machine::worker` pasó 8/8; `cargo clippy --lib --all-features -- -D warnings`, `cargo fmt --all -- --check`, `scripts/check-forbidden.sh` y `git diff --check` pasaron.
+- L30: T2 está cerrado; T3 inicia ahora. El Scheduler aún selecciona fuentes y claims, y el pump aún procesa Yielded/Waiting; estos comportamientos no se dan por implementados ni se cubren con la prueba de runqueue.

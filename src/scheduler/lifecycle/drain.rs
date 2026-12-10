@@ -39,7 +39,24 @@ impl Scheduler {
                 .collect::<Vec<_>>()
         };
         for suspended in pending_waiting {
-            let (routine, entry, completion) = suspended.item.into_dispatch_parts();
+            let (routine, entry, completion) = match suspended.item.into_dispatch_parts() {
+                Ok(parts) => parts,
+                Err(item) => {
+                    let routine_id = item.routine_id();
+                    drop(suspended.sender);
+                    drop(suspended.join);
+                    let detail = match item.routine().cancel_waiting() {
+                        Ok(()) => "routine cancelled".to_owned(),
+                        Err(error) => format!("routine cancellation failed: {error}"),
+                    };
+                    drop(item);
+                    eprintln!(
+                        "suspended routine {} has no completion sender during shutdown: {detail}",
+                        routine_id.get()
+                    );
+                    continue;
+                }
+            };
             drop(entry);
             drop(suspended.sender);
             drop(suspended.join);
@@ -85,7 +102,22 @@ impl Scheduler {
 }
 
 fn cancel_pending_item(item: WorkItem) {
-    let (routine, entry, completion) = item.into_dispatch_parts();
+    let (routine, entry, completion) = match item.into_dispatch_parts() {
+        Ok(parts) => parts,
+        Err(item) => {
+            let routine_id = item.routine_id();
+            let detail = match item.routine().discard() {
+                Ok(()) => "routine discarded".to_owned(),
+                Err(error) => format!("routine cancellation failed: {error}"),
+            };
+            drop(item);
+            eprintln!(
+                "pending routine {} has no completion sender during shutdown: {detail}",
+                routine_id.get()
+            );
+            return;
+        }
+    };
     drop(entry);
     let message = match routine.discard() {
         Ok(()) => "scheduler shut down before dispatch".to_owned(),

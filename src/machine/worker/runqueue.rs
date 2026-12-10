@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::dispatch::DispatchTask;
+use crate::queue::WorkItem;
 
 /// A FIFO deque owned exclusively by its native worker.
 pub(in crate::machine) struct WorkerRunQueue {
-    pub(super) local: VecDeque<DispatchTask>,
-    stealable: Arc<Mutex<VecDeque<DispatchTask>>>,
+    pub(super) local: VecDeque<WorkItem>,
+    stealable: Arc<Mutex<VecDeque<WorkItem>>>,
 }
 
 impl WorkerRunQueue {
@@ -17,11 +17,11 @@ impl WorkerRunQueue {
         }
     }
 
-    pub(super) fn push_owner(&mut self, task: DispatchTask) {
-        self.local.push_back(task);
+    pub(super) fn push_owner(&mut self, item: WorkItem) {
+        self.local.push_back(item);
     }
 
-    pub(super) fn pop_owner(&mut self) -> Option<DispatchTask> {
+    pub(super) fn pop_owner(&mut self) -> Option<WorkItem> {
         self.local.pop_front()
     }
 
@@ -29,47 +29,66 @@ impl WorkerRunQueue {
         self.local.is_empty()
     }
 
-    pub(super) fn stealer(&self) -> Arc<Mutex<VecDeque<DispatchTask>>> {
+    pub(super) fn stealer(&self) -> Arc<Mutex<VecDeque<WorkItem>>> {
         Arc::clone(&self.stealable)
     }
 
-    pub(super) fn offer_stealable(&mut self) {
-        if self.local.is_empty() {
-            return;
+    pub(super) fn steal_batch(
+        &mut self,
+        victim: &Arc<Mutex<VecDeque<WorkItem>>>,
+    ) -> Option<WorkItem> {
+        let mut guard = victim.lock().unwrap_or_else(PoisonError::into_inner);
+        let available = guard.len();
+        if available == 0 {
+            return None;
         }
-        let split = if self.local.len() == 1 {
-            0
-        } else {
-            self.local.len() / 2
-        };
+        let batch_size = available / 2 + available % 2;
+        let mut first = None;
+        for _ in 0..batch_size {
+            match guard.pop_front() {
+                Some(item) if first.is_none() => first = Some(item),
+                Some(item) => self.local.push_back(item),
+                None => break,
+            }
+        }
+        first
+    }
+
+    pub(super) fn offer_stealable(&mut self) -> usize {
+        if self.local.len() < 2 {
+            return 0;
+        }
+        let split = self.local.len() / 2;
         let mut offered = self.local.split_off(split);
+        let offered_count = offered.len();
         let mut guard = self
             .stealable
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         guard.append(&mut offered);
+        offered_count
     }
 }
 
 /// Shared ingress for tasks published by external producers.
 #[derive(Clone)]
-pub(in crate::machine) struct WorkerInjector(pub(super) Arc<Mutex<VecDeque<DispatchTask>>>);
+pub(in crate::machine) struct WorkerInjector(pub(super) Arc<Mutex<VecDeque<WorkItem>>>);
 
 impl WorkerInjector {
     pub(super) fn new() -> Self {
         Self(Arc::new(Mutex::new(VecDeque::new())))
     }
 
-    pub(super) fn push(&self, task: DispatchTask) {
+    pub(super) fn push(&self, item: WorkItem) {
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.push_back(task);
+        guard.push_back(item);
     }
 
     pub(super) fn drain(&self, local: &mut WorkerRunQueue) -> usize {
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let mut drained = 0usize;
-        while let Some(task) = guard.pop_front() {
-            local.push_owner(task);
+        while let Some(item) = guard.pop_front() {
+            local.push_owner(item);
             drained += 1;
         }
         drained
@@ -84,7 +103,7 @@ impl WorkerInjector {
 /// Peer-stealer topology shared with every native worker.
 #[derive(Clone)]
 pub(in crate::machine) struct WorkerTopology {
-    pub(super) stealers: Vec<Arc<Mutex<VecDeque<DispatchTask>>>>,
+    pub(super) stealers: Vec<Arc<Mutex<VecDeque<WorkItem>>>>,
 }
 
 impl WorkerTopology {

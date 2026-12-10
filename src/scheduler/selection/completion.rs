@@ -21,7 +21,21 @@ impl Scheduler {
                 if let Err((item, sender, join)) =
                     self.enqueue_continuation(continuation, sender, join)
                 {
-                    let (routine, entry, completion) = item.into_dispatch_parts();
+                    let (routine, entry, completion) = match item.into_dispatch_parts() {
+                        Ok(parts) => parts,
+                        Err(item) => {
+                            let routine_id = item.routine_id();
+                            drop(sender);
+                            drop(join);
+                            drop(item);
+                            self.stats.failed();
+                            eprintln!(
+                                "continuation {} lost its completion sender during republish",
+                                routine_id.get()
+                            );
+                            return;
+                        }
+                    };
                     self.release_continuation_claim(routine.id());
                     drop(sender);
                     drop(join);

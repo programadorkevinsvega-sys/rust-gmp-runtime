@@ -1,9 +1,10 @@
-use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
+use crate::machine::{MachineError, ReusableReceiver, ReusableSender, bounded_channel};
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use super::control::WorkerControl;
+use crate::queue::{MachineDispatchParts, WorkItem};
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::super::identity::MachineId;
@@ -38,6 +39,7 @@ pub(in crate::machine) struct WorkerWakeSignal {
 
 pub(super) struct DispatchTask {
     machine_id: MachineId,
+    origin_machine_id: MachineId,
     routine: Option<Routine>,
     permit: Option<ExecutionPermit>,
     entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
@@ -45,51 +47,52 @@ pub(super) struct DispatchTask {
 }
 
 impl DispatchTask {
-    pub(super) fn new<F>(
+    pub(super) fn from_work_item(
         machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        entry: F,
-    ) -> (Self, crate::machine::RoutineJoinHandle)
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        Self::new_with_entry(machine_id, routine, permit, Some(Box::new(entry)))
-    }
-
-    pub(super) fn new_continuation(
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<DispatchEvent>,
-    ) -> Self {
-        Self {
+        item: WorkItem,
+    ) -> Result<Self, MachineError> {
+        let MachineDispatchParts {
+            routine,
+            entry,
+            permit,
+            completion,
+            machine_id: origin_machine_id,
+        } = item.into_machine_dispatch_parts();
+        let routine_id = routine.id();
+        let permit = permit.ok_or_else(|| MachineError::WorkerFailed {
             machine_id,
+            message: format!(
+                "queued WorkItem for routine {} has no execution permit",
+                routine_id.get()
+            ),
+        })?;
+        if permit.routine_id() != routine_id {
+            return Err(MachineError::Routine(
+                crate::routine::RoutineError::ExecutionPermitMismatch,
+            ));
+        }
+        let completion = completion.ok_or_else(|| MachineError::WorkerFailed {
+            machine_id,
+            message: format!(
+                "queued WorkItem for routine {} has no dispatch completion channel",
+                routine_id.get()
+            ),
+        })?;
+        let origin_machine_id = origin_machine_id.ok_or_else(|| MachineError::WorkerFailed {
+            machine_id,
+            message: format!(
+                "queued WorkItem for routine {} has no originating machine",
+                routine_id.get()
+            ),
+        })?;
+        Ok(Self {
+            machine_id,
+            origin_machine_id,
             routine: Some(routine),
             permit: Some(permit),
-            entry: None,
+            entry,
             completion: Some(completion),
-        }
-    }
-
-    fn new_with_entry(
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        entry: Option<Box<dyn FnOnce() + Send + UnwindSafe>>,
-    ) -> (Self, crate::machine::RoutineJoinHandle) {
-        let (completion, receiver) = bounded_channel(1);
-        let routine_id = routine.id();
-        (
-            Self {
-                machine_id,
-                routine: Some(routine),
-                permit: Some(permit),
-                entry,
-                completion: Some(completion),
-            },
-            crate::machine::RoutineJoinHandle::new(machine_id, routine_id, receiver),
-        )
+        })
     }
 
     #[inline]
@@ -113,6 +116,10 @@ impl DispatchTask {
 
     pub(super) fn take_entry(&mut self) -> Option<Box<dyn FnOnce() + Send + UnwindSafe>> {
         self.entry.take()
+    }
+
+    pub(super) fn origin_machine_id(&self) -> MachineId {
+        self.origin_machine_id
     }
 }
 
