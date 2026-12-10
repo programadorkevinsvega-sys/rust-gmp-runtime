@@ -1,5 +1,4 @@
 use crate::machine::{ReusableReceiver, ReusableSender, bounded_channel};
-use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
 use std::panic::UnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -18,44 +17,6 @@ mod outcome;
 mod task_drop;
 
 const COMMAND_QUEUE_CAPACITY: usize = 1;
-
-/// A FIFO deque owned exclusively by its native worker, with a shared stealer.
-pub(in crate::machine) struct WorkerRunQueue {
-    pub(super) local: LocalDeque<DispatchTask>,
-    stealer: Stealer<DispatchTask>,
-}
-
-impl WorkerRunQueue {
-    pub(super) fn new() -> Self {
-        let local = LocalDeque::new_fifo();
-        let stealer = local.stealer();
-        Self { local, stealer }
-    }
-}
-
-/// Shared lock-free ingress for tasks published by external producers.
-#[derive(Clone)]
-pub(in crate::machine) struct WorkerInjector(pub(super) Arc<Injector<DispatchTask>>);
-
-impl WorkerInjector {
-    pub(super) fn new() -> Self {
-        Self(Arc::new(Injector::new()))
-    }
-}
-
-/// Peer-stealer topology shared with every native worker.
-#[derive(Clone)]
-pub(in crate::machine) struct WorkerTopology {
-    pub(super) stealers: Vec<Stealer<DispatchTask>>,
-}
-
-impl WorkerTopology {
-    pub(super) fn from_queues(queues: &[WorkerRunQueue]) -> Self {
-        Self {
-            stealers: queues.iter().map(|queue| queue.stealer.clone()).collect(),
-        }
-    }
-}
 
 /// Commands are notifications only; work payloads live in the runqueues.
 pub(super) enum WorkerCommand {

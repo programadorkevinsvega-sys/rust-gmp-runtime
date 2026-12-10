@@ -1,6 +1,6 @@
 # ADR 014 — Worker-local dispatch, bounded spinning and stackful resume latency
 
-- **Estado:** En implementación parcial; aceptación y merge bloqueados hasta completar la validación descrita abajo.
+- **Estado:** En implementación parcial; decisión de colas std-only autorizada para PR #43. Aceptación y merge bloqueados hasta completar la validación descrita abajo.
 - **Fecha:** 2026-12-09
 - **Alcance:** backend Go-inspired de producción en Linux x86_64; Fixed Stack permanece disponible solo para comparación explícita.
 
@@ -12,8 +12,12 @@ El backend Go-inspired ya posee spans, slots, cachés locales y globales, activa
 
 ## Decisión
 
-1. **Separación del trabajo por worker (G-P-M):** cada Machine worker posee una deque FIFO `crossbeam_deque::Worker`; el propietario ejecuta pop local sin mutex, los productores externos publican en un `Injector` lock-free compartido (solo ingress), y los peers roban directamente mediante `Stealer`. Una vez drenado el ingress, el fast path de ejecución usa la deque local propietaria. Se eligió `crossbeam-deque 0.8` como implementación segura encapsulada: el runtime conserva `unsafe_code = deny` y no implementa su propio Chase–Lev. La topología de stealers se construye antes de arrancar los workers. El worker drena lotes del Injector a su deque, notifica a los peers y limita cada turno a 64 dispatches para permitir progreso de otros workers. La admisión del Scheduler sigue siendo la primera barrera de backpressure; el Injector de Machine es actualmente no acotado y requiere resolver su presupuesto/backpressure antes de aceptación de producción.
-2. **Sincronización:** no se reemplazará un Mutex global por otro lock global. Se medirá por separado el coste de push/pop del propietario, push remoto, steal, claim y envío al worker. Las colas mantendrán protección contra duplicados, capacidad, backpressure y devolución del WorkItem original ante rechazo.
+### Actualización de PR #43
+
+Esta decisión reemplaza para PR #43 el uso de `crossbeam-deque` y las referencias anteriores a runqueues de `DispatchTask`. Cada worker conserva una `VecDeque<WorkItem>` local exclusiva para el fast path sin `Mutex`; el worker hace selección, claim, ejecución y stealing. El pump central coordina esperas y resultados, pero no selecciona trabajo. Productores externos publican en shards de Injector por worker y el almacenamiento stealable también se particiona por worker con `Mutex<VecDeque<WorkItem>>`, nunca una cola global con mutex. Las colas compartidas están protegidas explícitamente, no se presentan como lock-free y se validan con estrés de publicación, pop, steal, crecimiento, exactly-once y reclamación. El coste de lock wait y el rendimiento quedan pendientes de los benchmarks de GitHub Actions.
+
+1. **Separación del trabajo por worker (G-P-M):** cada Machine worker posee un `VecDeque<DispatchTask>` local que solo muta el thread propietario; ese pop no toma un `Mutex`. Los productores externos publican únicamente en un Injector concurrente de `std`, respaldado explícitamente por `Mutex<VecDeque<_>>`. Cada runqueue tiene además un almacén stealable por worker, también `Mutex<VecDeque<_>>`, al que el propietario ofrece batches cuando drena trabajo externo y tiene backlog; los peers toman batches desde esos almacenes mediante handles Stealer. No se afirma que Injector ni steals sean lock-free: el contrato es seguridad explícita con `Mutex`, propiedad exclusiva del fast path local y medición de lock wait. No se agrega código `unsafe` ni se implementa una deque Chase–Lev casera. La topología se construye antes de arrancar workers. El coste de locks, crecimiento de `VecDeque`, equidad y asignaciones debe pasar los benchmarks CI antes de aceptación. La admisión del Scheduler sigue siendo la primera barrera de backpressure y debe conservarse.
+2. **Sincronización:** no se reemplazará un Mutex global por otro lock global; ingress y almacenes stealable se particionan por worker. Se medirá por separado el coste de push/pop del propietario, push remoto, steal, claim y envío al worker. Las colas mantendrán protección contra duplicados, capacidad, backpressure y devolución del WorkItem original ante rechazo.
 3. **Park/unpark:** incorporar una política de espera configurable por worker con spin budget limitado (deshabilitado/0 por defecto hasta benchmark). El worker comprobará trabajo y stop durante el spin; agotado el presupuesto, bloqueará mediante el mecanismo existente. La notificación y la comprobación de cola deben compartir un protocolo que cierre wake-before-park y lost-wakeup. No se permite busy-spin ilimitado ni spinning global.
 4. **Stacks:** conservar intacta la implementación y las políticas del Go-inspired allocator. El camino no terminal yield/resume debe mantener el mismo lease/contexto stackful y no invocar reserve/commit/protect/decommit, `mmap`, `mprotect` ni operaciones equivalentes. La prueba contará llamadas reales en el límite de memoria y fallará si aparece alguna en resume. La primera activación de un slot nuevo no se confunde con una reanudación.
 5. **Instrumentación causal:** timestamps/contadores por worker y por etapa para:
@@ -38,7 +42,7 @@ Esto **no cierra** el ADR ni los objetivos F6.1. El Scheduler aún conserva la s
 
 - **Una única cola global:** simple, pero centraliza el lock y el cache-line contention; no ofrece fast path de propietario.
 - **Mantener las colas actuales sin worker ownership:** menor riesgo, pero no implementa el modelo G-P-M solicitado ni permite atribuir la latencia de wake/resume.
-- **Deque lock-free Chase–Lev inmediata:** potencialmente menor contención, pero requiere resize/reclamation/ABA y unsafe; no se adopta sin prueba de modelo y evidencia de que el lock por worker sigue siendo el cuello de botella.
+- **Deque lock-free Chase–Lev inmediata:** potencialmente menor contención, pero requiere resize/reclamation/ABA y unsafe; no se adopta sin un protocolo de memoria probado y evidencia. El usuario exige no sustituir Crossbeam por una imitación lock-free incorrecta.
 - **Spinning ilimitado:** baja latencia a costa de consumir CPU cuando no hay trabajo; rechazado.
 - **Reactivar stack en cada resume:** introduce protección/mapeo y viola la persistencia de stack/contexto; rechazado. El allocator Go-inspired no se modifica para resolver un problema de dispatch.
 
@@ -51,6 +55,8 @@ Esto **no cierra** el ADR ni los objetivos F6.1. El Scheduler aún conserva la s
 
 ## Riesgos y mitigaciones
 
+- **Contención del Injector y almacén stealable con `Mutex`:** medir lock wait/hold, throughput, asignaciones y p50/p95/p99 en CI; mantener abierto el gate si empeora los límites existentes. El pop propietario debe continuar usando solo su `VecDeque` thread-local.
+- **Crecimiento y reclamación de `VecDeque`:** el contenedor estándar protege la memoria bajo el lock compartido; probar crecimiento concurrente, drenado, stealing y drop/reclamación con productores/consumidores concurrentes.
 - **Lost wakeup entre última comprobación y park:** protocolo de estado/notificación con prueba de carreras wake-before-park y shutdown.
 - **Duplicación o pérdida durante steal/migración:** transferencia de WorkItem con ownership único y claim exclusivo; pruebas de modelo y estrés.
 - **Starvation por colas locales:** robo acotado con política justa y métricas por worker.

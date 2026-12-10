@@ -1,4 +1,4 @@
-use crossbeam_deque::Steal;
+use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use super::{Worker, WorkerCommand};
@@ -55,12 +55,13 @@ impl Worker {
     }
 
     pub(super) fn discard_injected_work(&self) {
-        loop {
-            match self.injector.steal() {
-                Steal::Success(task) => drop(task),
-                Steal::Retry => continue,
-                Steal::Empty => break,
-            }
+        let mut guard = self
+            .injector
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        while let Some(task) = guard.pop_front() {
+            drop(task);
         }
     }
 }

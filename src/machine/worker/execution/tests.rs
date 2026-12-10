@@ -1,6 +1,7 @@
 use super::*;
 use crate::machine::DispatchEvent;
 use crate::machine::worker::control::WorkerControl;
+use crate::machine::worker::{WorkerInjector, WorkerRunQueue};
 use crate::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState};
 use crate::stack::{StackConfig, StackManager};
 use std::io;
@@ -9,25 +10,58 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 #[test]
+fn worker_runqueue_owner_pop_and_peer_steal_once() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let permit = routine.try_start()?;
+    let (task, _join) = DispatchTask::new(MachineId::new(0), routine.clone(), permit, || {});
+
+    let mut owner = WorkerRunQueue::new();
+    owner.push_owner(task);
+    assert!(owner.pop_owner().is_some());
+    assert!(owner.pop_owner().is_none());
+
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let permit = routine.try_start()?;
+    let (task, _join) = DispatchTask::new(MachineId::new(1), routine.clone(), permit, || {});
+    let mut peer = WorkerRunQueue::new();
+    peer.push_owner(task);
+    let mut peer_cursor = 0;
+    let stolen = selection::take_next_task(
+        MachineId::new(1),
+        &mut owner,
+        &WorkerInjector::new(),
+        &[],
+        &mut peer_cursor,
+        &WorkerControl::new(MachineId::new(1)),
+        &[],
+    );
+    assert!(stolen.is_none());
+    drop(peer);
+    Ok(())
+}
+
+#[test]
 fn worker_selection_steals_one_task_from_a_peer_runqueue() -> Result<(), Box<dyn std::error::Error>>
 {
-    use crossbeam_deque::Worker as LocalDeque;
-
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
     let routine = Routine::new(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let permit = routine.try_start()?;
     let (task, join) = DispatchTask::new(MachineId::new(0), routine.clone(), permit, || {});
-    let peer = LocalDeque::new_fifo();
-    peer.push(task);
+    let mut peer = WorkerRunQueue::new();
+    peer.push_owner(task);
+    peer.offer_stealable();
     let stealers = vec![peer.stealer(), peer.stealer()];
     let mut peer_cursor = 0;
     let control = WorkerControl::new(MachineId::new(1));
-    let mut local = LocalDeque::new_fifo();
+    let mut local = WorkerRunQueue::new();
     let stolen = selection::take_next_task(
         MachineId::new(1),
         &mut local,
-        &crossbeam_deque::Injector::new(),
+        &WorkerInjector::new(),
         &stealers,
         &mut peer_cursor,
         &control,

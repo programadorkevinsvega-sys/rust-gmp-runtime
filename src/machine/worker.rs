@@ -1,5 +1,4 @@
 use crate::machine::ReusableSender;
-use crossbeam_deque::Injector;
 use std::panic::UnwindSafe;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, RwLock};
@@ -22,19 +21,20 @@ mod execution;
 mod factory;
 #[path = "worker/notifications.rs"]
 mod notifications;
+#[path = "worker/runqueue.rs"]
+mod runqueue;
 
 pub(super) use control::WorkerControl;
 use dispatch::{DispatchTask, WorkerCommand};
-pub(super) use dispatch::{
-    WorkerInjector, WorkerRunQueue, WorkerTopology, WorkerWakeChannel, WorkerWakeSignal,
-};
+pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
+pub(super) use runqueue::{WorkerInjector, WorkerRunQueue, WorkerTopology};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
     commands: ReusableSender<WorkerCommand>,
     command_gate: RwLock<()>,
-    injector: Arc<Injector<DispatchTask>>,
+    injector: WorkerInjector,
     wake_signals: Arc<Vec<WorkerWakeSignal>>,
     next_waker: AtomicUsize,
     join: Option<JoinHandle<Result<(), MachineError>>>,
@@ -65,8 +65,7 @@ impl Worker {
         } = spawn;
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
-        let injector = injector.0;
-        let thread_injector = Arc::clone(&injector);
+        let thread_injector = injector.clone();
         let self_wake = channel.sender.clone();
         let thread_wake_signals = Arc::clone(&wake_signals);
         let join = thread::Builder::new()
@@ -78,7 +77,7 @@ impl Worker {
                     Arc::clone(&thread_control),
                     execution::WorkerRunContext {
                         commands: channel.receiver,
-                        local: queue.local,
+                        local: queue,
                         injector: thread_injector,
                         stealers,
                         wake_pending: channel.pending,

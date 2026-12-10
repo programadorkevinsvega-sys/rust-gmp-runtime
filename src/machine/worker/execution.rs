@@ -1,12 +1,13 @@
-use crossbeam_deque::{Injector, Stealer, Worker as LocalDeque};
 use std::cell::Cell;
-use std::sync::Arc;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::machine::ReusableReceiver;
 
 use super::control::WorkerControl;
 use super::dispatch::{DispatchTask, WorkerCommand, WorkerWakeSignal};
+use super::runqueue::WorkerInjector;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 
 #[path = "execution/lifecycle.rs"]
@@ -22,9 +23,9 @@ const DISPATCH_QUANTUM: usize = 1;
 
 pub(super) struct WorkerRunContext {
     pub(super) commands: ReusableReceiver<WorkerCommand>,
-    pub(super) local: LocalDeque<DispatchTask>,
-    pub(super) injector: Arc<Injector<DispatchTask>>,
-    pub(super) stealers: Vec<Stealer<DispatchTask>>,
+    pub(super) local: super::runqueue::WorkerRunQueue,
+    pub(super) injector: WorkerInjector,
+    pub(super) stealers: Vec<Arc<Mutex<VecDeque<DispatchTask>>>>,
     pub(super) wake_pending: Arc<AtomicBool>,
     pub(super) self_wake: crate::machine::ReusableSender<WorkerCommand>,
     pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
@@ -86,11 +87,11 @@ fn worker_loop(
                     lifecycle::execute_task(task, id, control, thread_id, machine_tls_id)?;
                     dispatched += 1;
                 }
-                if dispatched == DISPATCH_QUANTUM && !context.local.is_empty() {
+                if dispatched == DISPATCH_QUANTUM && !context.local.is_owner_empty() {
                     selection::notify_peer_stealers(id, &context.wake_signals);
                 }
                 if dispatched == DISPATCH_QUANTUM
-                    && (!context.local.is_empty() || !context.injector.is_empty())
+                    && (!context.local.is_owner_empty() || !context.injector.is_empty())
                     && !context.wake_pending.swap(true, Ordering::AcqRel)
                     && context.self_wake.send(WorkerCommand::Wake).is_err()
                 {
