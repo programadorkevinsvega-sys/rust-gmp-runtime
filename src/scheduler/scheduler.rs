@@ -6,7 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Condvar, Mutex, mpsc::Receiver};
+use std::sync::{Arc, Condvar, Mutex, RwLock, mpsc::Receiver};
 
 use crate::machine::{DispatchEvent, MachineError, MachineId, ReusableSender, RoutineJoinHandle};
 use crate::metrics::SchedulerStats;
