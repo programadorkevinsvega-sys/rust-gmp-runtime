@@ -2,6 +2,7 @@ use std::panic::UnwindSafe;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use crate::machine::ReusableSender;
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineWorkerBootstrap;
