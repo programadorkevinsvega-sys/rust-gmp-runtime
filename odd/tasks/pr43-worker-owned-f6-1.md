@@ -35,7 +35,7 @@ Solicitud original: `Conseguir CI completamente verde sobre el último commit y 
 Criterio: el último commit tiene `formal gate`, tests, benchmarks y artifacts verdes. Los gates actuales de stealing, quantum 1, asignaciones/resume siguen abiertos hasta demostrarlos.
 
 ## Tasks
-- T1 | S2-S3 | inline | in_progress | commit: pending — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
+- T1 | S2-S3 | inline | done | commit: `9494dbb` — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
 - T2 | S2-S4 | inline | pending | commit: pending — Implementar runqueues WorkItem y selección worker-side.
 - T3 | S4-S5 | inline | pending | commit: pending — Retirar selección central y completar wake/claim/stealing.
 - T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de carreras, fairness, starvation y shutdown.
@@ -49,3 +49,4 @@ Criterio: el último commit tiene `formal gate`, tests, benchmarks y artifacts v
 - L5: Una modificación documental previa ya existe en `docs/decisions/014-worker-local-dispatch-and-wakeup.md`; se conserva hasta integrar la decisión final de contenedores.
 - L6: El último CI visible de #43 presentó fallos en work-stealing, stackful resume allocations y resume/stealing gates; no se iniciará desde una interpretación antigua ni se ejecutarán benchmarks largos localmente.
 - L7: Se confirmó RED→GREEN para el primer cambio std-only: `worker_runqueue_owner_pop_and_peer_steal_once` falló antes de la implementación y pasó después. `cargo test --lib machine::worker::execution` pasó 3/3 y `cargo clippy --lib --all-features -- -D warnings`, formato, patrones prohibidos y diff check pasan.
+- L8: La prueba de exactly-once falló inicialmente con `worker exited before dispatch completed`; se añadió drenaje de runqueues/Injector/steals en `WorkerCommand::Stop`. La matriz completa se detuvo localmente por superar 120 segundos y queda para CI, según instrucción de no ejecutar suites largas localmente.

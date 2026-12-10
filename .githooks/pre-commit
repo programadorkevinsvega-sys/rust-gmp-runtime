@@ -10,4 +10,9 @@ if [[ "$root" != "$runtime_root" ]]; then
   exit 1
 fi
 
-"$runtime_root/scripts/check.sh"
+cd "$runtime_root"
+cargo fmt --all -- --check
+"$runtime_root/scripts/check-forbidden.sh"
+bash "$runtime_root/scripts/check-architecture-boundaries.sh"
+cargo clippy --lib --all-features -- -D warnings
+cargo test --lib --all-features machine::worker::execution

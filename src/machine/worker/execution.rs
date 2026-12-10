@@ -98,7 +98,23 @@ fn worker_loop(
                     context.wake_pending.store(false, Ordering::Release);
                 }
             }
-            WorkerCommand::Stop => break,
+            WorkerCommand::Stop => {
+                loop {
+                    let Some(task) = selection::take_next_task(
+                        id,
+                        &mut context.local,
+                        &context.injector,
+                        &context.stealers,
+                        &mut steal_cursor,
+                        control,
+                        &context.wake_signals,
+                    ) else {
+                        break;
+                    };
+                    lifecycle::execute_task(task, id, control, thread_id, machine_tls_id)?;
+                }
+                break;
+            }
         }
     }
 
