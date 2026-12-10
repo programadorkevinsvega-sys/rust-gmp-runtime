@@ -143,7 +143,7 @@ impl Scheduler {
         }
         let dispatched = match self.runtime.read() {
             Ok(runtime) => match entry {
-                Some(entry) => runtime.dispatch_claimed_any(routine, permit, entry).map(|(id, join)| (id, join)),
+                Some(entry) => runtime.dispatch_claimed_any(routine, permit, entry),
                 None => {
                     let Some((sender, join)) = continuation_channel else {
                         self.stats.failed();
