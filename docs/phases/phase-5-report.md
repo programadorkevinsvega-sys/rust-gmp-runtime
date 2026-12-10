@@ -1,6 +1,8 @@
 # PHASE REPORT
 
-**Estado:** pendiente de aprobación humana explícita. Los gates y la evidencia de esta entrega están en verde; esto no cierra F5 por sí solo ni autoriza continuar con F6.1.
+**Estado:** aprobado explícitamente por el usuario el 2026-12-10. Los gates y la evidencia de esta entrega están en verde.
+
+APROBADO FASE 5: Scheduler one-shot, 2026-12-10 (aprobación explícita en conversación).
 
 1. **Phase:** F5 — Scheduler one-shot.
 
@@ -41,6 +43,7 @@
 7. **Tests executed:**
    - Local hook, on each of commits `42186f5` and `9cca99d`: `cargo fmt --all -- --check`; `scripts/check-forbidden.sh`; `bash scripts/check-architecture-boundaries.sh`; `cargo clippy --lib --all-features -- -D warnings`; `cargo test --lib --all-features machine::`.
    - GitHub Actions run [48497977454](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48497977454), SHA `9cca99db4102e6170247ebaf20ef97bbe37043da`: `bash scripts/check.sh`, `cargo test --all-features`, formatting, Clippy, documentation, benchmark builds and executions, and VMA measurements.
+   - GitHub Actions run [48498679348](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48498679348), SHA `b7b78e8b9d95454a7e52e7e3f060ddf19a4fd814`: report commit validation; all 13 jobs passed.
    - Scheduler benchmark: `cargo bench --bench scheduler --no-run` and `cargo bench --bench scheduler`.
    - Stack backend benchmark: `cargo bench --bench stack_backend_integration --no-run` and `cargo bench --bench stack_backend_integration`.
    - Allocator/VMA checks: `cargo bench --bench allocator_tournament --features allocator-benchmark --no-run`; `cargo bench --bench vma_fragmentation --features allocator-benchmark --no-run`; `cargo clippy --bench vma_fragmentation --features allocator-benchmark -- -D warnings`; `cargo bench --bench vma_fragmentation --features allocator-benchmark`.
@@ -53,8 +56,8 @@
 
 11. **Safety review:** Public error variant shapes remain source-compatible; panic and channel-disconnection details use existing error variants. No new `unsafe` code was introduced, and PR #43's checkout and F6.1 implementation were not modified. No PR was created or merged.
 
-12. **Known limitations:** The scheduler benchmark's largest workload is 512 tasks, not one million; no queue-lock contention was observed in its samples. The benchmark is not proof of starvation freedom: the relevant source-rotation and fairness tests provide the functional evidence. F5 closure still requires explicit human approval under R-101.
+12. **Known limitations:** The scheduler benchmark's largest workload is 512 tasks, not one million; no queue-lock contention was observed in its samples. The benchmark is not proof of starvation freedom: the relevant source-rotation and fairness tests provide the functional evidence. These limits are documented; they are not unreported acceptance claims.
 
-13. **Pending work:** Human review and explicit F5 approval. This report does not record approval and does not declare F5 complete.
+13. **Pending work:** No F5 gates remain. Under R-104, a person must tag the closure commit `phase-5-complete`; no tag was created by this work.
 
-14. **Next phase:** F6.1, only after F5 approval. PR #43 remains incomplete until its separately authorized worker-owned runqueues, worker-side selection/stealing, and remaining acceptance gates are demonstrated; no merge is authorized here.
+14. **Next phase:** F6.1. PR #43 remains incomplete until its separately authorized worker-owned runqueues, worker-side selection/stealing, and remaining acceptance gates are demonstrated; no merge is authorized here.
