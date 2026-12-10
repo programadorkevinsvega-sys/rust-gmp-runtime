@@ -82,7 +82,6 @@ pub struct Scheduler {
     processors: Arc<ProcessorPool>,
     runtime: Mutex<MachineProcessorManager>,
     machine_ids: Vec<MachineId>,
-    next_machine: AtomicUsize,
     next_processor: AtomicUsize,
     next_source: AtomicUsize,
     lifecycle: Arc<Mutex<Lifecycle>>,
