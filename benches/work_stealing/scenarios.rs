@@ -81,7 +81,7 @@ pub(super) fn run_scenario(
             sampler_stop.store(true, Ordering::Release);
             sampler
                 .join()
-                .map_err(|_| "worker runqueue sampler panicked")?;
+                .map_err(|error| format!("worker runqueue sampler panicked: {error}"))?;
             result.map(|dispatched| (dispatched, duration)).map_err(Into::into)
         })?;
         for completion in completions {
