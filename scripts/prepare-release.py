@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Build, identify and stage every Rust executable for one immutable candidate SHA."""
+from __future__ import annotations
+import hashlib, json, os, pathlib, shutil, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+OUT = ROOT / ".prepared"
+SHA = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+TARGET = subprocess.check_output(["rustc", "-vV"], text=True)
+TARGET = next(x.split(": ", 1)[1] for x in TARGET.splitlines() if x.startswith("host: "))
+RUSTFLAGS = os.environ.get("RUSTFLAGS", "")
+OUT.mkdir(exist_ok=True)
+entries = []
+
+def run_build(kind, variant, features=(), rustflags=""):
+    env = os.environ.copy()
+    env["RUSTFLAGS"] = rustflags
+    cmd = ["cargo", kind, "--release"]
+    if features:
+        cmd += ["--features", ",".join(features)]
+    if kind == "test":
+        cmd += ["--no-run"]
+    else:
+        cmd += ["--no-run"]
+    cmd += ["--message-format=json-render-diagnostics"]
+    log = OUT / f"{kind}-{variant}.jsonl"
+    with log.open("w") as stream:
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in proc.stdout:
+            stream.write(line)
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if msg.get("reason") != "compiler-artifact" or not msg.get("executable"):
+                continue
+            target = msg.get("target", {})
+            source = pathlib.Path(msg["executable"])
+            if not source.is_file():
+                raise SystemExit(f"cargo reported missing executable: {source}")
+            dest_dir = OUT / variant
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / source.name
+            shutil.copy2(source, dest)
+            entries.append({
+                "sha": SHA, "rustc": subprocess.check_output(["rustc","--version"],text=True).strip(),
+                "cargo": subprocess.check_output(["cargo","--version"],text=True).strip(),
+                "target": TARGET, "profile": "release", "features": sorted(features),
+                "rustflags": rustflags, "kind": kind, "target_name": target.get("name"),
+                "target_kind": target.get("kind", []), "executable": source.name,
+                "path": str(dest.relative_to(OUT)), "variant": variant,
+                "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()
+            })
+        code = proc.wait()
+    if code:
+        raise SystemExit(f"build failed: cargo {kind} variant={variant} exit={code}; see {log}")
+
+def main():
+    # Formatting is deliberately run against the checked-out candidate; never build a modified tree.
+    subprocess.run(["cargo","fmt","--all"], cwd=ROOT, check=True)
+    changed = subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True)
+    if changed:
+        raise SystemExit("cargo fmt modified tracked files; commit formatting before building:\n"+changed)
+    subprocess.run(["cargo","fmt","--all","--","--check"],cwd=ROOT,check=True)
+    subprocess.run(["cargo","clippy","--all-targets","--all-features","--release","--","-D","warnings"],cwd=ROOT,check=True)
+    subprocess.run(["cargo","doc","--no-deps","--release"],cwd=ROOT,check=True)
+    run_build("test","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
+    run_build("bench","default")
+    run_build("bench","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
+    for feature in ("allocation-instrumentation","scheduler-instrumentation","allocator-benchmark"):
+        run_build("bench",feature,(feature,))
+    run_build("bench","frame-pointers",(),"-C debuginfo=2 -C force-frame-pointers=yes")
+    manifest = {"schema":1,"sha":SHA,"rustc":subprocess.check_output(["rustc","--version"],text=True).strip(),
+      "cargo":subprocess.check_output(["cargo","--version"],text=True).strip(),"target":TARGET,
+      "profile":"release","executables":entries}
+    (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
+    with (OUT/"SHA256SUMS").open("w") as f:
+        for e in entries: f.write(f'{e["sha256"]}  {e["path"]}\n')
+    (OUT/"candidate.sha").write_text(SHA+"\n")
+if __name__ == "__main__": main()
