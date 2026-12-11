@@ -74,6 +74,8 @@ def main():
     for feature in ("allocation-instrumentation","scheduler-instrumentation","allocator-benchmark"):
         run_build("bench",feature,(feature,))
     run_build("bench","frame-pointers",(),"-C debuginfo=2 -C force-frame-pointers=yes")
+    run_build("bench","allocation-instrumentation-frame-pointers",("allocation-instrumentation",),"-C debuginfo=2 -C force-frame-pointers=yes")
+    run_build("bench","debuginfo1-frame-pointers",(),"-C debuginfo=1 -C force-frame-pointers=yes")
     manifest = {"schema":1,"sha":SHA,"rustc":subprocess.check_output(["rustc","--version"],text=True).strip(),
       "cargo":subprocess.check_output(["cargo","--version"],text=True).strip(),"target":TARGET,
       "profile":"release","executables":entries}
