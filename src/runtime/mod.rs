@@ -95,9 +95,12 @@ impl MachineProcessorManager {
             processors: Arc::clone(&processors),
         });
         let machines = match work_source {
-            Some(work_source) => {
-                MachineManager::start_with_bounded_work_source(worker_count, bootstrap, work_source, injector_capacity)?
-            }
+            Some(work_source) => MachineManager::start_with_bounded_work_source(
+                worker_count,
+                bootstrap,
+                work_source,
+                injector_capacity,
+            )?,
             None => MachineManager::start(worker_count, bootstrap)?,
         };
         Ok(Self {
