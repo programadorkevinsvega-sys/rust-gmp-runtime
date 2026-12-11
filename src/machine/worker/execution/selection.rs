@@ -179,7 +179,14 @@ fn pop_owner_and_offer(
                 control.record_runqueue_depth(local.depth());
                 return Ok(None);
             }
-            state.retry_steal = !notified;
+            if notified {
+                // No peer is currently able to steal. Reclaim the shared batch
+                // so the owner keeps progressing until a peer becomes idle.
+                local.reclaim_stealable();
+                state.retry_steal = false;
+            } else {
+                state.retry_steal = true;
+            }
         }
     }
     let Some(task) = local.pop_owner() else {
