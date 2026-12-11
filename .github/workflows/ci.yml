@@ -2,8 +2,6 @@ name: Rust GMP Runtime CI
 
 on:
   push:
-    branches:
-      - main
   pull_request:
   workflow_dispatch:
 
@@ -102,6 +100,68 @@ jobs:
             esac
           done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
           echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  prepare-release:
+    name: Prepare optimized production binaries (single Rust preparation)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+          components: rustfmt, clippy
+      - name: Apply and verify repository formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          if ! git diff --quiet; then
+            echo "Formatting changed tracked files. Commit the formatting instead of compiling a modified tree." >&2
+            git diff --check
+            git diff --stat
+            exit 1
+          fi
+          cargo fmt --all -- --check
+      - name: Run Clippy once for all targets and features
+        run: cargo clippy --all-targets --all-features --release -- -D warnings
+      - name: Build optimized production test executables
+        run: cargo test --release --all-features --no-run --message-format=json | tee release-test-build.json
+      - name: Build optimized benchmark executables
+        run: cargo bench --release --all-features --no-run --message-format=json | tee release-bench-build.json
+      - name: Build frame-pointer benchmark variant
+        env:
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: cargo bench --release --bench stackful_yield_resume --no-run
+      - name: Record exact build identity
+        shell: bash
+        run: |
+          {
+            echo "candidate_sha=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "rustc=$(rustc --version)"
+            echo "cargo=$(cargo --version)"
+            echo "target=$(rustc -vV | sed -n 's/^host: //p')"
+            echo "profile=release (bench inherits release)"
+            echo "features=all-features"
+            echo "backend=GoInspired production; FixedStack comparison retained"
+          } | tee release-build-manifest.txt
+      - name: Publish optimized executable bundle
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            target/release/deps/
+            target/release/rust_gmp_runtime-*
+            release-test-build.json
+            release-bench-build.json
+            release-build-manifest.txt
+          if-no-files-found: error
+          retention-days: 30
 
   documentation-only:
     name: Documentation-only change (Rust checks skipped)
