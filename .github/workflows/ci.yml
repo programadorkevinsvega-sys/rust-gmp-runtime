@@ -1149,3 +1149,17 @@ jobs:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/f5-4-controlled-benchmark.yml
+
+  orchestration-audit:
+    name: Audit centralized CI and prepared executable consumers
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Inspect workflow definitions and reject compilation bypasses
+        run: python3 scripts/audit-ci-orchestration.py
