@@ -1683,7 +1683,7 @@ jobs:
 
           {
             echo "timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "commit=$GITHUB_SHA"
+            echo "commit=$CANDIDATE_SHA"
             echo "runner_os=$RUNNER_OS"
             echo "runner_arch=$RUNNER_ARCH"
             echo "kernel=$(uname -srmo)"
@@ -1709,7 +1709,7 @@ jobs:
 
       - name: Run all nine scheduler benchmark configurations
         env:
-          GIT_COMMIT: ${{ github.sha }}
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
