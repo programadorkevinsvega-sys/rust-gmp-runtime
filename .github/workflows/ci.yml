@@ -1339,7 +1339,7 @@ jobs:
   paired-comparison-gate:
     name: Verify all paired comparison cells
     needs: [paired-comparison, changes, prepare-release]
-    if: always() && needs.changes.outputs.code == 'true'
+    if: always() && needs.changes.outputs.code == 'true' && needs.prepare-release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -1603,7 +1603,7 @@ jobs:
   scheduler-cardinality-gate:
     name: Verify all 45 cardinality samples
     needs: [scheduler-cardinality, changes, prepare-release]
-    if: always() && needs.changes.outputs.code == 'true'
+    if: always() && needs.changes.outputs.code == 'true' && needs.prepare-release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
