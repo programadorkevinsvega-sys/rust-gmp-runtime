@@ -8,6 +8,8 @@ pub(super) struct WorkerQueueMetrics {
     steal_successes: AtomicU64,
     steal_failures: AtomicU64,
     migrated_dispatches: AtomicU64,
+    execution_time_ns: AtomicU64,
+    migrations_from_workers: Vec<AtomicU64>,
 }
 
 pub(super) struct WorkerQueueSnapshot {
@@ -17,9 +19,18 @@ pub(super) struct WorkerQueueSnapshot {
     pub(super) steal_successes: u64,
     pub(super) steal_failures: u64,
     pub(super) migrated_dispatches: u64,
+    pub(super) execution_time_ns: u64,
+    pub(super) migrations_from_workers: Vec<u64>,
 }
 
 impl WorkerQueueMetrics {
+    pub(super) fn new(worker_count: usize) -> Self {
+        Self {
+            migrations_from_workers: (0..worker_count).map(|_| AtomicU64::new(0)).collect(),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn record_local_pop(&self) {
         self.local_queue_pops.fetch_add(1, Ordering::Relaxed);
     }
@@ -40,8 +51,15 @@ impl WorkerQueueMetrics {
         self.steal_failures.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(super) fn record_migration(&self) {
+    pub(super) fn record_migration(&self, origin_worker: usize) {
         self.migrated_dispatches.fetch_add(1, Ordering::Relaxed);
+        if let Some(counter) = self.migrations_from_workers.get(origin_worker) {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn record_execution_time(&self, elapsed_ns: u64) {
+        self.execution_time_ns.fetch_add(elapsed_ns, Ordering::Relaxed);
     }
 
     pub(super) fn snapshot(&self) -> WorkerQueueSnapshot {
@@ -52,6 +70,12 @@ impl WorkerQueueMetrics {
             steal_successes: self.steal_successes.load(Ordering::Relaxed),
             steal_failures: self.steal_failures.load(Ordering::Relaxed),
             migrated_dispatches: self.migrated_dispatches.load(Ordering::Relaxed),
+            execution_time_ns: self.execution_time_ns.load(Ordering::Relaxed),
+            migrations_from_workers: self
+                .migrations_from_workers
+                .iter()
+                .map(|counter| counter.load(Ordering::Relaxed))
+                .collect(),
         }
     }
 }
