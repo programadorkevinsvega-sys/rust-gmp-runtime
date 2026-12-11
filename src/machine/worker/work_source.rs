@@ -8,19 +8,12 @@ use super::super::identity::MachineId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum WorkerQueueSource {
-    ProcessorLocal,
-    Injection,
     Global,
     Continuation,
 }
 
 impl WorkerQueueSource {
-    pub(crate) const ALL: [Self; 4] = [
-        Self::ProcessorLocal,
-        Self::Injection,
-        Self::Global,
-        Self::Continuation,
-    ];
+    pub(crate) const ALL: [Self; 2] = [Self::Global, Self::Continuation];
 }
 
 /// Scheduler-owned admission/lifecycle bridge. Selection order, claiming and
