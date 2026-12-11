@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 #[derive(Debug, Default)]
 pub(super) struct WorkerQueueMetrics {
@@ -11,6 +11,8 @@ pub(super) struct WorkerQueueMetrics {
     migrated_dispatches: AtomicU64,
     execution_time_ns: AtomicU64,
     migrations_from_workers: Vec<AtomicU64>,
+    runqueue_depth: AtomicUsize,
+    runqueue_high_watermark: AtomicUsize,
 }
 
 pub(super) struct WorkerQueueSnapshot {
@@ -23,6 +25,8 @@ pub(super) struct WorkerQueueSnapshot {
     pub(super) migrated_dispatches: u64,
     pub(super) execution_time_ns: u64,
     pub(super) migrations_from_workers: Vec<u64>,
+    pub(super) runqueue_depth: usize,
+    pub(super) runqueue_high_watermark: usize,
 }
 
 impl WorkerQueueMetrics {
@@ -68,6 +72,11 @@ impl WorkerQueueMetrics {
         self.execution_time_ns.fetch_add(elapsed_ns, Ordering::Relaxed);
     }
 
+    pub(super) fn record_runqueue_depth(&self, depth: usize) {
+        self.runqueue_depth.store(depth, Ordering::Release);
+        self.runqueue_high_watermark.fetch_max(depth, Ordering::Relaxed);
+    }
+
     pub(super) fn snapshot(&self) -> WorkerQueueSnapshot {
         WorkerQueueSnapshot {
             local_queue_pops: self.local_queue_pops.load(Ordering::Relaxed),
@@ -83,6 +92,8 @@ impl WorkerQueueMetrics {
                 .iter()
                 .map(|counter| counter.load(Ordering::Relaxed))
                 .collect(),
+            runqueue_depth: self.runqueue_depth.load(Ordering::Acquire),
+            runqueue_high_watermark: self.runqueue_high_watermark.load(Ordering::Relaxed),
         }
     }
 }
