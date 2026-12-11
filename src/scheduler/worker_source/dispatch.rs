@@ -26,6 +26,7 @@ impl SchedulerShared {
                 routine.install_wake_notifier(std::sync::Arc::clone(&self.wake_notifier))
             {
                 self.stats.failed();
+                self.release_reserved_dispatch();
                 drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                     "routine {} could not register scheduler wakeup: {error}",
                     routine_id.get()
@@ -40,6 +41,7 @@ impl SchedulerShared {
                 None => {
                     self.release_continuation_claim(routine_id);
                     self.stats.failed();
+                    self.release_reserved_dispatch();
                     drop(completion.send(Err(WorkItemError::WorkerFailed(
                         "yielded continuation lost its persistent dispatch channel".into(),
                     ))));
@@ -54,16 +56,20 @@ impl SchedulerShared {
             )
         };
 
-        let mut pending = self
-            .pending_dispatches
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let mut pending = match self.pending_dispatches.lock() {
+            Ok(pending) => pending,
+            Err(error) => {
+                self.release_reserved_dispatch();
+                return Err(SchedulerError::Synchronization(error.to_string()));
+            }
+        };
         if let Entry::Vacant(entry_slot) = pending.entry(routine_id) {
             entry_slot.insert((completion, join));
         } else {
             drop(pending);
             self.release_continuation_claim(routine_id);
             self.stats.failed();
+            self.release_reserved_dispatch();
             drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
                 "routine {} already has a worker dispatch in flight",
                 routine_id.get()
@@ -94,6 +100,14 @@ impl SchedulerShared {
             self.release_continuation_claim(routine_id);
         }
         self.stats.failed();
+        self.release_reserved_dispatch();
         drop(completion.send(Err(WorkItemError::WorkerFailed(message))));
+    }
+
+    fn release_reserved_dispatch(&self) {
+        if let Ok(mut state) = self.run_state.lock() {
+            state.reserved = state.reserved.saturating_sub(1);
+        }
+        self.notify_work_available();
     }
 }
