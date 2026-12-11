@@ -1,46 +1,26 @@
 use std::collections::hash_map::Entry;
 
 use crate::machine::{MachineId, RoutineJoinHandle, bounded_channel};
-use crate::queue::{WorkItem, WorkItemError};
+use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem, WorkItemError};
+use crate::routine::{ExecutionPermit, Routine};
 
 use super::super::{SchedulerError, SchedulerShared};
 
 impl SchedulerShared {
+    /// Adds scheduler-owned completion bookkeeping after the worker has claimed
+    /// the routine. This function must never claim or select the routine itself.
     pub(super) fn prepare_worker_dispatch(
         &self,
         machine_id: MachineId,
-        item: WorkItem,
+        routine: Routine,
+        entry: Option<WorkEntry>,
+        completion: WorkCompletionSender,
+        permit: ExecutionPermit,
+        origin_machine_id: MachineId,
     ) -> Result<Option<WorkItem>, SchedulerError> {
-        let origin_machine_id = item.dispatch_origin_machine().unwrap_or(machine_id);
-        let (routine, entry, completion) = match item.into_dispatch_parts() {
-            Ok(parts) => parts,
-            Err(item) => {
-                let routine_id = item.routine_id();
-                drop(item);
-                self.stats.failed();
-                eprintln!(
-                    "scheduler cannot dispatch WorkItem for routine {} without a completion sender",
-                    routine_id.get()
-                );
-                return Ok(None);
-            }
-        };
         let routine_id = routine.id();
         let is_continuation = entry.is_none();
-        let permit = match routine.try_start() {
-            Ok(permit) => permit,
-            Err(error) => {
-                if is_continuation {
-                    self.release_continuation_claim(routine_id);
-                }
-                self.stats.failed();
-                drop(completion.send(Err(WorkItemError::WorkerFailed(format!(
-                    "routine {} could not be claimed: {error}",
-                    routine_id.get()
-                )))));
-                return Ok(None);
-            }
-        };
+
         if !is_continuation {
             if let Err(error) =
                 routine.install_wake_notifier(std::sync::Arc::clone(&self.wake_notifier))
@@ -53,6 +33,7 @@ impl SchedulerShared {
                 return Ok(None);
             }
         }
+
         let (sender, join) = if is_continuation {
             match self.take_continuation_channel(routine_id) {
                 Some(channel) => channel,
@@ -72,6 +53,7 @@ impl SchedulerShared {
                 RoutineJoinHandle::new(machine_id, routine_id, receiver),
             )
         };
+
         let mut pending = self
             .pending_dispatches
             .lock()
@@ -89,6 +71,7 @@ impl SchedulerShared {
             return Ok(None);
         }
         drop(pending);
+
         self.stats.attempted(machine_id.index());
         Ok(Some(WorkItem::for_machine_dispatch_from(
             machine_id,
@@ -98,5 +81,19 @@ impl SchedulerShared {
             permit,
             sender,
         )))
+    }
+
+    pub(super) fn worker_claim_failed(
+        &self,
+        routine_id: crate::routine::RoutineId,
+        is_continuation: bool,
+        completion: WorkCompletionSender,
+        message: String,
+    ) {
+        if is_continuation {
+            self.release_continuation_claim(routine_id);
+        }
+        self.stats.failed();
+        drop(completion.send(Err(WorkItemError::WorkerFailed(message))));
     }
 }
