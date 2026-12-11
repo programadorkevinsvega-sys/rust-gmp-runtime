@@ -3,7 +3,7 @@ use crate::queue::QueueLockMetrics;
 /// Cumulative queue-source selections and worker peer-steal operations.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueSourceCounts {
-    /// Items selected from worker-owned local runqueues.
+    /// Items selected from the legacy Processor-local source adapter; production workers use Injector.
     pub local: u64,
     /// Items selected from external injection.
     pub injection: u64,
@@ -100,6 +100,6 @@ pub struct SchedulerMetricsSnapshot {
     pub local_queue_locks: Vec<QueueLockMetrics>,
     /// Global queue lock metrics.
     pub global_queue_locks: QueueLockMetrics,
-    /// Injection queue lock metrics.
+    /// Legacy scheduler injection-queue lock metrics; worker-ingress depth is reported separately.
     pub injection_queue_locks: QueueLockMetrics,
 }
