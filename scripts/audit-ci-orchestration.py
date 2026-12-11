@@ -22,9 +22,14 @@ for path in workflow_files:
     jobs = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", jobs_parts[1])
     for index in range(1, len(jobs), 2):
         name, body = jobs[index], jobs[index + 1]
-        if re.search(r"\bcargo\s+(test|bench|build|run|check|clippy|doc|fmt)\b", body):
-            if not (path.name == "ci.yml" and name == "prepare-release"):
-                errors.append(f"{path}:{name}: Cargo compilation is forbidden outside prepare-release")
+        cargo_commands = re.findall(r"\bcargo\s+(test|bench|build|run|check|clippy|doc|fmt)\b", body)
+        if cargo_commands:
+            allowed = (path.name == "ci.yml" and
+                       ((name == "prepare-release" and all(cmd in {"test", "bench", "build", "doc"} for cmd in cargo_commands)) or
+                        (name == "format" and cargo_commands == ["fmt"]) or
+                        (name == "clippy" and cargo_commands == ["clippy"])))
+            if not allowed:
+                errors.append(f"{path}:{name}: unexpected Cargo command(s) outside their dedicated CI stage: {cargo_commands}")
         if "scripts/run-prepared.py" in body and name != "prepare-release":
             if "actions/download-artifact@" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no artifact download")
