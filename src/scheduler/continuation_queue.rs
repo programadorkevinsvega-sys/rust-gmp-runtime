@@ -62,7 +62,6 @@ impl ContinuationQueue {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::ContinuationQueue;
@@ -70,11 +69,12 @@ mod tests {
     #[test]
     fn continuation_storage_is_preallocated_before_first_resume() {
         let queue = ContinuationQueue::new(4, 8);
-        assert!(queue.items.iter().all(|shard| {
-            shard
-                .lock()
-                .is_ok_and(|items| items.capacity() >= 8)
-        }));
+        assert!(
+            queue
+                .items
+                .iter()
+                .all(|shard| { shard.lock().is_ok_and(|items| items.capacity() >= 8) })
+        );
         assert!(
             queue
                 .entries
