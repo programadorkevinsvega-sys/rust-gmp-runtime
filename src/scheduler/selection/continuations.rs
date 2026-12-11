@@ -144,37 +144,6 @@ impl SchedulerShared {
         drop(completion.send(Err(WorkItemError::WorkerFailed(detail))));
     }
 
-    pub(in crate::scheduler) fn process_wakeups(&self) -> Result<(), SchedulerError> {
-        self.wake_pending
-            .swap(false, std::sync::atomic::Ordering::AcqRel);
-        let receiver = self
-            .wake_receiver
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        loop {
-            let Some(id) = receiver.try_recv().ok() else {
-                break;
-            };
-            let suspended = self.take_waiting_suspended(id);
-            if let Some(suspended) = suspended {
-                if let Err((item, sender, join)) =
-                    self.enqueue_continuation(suspended.item, suspended.sender, suspended.join)
-                {
-                    self.fail_suspended(
-                        item,
-                        sender,
-                        join,
-                        "woken continuation could not be published",
-                    );
-                    self.stats.failed();
-                } else {
-                    self.notify_work_available();
-                }
-            }
-        }
-        Ok(())
-    }
-
     pub(super) fn publish_awakened(
         &self,
         item: WorkItem,

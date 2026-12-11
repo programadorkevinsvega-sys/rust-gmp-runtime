@@ -6,6 +6,7 @@ use crate::queue::WorkItem;
 
 mod completion;
 mod continuations;
+mod wakeups;
 
 use super::{SchedulerError, SchedulerShared};
 
