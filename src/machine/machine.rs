@@ -62,4 +62,8 @@ pub struct MachineSnapshot {
     pub execution_time_ns: u64,
     /// Migrated continuations grouped by their immediately previous worker index.
     pub migrations_from_workers: Vec<u64>,
+    /// Current number of items held by this worker's owner and stealable runqueues.
+    pub runqueue_depth: usize,
+    /// Maximum observed combined owner and stealable runqueue depth.
+    pub runqueue_high_watermark: usize,
 }
