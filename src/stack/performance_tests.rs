@@ -100,15 +100,6 @@ fn release_maps(maps: Vec<std::ptr::NonNull<u8>>, total: usize) -> Result<(), Bo
     Ok(())
 }
 
-fn go_inspired_manager(
-    backend: &StackBackend,
-) -> Result<&GoInspiredStackManager, Box<dyn Error>> {
-    match backend {
-        StackBackend::GoInspired(manager) => Ok(manager),
-        StackBackend::Fixed(_) => Err("diagnostic requires Go-inspired production backend".into()),
-    }
-}
-
 fn report_allocator_modes() -> Result<(), Box<dyn Error>> {
     for (name, config) in [
         ("allocator_preflight", StackConfig::new(8 * 1024)?),
@@ -118,7 +109,9 @@ fn report_allocator_modes() -> Result<(), Box<dyn Error>> {
         ),
     ] {
         let backend = StackBackend::production(config)?;
-        let manager = go_inspired_manager(&backend)?;
+        let StackBackend::GoInspired(manager) = &backend else {
+            return Err("diagnostic requires Go-inspired production backend".into());
+        };
         report(name, 10_000, || {
             let stack = backend.allocate()?;
             drop(stack);
@@ -173,7 +166,12 @@ fn report_contended_mutex() -> Result<(), Box<dyn Error>> {
     if actual != expected {
         return Err("mutex benchmark lost updates".into());
     }
-    report_one("admission_mutex_contended_8_threads", 0, elapsed, expected as usize);
+    report_one(
+        "admission_mutex_contended_8_threads",
+        0,
+        elapsed,
+        expected as usize,
+    );
     Ok(())
 }
 
