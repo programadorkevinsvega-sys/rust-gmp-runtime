@@ -27,15 +27,13 @@ if "force-frame-pointers=yes" in os.environ.get("RUSTFLAGS",""):
  if "-C debuginfo=1" in flags: variant="debuginfo1-frame-pointers"
  elif variant=="allocation-instrumentation": variant="allocation-instrumentation-frame-pointers"
  else: variant="frame-pointers"
-if mode=="lint":
- print("Clippy was executed once in prepare-release against --all-targets --all-features --release");sys.exit(0)
 if mode=="verify-format":
  print("Formatting was applied and checked in prepare-release");sys.exit(0)
 if mode=="verify-docs":
  if not (store/"docs/rust_gmp_runtime/index.html").is_file(): raise SystemExit("release documentation artifact missing")
  sys.exit(0)
 kind="bench" if mode=="bench" else "test" if mode=="test" else None
-if not kind: raise SystemExit("usage: run-prepared.py {test|bench|lint|verify-format|verify-docs} [cargo-like arguments]")
+if not kind: raise SystemExit("usage: run-prepared.py {test|bench|verify-format|verify-docs} [cargo-like arguments]")
 if kind=="bench":
  name=None
  for i,a in enumerate(args):
