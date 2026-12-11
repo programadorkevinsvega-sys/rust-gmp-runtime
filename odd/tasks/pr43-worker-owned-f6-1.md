@@ -43,7 +43,7 @@ Criterio: cada job individual de trabajo dura como máximo 9 minutos; el monitor
 ## Tasks
 - T1 | S2-S3 | inline | done | commit: `9494dbb` — Definir el reemplazo std-only explícitamente sincronizado y tests de contención/publicación.
 - T2 | S2-S3 | inline | done | commit: `7cb0abf` — Transportar WorkItem/continuaciones en runqueues propietarias e Injector, sin cambiar políticas de allocator; corregir el caso singleton y el orden de notificación.
-- T3 | S4-S5 | inline | in_progress | commit: `48feca3` — Mover selección/claim/stealing y ciclo de continuación a workers; retirar pump central.
+- T3 | S4-S5 | inline | in_progress | commit: `48feca3`, `6a43bcb` — Mover selección/claim/stealing y ciclo de continuación a workers; retirar pump central.
 - T4 | S5-S7 | inline | pending | commit: pending — Completar pruebas de concurrencia, stress, equidad, métricas y benchmarks.
 - T5 | S6-S8 | inline | in_progress | commit: `daccdc2`, `51c9e34`, `2852944`, `faaa705`, `e882272`, `a132b05` — Partición parcial de CI y monitor; quedan jobs individuales >9 minutos, gates funcionales y CI final.
 
