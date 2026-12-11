@@ -25,7 +25,7 @@ def run_build(kind, variant, features=(), rustflags=""):
         cmd += ["--no-run"]
     else:
         cmd += ["--no-run"]
-    cmd += ["--message-format=json-render-diagnostics"]
+    cmd += ["--message-format=json"]
     log = OUT / f"{kind}-{variant}.jsonl"
     with log.open("w") as stream:
         proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -58,6 +58,48 @@ def run_build(kind, variant, features=(), rustflags=""):
     if code:
         raise SystemExit(f"build failed: cargo {kind} variant={variant} exit={code}; see {log}")
 
+def run_production_build(variant, features=()):
+    env = os.environ.copy()
+    env["RUSTFLAGS"] = ""
+    cmd = ["cargo", "build", "--release"]
+    if features:
+        cmd += ["--features", ",".join(features)]
+    cmd += ["--message-format=json"]
+    log = OUT / f"build-{variant}.jsonl"
+    with log.open("w") as stream:
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in proc.stdout:
+            stream.write(line)
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if msg.get("reason") != "compiler-artifact":
+                continue
+            target = msg.get("target", {})
+            if "lib" not in target.get("kind", []):
+                continue
+            for filename in msg.get("filenames", []):
+                source = pathlib.Path(filename)
+                if source.suffix != ".rlib" or not source.is_file():
+                    continue
+                dest_dir = OUT / variant
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest = dest_dir / source.name
+                shutil.copy2(source, dest)
+                entries.append({
+                    "sha": SHA, "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip(),
+                    "cargo": subprocess.check_output(["cargo", "--version"], text=True).strip(),
+                    "target": TARGET, "profile": "release", "features": sorted(features),
+                    "rustflags": "", "kind": "build", "target_name": target.get("name"),
+                    "target_kind": target.get("kind", []), "executable": source.name,
+                    "path": str(dest.relative_to(OUT)), "variant": variant,
+                    "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()
+                })
+        code = proc.wait()
+    if code:
+        raise SystemExit(f"production build failed: cargo build variant={variant} exit={code}; see {log}")
+
 def main():
     # Formatting is deliberately run against the checked-out candidate; never build a modified tree.
     subprocess.run(["cargo","fmt","--all"], cwd=ROOT, check=True)
@@ -66,6 +108,8 @@ def main():
         raise SystemExit("cargo fmt modified tracked files; commit formatting before building:\n"+changed)
     subprocess.run(["cargo","fmt","--all","--","--check"],cwd=ROOT,check=True)
     subprocess.run(["cargo","clippy","--all-targets","--all-features","--release","--","-D","warnings"],cwd=ROOT,check=True)
+    run_production_build("production-default")
+    run_production_build("production-all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     doc_env = os.environ.copy()
     doc_env["RUSTDOCFLAGS"] = "-D warnings"
     subprocess.run(["cargo", "doc", "--no-deps", "--release"], cwd=ROOT, env=doc_env, check=True)
