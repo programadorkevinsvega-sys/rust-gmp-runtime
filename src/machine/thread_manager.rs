@@ -43,6 +43,14 @@ impl MachineManager {
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         work_source: Arc<dyn MachineWorkerWorkSource>,
+    ) -> Result<Self, MachineError> {
+        Self::start_with_bounded_work_source(worker_count, bootstrap, work_source, usize::MAX)
+    }
+
+    pub(crate) fn start_with_bounded_work_source(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
         injector_capacity: usize,
     ) -> Result<Self, MachineError> {
         Self::start_internal(worker_count, bootstrap, Some(work_source), injector_capacity)
