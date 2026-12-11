@@ -97,11 +97,6 @@ fn worker_loop(
                         dispatched += 1;
                         continue;
                     };
-                    let Some(task) =
-                        prepare_selected_task(id, context.work_source.as_deref(), task)?
-                    else {
-                        continue;
-                    };
                     let routine_id = task.routine_id();
                     let execution =
                         lifecycle::execute_task(task, id, control, thread_id, machine_tls_id);
@@ -149,6 +144,11 @@ fn worker_loop(
                     )?
                     else {
                         break;
+                    };
+                    let Some(task) =
+                        prepare_selected_task(id, context.work_source.as_deref(), task)?
+                    else {
+                        continue;
                     };
                     let routine_id = task.routine_id();
                     let execution =
