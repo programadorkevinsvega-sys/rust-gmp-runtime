@@ -78,8 +78,11 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
     drop(base);
     enabled.flush_current_thread_cache()?;
     disabled.flush_current_thread_cache()?;
-    report_final_backend_metrics(&enabled, "preflight")?;
-    report_final_backend_metrics(&disabled, "disabled")?;
+    let enabled_allocations =
+        u64::try_from(BASE_STACKS + SAMPLES * SAMPLE_STACKS + SAMPLES)?;
+    let disabled_allocations = u64::try_from(SAMPLES * SAMPLE_STACKS)?;
+    report_final_backend_metrics(&enabled, "preflight", enabled_allocations)?;
+    report_final_backend_metrics(&disabled, "disabled", disabled_allocations)?;
     Ok(())
 }
 
@@ -102,8 +105,22 @@ fn allocate(backend: &StackBackend, count: usize) -> Result<Vec<StackLease>, Box
     Ok(stacks)
 }
 
-fn report_final_backend_metrics(backend: &StackBackend, mode: &str) -> Result<(), Box<dyn Error>> {
+fn report_final_backend_metrics(
+    backend: &StackBackend,
+    mode: &str,
+    expected_allocations: u64,
+) -> Result<(), Box<dyn Error>> {
     let metrics = go_inspired_manager(backend)?.metrics()?;
+    if metrics.allocations != expected_allocations
+        || metrics.releases != expected_allocations
+        || metrics.active_stacks != 0
+    {
+        return Err(format!(
+            "Go-inspired {mode} lifecycle mismatch: allocations={}, releases={}, active={}",
+            metrics.allocations, metrics.releases, metrics.active_stacks
+        )
+        .into());
+    }
     println!(
         "vma_cost backend=GoInspired mode={mode} allocations={} releases={} cache_hits={} cache_misses={} cache_refills={} spans_created={} active_stacks={} reserved_virtual_bytes={} vma_current={}",
         metrics.allocations,
