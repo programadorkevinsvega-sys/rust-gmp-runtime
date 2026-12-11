@@ -50,8 +50,18 @@ pub(super) fn validate_sample(
         .into());
     }
     if name == "burst_100_0" {
-        let minimum = counts.dispatches_by_worker.iter().copied().min().unwrap_or(0);
-        let maximum = counts.dispatches_by_worker.iter().copied().max().unwrap_or(0);
+        let minimum = counts
+            .dispatches_by_worker
+            .iter()
+            .copied()
+            .min()
+            .unwrap_or(0);
+        let maximum = counts
+            .dispatches_by_worker
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(0);
         if minimum == 0 || maximum > minimum.saturating_mul(2) {
             return Err(format!(
                 "{name} sample {sample}: worker distribution is not balanced despite participation; dispatches_by_worker={:?}, min={minimum}, max={maximum}",
