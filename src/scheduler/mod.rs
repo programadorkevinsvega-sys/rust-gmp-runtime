@@ -29,7 +29,15 @@ impl AdmissionQueues {
     pub fn new(global_capacity: usize, injection_capacity: usize) -> Result<Self, QueueError> {
         Ok(Self {
             global: GlobalQueue::new(global_capacity)?,
-            injection: InjectionQueue::new(injection_capacity)?,
+            injection: Some(InjectionQueue::new(injection_capacity)?),
+        })
+    }
+
+    /// Creates only the shared global queue; external work is admitted by worker Injectors.
+    pub(crate) fn global_only(global_capacity: usize) -> Result<Self, QueueError> {
+        Ok(Self {
+            global: GlobalQueue::new(global_capacity)?,
+            injection: None,
         })
     }
     /// Admits work submitted by the scheduler's internal producers.
@@ -44,7 +52,15 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns the original item with its rejection reason.
     pub fn admit_injection(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        self.injection.try_push(item)
+        match &self.injection {
+            Some(injection) => injection.try_push(item),
+            None => Err(RejectedWorkItem::new(
+                QueueError::WorkerUnavailable(
+                    "external work must be published through worker-owned ingress".into(),
+                ),
+                item,
+            )),
+        }
     }
     /// Takes the oldest globally admitted item.
     ///
@@ -58,7 +74,10 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns QueueError if synchronization or queue invariants fail.
     pub fn take_injection(&self) -> Result<Option<WorkItem>, QueueError> {
-        self.injection.try_pop()
+        match &self.injection {
+            Some(injection) => injection.try_pop(),
+            None => Ok(None),
+        }
     }
     /// Returns the number of globally queued items.
     ///
@@ -72,13 +91,18 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns QueueError if the queue mutex is poisoned.
     pub fn injection_len(&self) -> Result<usize, QueueError> {
-        self.injection.len()
+        match &self.injection {
+            Some(injection) => injection.len(),
+            None => Ok(0),
+        }
     }
     pub(crate) fn global_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
         self.global.lock_metrics_snapshot()
     }
     pub(crate) fn injection_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
-        self.injection.lock_metrics_snapshot()
+        self.injection
+            .as_ref()
+            .map_or_else(crate::queue::QueueLockMetrics::default, InjectionQueue::lock_metrics_snapshot)
     }
 }
 #[cfg(test)]
