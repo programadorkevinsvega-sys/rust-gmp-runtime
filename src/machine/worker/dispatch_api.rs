@@ -37,3 +37,35 @@ impl Worker {
         Ok(handle)
     }
 }
+
+impl Worker {
+    /// Publishes an unclaimed scheduler WorkItem into this worker's ingress shard.
+    /// The item remains migratable because every worker can drain every shard.
+    pub(in crate::machine) fn publish_work_item(
+        &self,
+        item: WorkItem,
+    ) -> Result<(), (MachineError, WorkItem)> {
+        let _gate = self
+            .command_gate
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !self.is_accepting().unwrap_or(false) {
+            return Err((
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: "worker is not accepting work".into(),
+                },
+                item,
+            ));
+        }
+        let routine_id = item.routine_id();
+        self.injector.push(item);
+        if let Err(error) = self.notify_target_and_peer() {
+            if let Some(item) = self.injector.remove(routine_id) {
+                return Err((error, item));
+            }
+            // A concurrently active worker already claimed the publication.
+        }
+        Ok(())
+    }
+}
