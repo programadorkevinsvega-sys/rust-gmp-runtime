@@ -27,6 +27,11 @@ for line in (store/"SHA256SUMS").read_text().splitlines():
  checksum_entries[path]=digest
 manifest_paths={entry.get("path") for entry in m.get("executables",[])}
 if set(checksum_entries)!=manifest_paths: raise SystemExit("SHA256SUMS paths do not exactly match manifest executables")
+def prepared_path(entry):
+ rel=pathlib.Path(entry["path"])
+ path=(store/rel).resolve()
+ if rel.is_absolute() or not path.is_relative_to(store.resolve()): raise SystemExit(f"unsafe prepared artifact path: {rel}")
+ return path
 mode=sys.argv[1] if len(sys.argv)>1 else ""
 args=sys.argv[2:]
 features=[]
@@ -51,10 +56,13 @@ if mode=="tool":
  candidates=[e for e in m["executables"] if e.get("kind")=="tool" and e.get("target_name")==name]
  if not candidates: raise SystemExit(f"prepared tool missing: {name}; compilation fallback is forbidden")
  for e in candidates:
-  p=store/e["path"]
+  p=prepared_path(e)
   if e.get("sha")!=expected or e.get("profile")!="release" or e.get("variant")!=name: raise SystemExit("prepared tool identity mismatch")
   if e.get("features")!=[] or e.get("rustflags")!="": raise SystemExit("prepared tool has unexpected build options")
-  if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=e.get("sha256") or hashlib.sha256(p.read_bytes()).hexdigest()!=checksum_entries.get(e["path"]): raise SystemExit(f"prepared tool checksum mismatch: {e['path']}")
+  if not p.is_file(): raise SystemExit(f"prepared tool missing: {e['path']}")
+  digest=hashlib.sha256(p.read_bytes()).hexdigest()
+  if digest!=e.get("sha256") or digest!=checksum_entries.get(e["path"]): raise SystemExit(f"prepared tool checksum/index mismatch: {e['path']}")
+  if m.get("toolchains",{}).get("go")!=e.get("compiler"): raise SystemExit("prepared Go compiler identity mismatch")
   os.chmod(p,p.stat().st_mode|0o111)
   tool_args=[]
   for i,a in enumerate(args):
@@ -97,7 +105,7 @@ if kind=="test":
 else:
  test_args=[a for a in args if a not in ("--release","--no-run","--all-features","--bench",name,"--features",*features)]
 for e in candidates:
- p=store/e["path"]
+ p=prepared_path(e)
  if not p.is_file(): raise SystemExit(f"prepared executable missing: {e['path']}")
  digest=hashlib.sha256(p.read_bytes()).hexdigest()
  if digest!=e["sha256"] or digest!=checksum_entries.get(e["path"]): raise SystemExit(f"checksum/index mismatch: {e['path']}")
