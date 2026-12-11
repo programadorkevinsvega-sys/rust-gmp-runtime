@@ -18,7 +18,10 @@ impl fmt::Debug for WorkerWakeCallback {
 
 impl WorkerWakeCallback {
     pub(super) fn set(&self, callback: Arc<dyn Fn() + Send + Sync>) {
-        let mut slot = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slot = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *slot = Some(callback);
     }
 
