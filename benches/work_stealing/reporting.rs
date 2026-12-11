@@ -66,6 +66,10 @@ pub(super) fn report_sample(
     let execution_time_ns_by_worker = validation::worker_execution_time_ns(before_workers, after_workers);
     let migrations_by_destination_and_origin =
         validation::worker_migration_matrix(before_workers, after_workers);
+    let migration_matrix_total = migrations_by_destination_and_origin
+        .iter()
+        .flatten()
+        .sum::<u64>();
     let runqueue_depth_by_worker = after_workers
         .iter()
         .map(|worker| worker.runqueue_depth)
@@ -83,6 +87,10 @@ pub(super) fn report_sample(
             observed,
             worker_total,
             migrated_dispatches,
+            migration_matrix_total,
+            stolen_work_items: validation::sum_worker_metric(before_workers, after_workers, |worker| {
+                worker.stolen_work_items
+            }),
             workers_served,
             dispatches_by_worker: &dispatches_by_worker,
             steals,
