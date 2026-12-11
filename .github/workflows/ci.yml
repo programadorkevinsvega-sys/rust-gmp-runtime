@@ -94,6 +94,7 @@ jobs:
             target/release/doc/
           if-no-files-found: error
           retention-days: 90
+          include-hidden-files: true
 
   documentation-only:
     name: Documentation-only change (Rust checks skipped)
@@ -1130,3 +1131,21 @@ jobs:
             worker-spin-ping-pong.txt
           if-no-files-found: warn
           retention-days: 90
+
+  go-runtime-comparison:
+    name: Rust versus Go comparison campaign
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/go-runtime-comparison.yml
+
+  scheduler-cardinality:
+    name: Scheduler cardinality campaign
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/scheduler-cardinality.yml
+
+  f5-4-controlled-benchmark:
+    name: F5.4 controlled scheduler campaign
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/f5-4-controlled-benchmark.yml
