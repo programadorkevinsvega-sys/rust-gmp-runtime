@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
+use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem, WorkItemError};
 use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
 use super::super::error::MachineError;
@@ -33,39 +33,51 @@ pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
     /// Reserves a bounded execution slice before the worker drains its own Injector.
     fn reserve_worker_batch(
         &self,
-        machine_id: MachineId,
+        _machine_id: MachineId,
         limit: usize,
-    ) -> Result<usize, MachineError>;
+    ) -> Result<usize, MachineError> {
+        Ok(limit)
+    }
 
     /// Accounts work moved from an Injector into the worker-owned deque.
     fn finish_worker_batch(
         &self,
-        machine_id: MachineId,
-        requested: usize,
-        consumed: usize,
-        produced: usize,
-    ) -> Result<(), MachineError>;
+        _machine_id: MachineId,
+        _requested: usize,
+        _consumed: usize,
+        _produced: usize,
+    ) -> Result<(), MachineError> {
+        Ok(())
+    }
 
     /// Called only after the owning worker has successfully claimed the Routine.
     fn prepare_dispatch(
         &self,
         machine_id: MachineId,
-        routine: Routine,
-        entry: Option<WorkEntry>,
-        completion: WorkCompletionSender,
-        permit: ExecutionPermit,
-        origin_machine_id: MachineId,
-    ) -> Result<Option<WorkItem>, MachineError>;
+        _routine: Routine,
+        _entry: Option<WorkEntry>,
+        _completion: WorkCompletionSender,
+        _permit: ExecutionPermit,
+        _origin_machine_id: MachineId,
+    ) -> Result<Option<WorkItem>, MachineError> {
+        Err(MachineError::WorkerFailed {
+            machine_id,
+            message: "worker work source does not implement dispatch preparation".into(),
+        })
+    }
 
     /// Completes a failed claim without moving the claim operation back into Scheduler.
     fn dispatch_claim_failed(
         &self,
-        machine_id: MachineId,
-        routine_id: RoutineId,
-        is_continuation: bool,
+        _machine_id: MachineId,
+        _routine_id: RoutineId,
+        _is_continuation: bool,
         completion: WorkCompletionSender,
         message: String,
-    ) -> Result<(), MachineError>;
+    ) -> Result<(), MachineError> {
+        drop(completion.send(Err(WorkItemError::WorkerFailed(message))));
+        Ok(())
+    }
 
     fn dispatch_completed(
         &self,
@@ -75,7 +87,9 @@ pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
 
     fn record_failure(&self, machine_id: MachineId, message: String) -> Result<(), MachineError>;
 
-    fn can_dispatch(&self, machine_id: MachineId) -> Result<bool, MachineError>;
+    fn can_dispatch(&self, _machine_id: MachineId) -> Result<bool, MachineError> {
+        Ok(true)
+    }
 
     fn has_work(&self, machine_id: MachineId) -> Result<bool, MachineError>;
 }
