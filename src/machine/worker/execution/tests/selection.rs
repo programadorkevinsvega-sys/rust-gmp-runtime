@@ -105,10 +105,7 @@ fn worker_reschedules_when_its_stealable_batch_remains() -> Result<(), Box<dyn s
     )?;
     assert!(third.is_some());
     assert!(local.is_owner_empty());
-    assert_eq!(
-        local.stealer().len(),
-        1
-    );
+    assert_eq!(local.stealer().len(), 1);
     assert!(
         state.retry_steal,
         "stealing from a peer must preserve the owner's pending retry"
