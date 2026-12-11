@@ -40,7 +40,7 @@ else:
  target=None
  for i,a in enumerate(args):
   if a=="--test" and i+1<len(args): target=args[i+1]
- candidates=[e for e in m["executables"] if e["kind"]=="test" and e["variant"]=="all-features" and ((lib and "lib" in e["target_kind"]) or (target and e["target_name"]==target) or (not lib and not target))]
+ candidates=[e for e in m["executables"] if e["kind"]=="test" and e["variant"]==variant and ((lib and "lib" in e["target_kind"]) or (target and e["target_name"]==target) or (not lib and not target))]
 if not candidates: raise SystemExit(f"prepared {kind} executable missing for variant={variant}; no fallback compilation is allowed")
 test_args=[]
 if kind=="test":
