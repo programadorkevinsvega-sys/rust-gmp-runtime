@@ -66,7 +66,7 @@ def main():
         raise SystemExit("cargo fmt modified tracked files; commit formatting before building:\n"+changed)
     subprocess.run(["cargo","fmt","--all","--","--check"],cwd=ROOT,check=True)
     subprocess.run(["cargo","clippy","--all-targets","--all-features","--release","--","-D","warnings"],cwd=ROOT,check=True)
-    subprocess.run(["cargo","doc","--no-deps","--release"],cwd=ROOT,check=True)
+    doc_env = os.environ.copy()\n    doc_env["RUSTDOCFLAGS"] = "-D warnings"\n    subprocess.run(["cargo","doc","--no-deps","--release"],cwd=ROOT,env=doc_env,check=True)
     run_build("test","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     run_build("bench","default")
     run_build("bench","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
