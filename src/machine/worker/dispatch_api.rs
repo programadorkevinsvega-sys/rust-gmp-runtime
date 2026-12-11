@@ -28,7 +28,13 @@ impl Worker {
             completion,
         );
         let handle = crate::machine::RoutineJoinHandle::new(self.id, routine_id, receiver);
-        self.injector.push(item);
+        if self.injector.push(item).is_err() {
+            drop(handle);
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "worker ingress capacity is exhausted".into(),
+            });
+        }
         if let Err(error) = self.notify_target_and_peer() {
             self.discard_injected_work(routine_id);
             drop(handle);
