@@ -222,10 +222,10 @@ jobs:
   tests:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # Full test suite includes worker contention and bounded-wait stress coverage.
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 45
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -362,10 +362,10 @@ jobs:
   scheduler-benchmark-execution:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # Nine configurations and ninety measured samples need a realistic wall-clock budget.
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 30
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -849,10 +849,10 @@ jobs:
   work-stealing-metrics:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # Three raw Go-inspired production work-stealing campaigns need time to finish.
     name: Work-stealing metrics (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -927,10 +927,10 @@ jobs:
   stackful-memory-cycles:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    # Three one-million-routine lifecycle cycles and VMA inventories need a full audit window.
     name: Stackful memory audit · cycle matrix
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 45
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
