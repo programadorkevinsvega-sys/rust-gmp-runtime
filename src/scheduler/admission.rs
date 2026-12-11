@@ -42,11 +42,9 @@ impl Scheduler {
                 ));
             }
         };
-        let result = runtime
-            .publish_work_item(item)
-            .map_err(|(error, item)| {
-                RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
-            });
+        let result = runtime.publish_work_item(item).map_err(|(error, item)| {
+            RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
+        });
         if result.is_ok() {
             self.notify_work_available();
         }
