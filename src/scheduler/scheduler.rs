@@ -9,19 +9,18 @@ use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Condvar, Mutex, RwLock, mpsc::Receiver};
 
 use crate::machine::{DispatchEvent, MachineError, MachineId, ReusableSender, RoutineJoinHandle};
-
-#[path = "continuation_queue.rs"]
-mod continuation_queue;
-use continuation_queue::{ContinuationEntry, ContinuationQueue};
 use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
 
 use super::AdmissionQueues;
+use continuation_queue::{ContinuationEntry, ContinuationQueue};
 
 mod admission;
 mod construction;
+#[path = "continuation_queue.rs"]
+mod continuation_queue;
 mod host;
 mod lifecycle;
 mod pump;

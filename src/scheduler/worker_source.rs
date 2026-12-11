@@ -7,8 +7,8 @@ use crate::routine::RoutineId;
 
 use super::{SchedulerError, SchedulerShared};
 
-mod dispatch;
 mod availability;
+mod dispatch;
 
 impl SchedulerShared {
     fn reserve_batch(&self, limit: usize) -> Result<usize, SchedulerError> {
