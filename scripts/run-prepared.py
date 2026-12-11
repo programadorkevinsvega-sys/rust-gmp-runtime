@@ -68,7 +68,7 @@ for e in candidates:
  p=store/e["path"]
  if not p.is_file(): raise SystemExit(f"prepared executable missing: {e['path']}")
  if hashlib.sha256(p.read_bytes()).hexdigest()!=e["sha256"]: raise SystemExit(f"checksum mismatch: {e['path']}")
- if e["sha"]!=expected or e["profile"]!="release" or e["variant"]!=variant: raise SystemExit("executable identity mismatch")
+ if e["sha"]!=expected or e["profile"]!=("bench" if kind=="bench" else "release") or e["variant"]!=variant: raise SystemExit("executable identity mismatch")
  if sorted(e["features"])!=expected_features or e["rustflags"]!=expected_flags: raise SystemExit(f"feature/RUSTFLAGS identity mismatch for {e['path']}")
  if kind=="bench" and "--no-run" in args:
   print(f"VERIFIED prepared benchmark executable: {e['variant']} {e['target_name']} {e['path']}")
