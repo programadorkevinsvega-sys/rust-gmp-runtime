@@ -15,6 +15,7 @@ pub(super) struct WorkStealingSample {
     steals: u64,
     steal_attempts: u64,
     steal_failures: u64,
+    dispatches_by_worker: Vec<u64>,
 }
 
 pub(super) struct SampleMeasurement<'a> {
@@ -151,10 +152,14 @@ pub(super) fn report_sample(
         steals,
         steal_attempts: attempted,
         steal_failures: failed,
+        dispatches_by_worker,
     })
 }
 
-pub(super) fn report_summary(name: &str, samples: &[WorkStealingSample]) {
+pub(super) fn report_summary(
+    name: &str,
+    samples: &[WorkStealingSample],
+) -> Result<(), Box<dyn Error>> {
     let mut elapsed = samples
         .iter()
         .map(|sample| sample.elapsed)
@@ -171,12 +176,33 @@ pub(super) fn report_summary(name: &str, samples: &[WorkStealingSample]) {
         .iter()
         .map(|sample| sample.steal_failures)
         .sum::<u64>();
+    let worker_count = samples
+        .first()
+        .map(|sample| sample.dispatches_by_worker.len())
+        .ok_or("work-stealing scenario produced no samples")?;
+    let mut dispatches_by_worker_total = vec![0_u64; worker_count];
+    for sample in samples {
+        for (total, dispatches) in dispatches_by_worker_total
+            .iter_mut()
+            .zip(&sample.dispatches_by_worker)
+        {
+            *total = total.saturating_add(*dispatches);
+        }
+    }
+    if dispatches_by_worker_total.iter().any(|count| *count == 0) {
+        return Err(format!(
+            "{name}: at least one worker made no progress across {} repetitions; aggregate dispatches_by_worker={dispatches_by_worker_total:?}",
+            samples.len()
+        )
+        .into());
+    }
     println!(
-        "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures}",
+        "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures} dispatches_by_worker_across_repeats={dispatches_by_worker_total:?}",
         elapsed.len(),
         elapsed[elapsed.len() / 2].as_nanos(),
         elapsed[p95].as_nanos(),
         elapsed[p99].as_nanos(),
         elapsed[elapsed.len() - 1].as_nanos()
     );
+    Ok(())
 }
