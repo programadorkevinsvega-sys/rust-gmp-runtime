@@ -1337,11 +1337,6 @@ jobs:
           retention-days: 90
 
   paired-comparison-gate:
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
     name: Verify all paired comparison cells
     needs: [paired-comparison, changes, prepare-release]
     if: always() && needs.changes.outputs.code == 'true'
@@ -1606,11 +1601,6 @@ jobs:
           retention-days: 90
 
   scheduler-cardinality-gate:
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
     name: Verify all 45 cardinality samples
     needs: [scheduler-cardinality, changes, prepare-release]
     if: always() && needs.changes.outputs.code == 'true'
