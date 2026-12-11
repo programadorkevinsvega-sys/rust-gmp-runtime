@@ -40,9 +40,9 @@ pub(super) fn run_scenario(
                 let mut item = WorkItem::new(routine, move || {
                     let mut checksum = 0_u64;
                     for iteration in 0..TASK_WORK_ITERATIONS {
-                        checksum = checksum.wrapping_add(
-                            iteration.wrapping_mul(0x9e37_79b9_7f4a_7c15),
-                        );
+                        let iteration = std::hint::black_box(iteration);
+                        checksum =
+                            checksum.wrapping_add(iteration.wrapping_mul(0x9e37_79b9_7f4a_7c15));
                     }
                     std::hint::black_box(checksum);
                     counter.fetch_add(1, Ordering::Relaxed);
@@ -61,7 +61,7 @@ pub(super) fn run_scenario(
         }
         let duration = started.elapsed();
         let after = scheduler.metrics_snapshot()?;
-        let after_workers = scheduler.worker_snapshots()?;
+        let after_workers = scheduler.worker_snapshots();
         let observed = executed.load(Ordering::Relaxed);
         println!(
             "work_stealing workload scenario={name} sample={sample} iterations_per_task={TASK_WORK_ITERATIONS}"
@@ -74,7 +74,7 @@ pub(super) fn run_scenario(
             observed,
             after: &after,
             before: &before,
-            after_workers: &after_workers,
+            after_workers: &after_workers?,
             before_workers: &before_workers,
         })?);
     }
