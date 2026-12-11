@@ -62,7 +62,7 @@ impl MachineWorkerWorkSource for StealingWorkSource {
         output: &mut VecDeque<WorkItem>,
         limit: usize,
     ) -> Result<usize, MachineError> {
-        if machine_id != self.owner || source != WorkerQueueSource::ProcessorLocal {
+        if machine_id != self.owner || source != WorkerQueueSource::Global {
             return Ok(0);
         }
         let mut items = self.lock(machine_id, &self.items)?;
