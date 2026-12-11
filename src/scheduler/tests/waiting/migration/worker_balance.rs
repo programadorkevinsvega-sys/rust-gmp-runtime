@@ -39,12 +39,16 @@ pub(super) fn report_and_assert(
     let steal_attempts = workers
         .iter()
         .zip(initial_workers)
-        .map(|(after, before)| after.steal_attempts.saturating_sub(before.steal_attempts))
+        .map(|(after, before)| {
+            after.steal_attempts.saturating_sub(before.steal_attempts)
+        })
         .collect::<Vec<_>>();
     let steal_successes = workers
         .iter()
         .zip(initial_workers)
-        .map(|(after, before)| after.steal_successes.saturating_sub(before.steal_successes))
+        .map(|(after, before)| {
+            after.steal_successes.saturating_sub(before.steal_successes)
+        })
         .collect::<Vec<_>>();
     let stolen_items = workers
         .iter()
