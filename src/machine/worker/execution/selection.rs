@@ -48,12 +48,14 @@ pub(super) fn take_next_task(
 ) -> Result<Option<WorkItem>, MachineError> {
     if state.stopping {
         local.reclaim_stealable();
+        control.record_runqueue_depth(local.depth());
     }
     if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
         return Ok(Some(task));
     }
     if injector.drain(local, SOURCE_BATCH_SIZE) > 0 {
         control.record_injector_batch();
+        control.record_runqueue_depth(local.depth());
         if let Some(task) =
             pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
         {
@@ -75,6 +77,7 @@ pub(super) fn take_next_task(
                 SOURCE_BATCH_SIZE,
             )?;
             if filled > 0 {
+                control.record_runqueue_depth(local.depth());
                 if queue_source == WorkerQueueSource::Continuation
                     && !state.stopping
                     && wake_signals.len() > 1
@@ -107,6 +110,7 @@ pub(super) fn take_next_task(
         if let Some((task, has_more, stolen_items)) = local.steal_batch(&stealers[victim]) {
             control.record_steal_success();
             control.record_stolen_work_items(stolen_items as u64);
+            control.record_runqueue_depth(local.depth());
             state.steal_cursor = (victim + 1) % count;
             state.retry_steal |= has_more;
             return Ok(Some(task));
@@ -123,6 +127,7 @@ pub(super) fn take_next_task(
     state.retry_steal = false;
     state.owner_retry_deferred = false;
     local.reclaim_stealable();
+    control.record_runqueue_depth(local.depth());
     if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
         return Ok(Some(task));
     }
@@ -147,6 +152,7 @@ fn pop_owner_and_offer(
             state.retry_steal |= offered > 0 || !notified;
         }
     }
+    control.record_runqueue_depth(local.depth());
     Ok(Some(task))
 }
 
