@@ -6,14 +6,13 @@ use super::MachineManager;
 
 impl MachineManager {
     /// Publishes an unclaimed WorkItem through a rotating worker-owned ingress shard.
-    pub(crate) fn publish_work_item(
-        &self,
-        item: WorkItem,
-    ) -> Result<(), (MachineError, WorkItem)> {
+    pub(crate) fn publish_work_item(&self, item: WorkItem) -> Result<(), (MachineError, WorkItem)> {
         if self.workers.is_empty() {
             return Err((MachineError::EmptyWorkerSet, item));
         }
-        let start = self.next_dispatcher.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        let start = self
+            .next_dispatcher
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             % self.workers.len();
         let mut pending = item;
         let mut last_error = None;
@@ -47,7 +46,9 @@ impl MachineManager {
 
     /// Returns the aggregate worker-ingress depth without double-counting shared shards.
     pub(crate) fn injected_work_len(&self) -> usize {
-        self.workers.first().map_or(0, |worker| worker.injected_work_len())
+        self.workers
+            .first()
+            .map_or(0, |worker| worker.injected_work_len())
     }
 
     /// Drains ingress shards after admission closes and workers are quiescent.
