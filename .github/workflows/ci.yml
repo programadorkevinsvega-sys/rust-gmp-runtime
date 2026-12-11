@@ -1411,7 +1411,7 @@ jobs:
           ' "$allowed")"
           echo "list=$selected" >> "$GITHUB_OUTPUT"
           {
-            echo "commit=$GITHUB_SHA"
+            echo "commit=$CANDIDATE_SHA"
             echo "repeat=${{ matrix.repeat }}"
             echo "benchmark=${{ matrix.benchmark }}"
             echo "rustc=$(rustc --version)"
@@ -1425,7 +1425,7 @@ jobs:
       - name: Run isolated diagnostic benchmark
         shell: bash
         env:
-          GIT_COMMIT: ${{ github.sha }}
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           CPU_SET="${{ steps.cpus.outputs.list }}"
@@ -1476,7 +1476,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: diagnostic-${{ matrix.benchmark }}-${{ github.sha }}-repeat-${{ matrix.repeat }}
+          name: diagnostic-${{ matrix.benchmark }}-${{ github.event.pull_request.head.sha || github.sha }}-repeat-${{ matrix.repeat }}
           path: |
             diagnostic-environment.txt
             diagnostic-raw.txt
@@ -1719,7 +1719,7 @@ jobs:
           summaries="$(grep -c '^scheduler summary ' scheduler-benchmark-hosted-raw.txt)"
           [[ "$samples" = 90 ]] || { echo "::error::Expected 90 measured samples, found $samples."; exit 1; }
           [[ "$summaries" = 9 ]] || { echo "::error::Expected 9 configuration summaries, found $summaries."; exit 1; }
-          grep -q "commit=$GITHUB_SHA" scheduler-benchmark-hosted-raw.txt || {
+          grep -q "commit=$CANDIDATE_SHA" scheduler-benchmark-hosted-raw.txt || {
             echo "::error::Benchmark metadata does not identify the dispatched commit."
             exit 1
           }
@@ -1728,7 +1728,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
-          name: f5-4-github-hosted-scheduler-${{ github.sha }}
+          name: f5-4-github-hosted-scheduler-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             hosted-benchmark-environment.txt
             scheduler-benchmark-hosted-raw.txt
