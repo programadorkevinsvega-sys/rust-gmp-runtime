@@ -63,9 +63,30 @@ jobs:
           done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
+  actionlint:
+    name: Validate every GitHub Actions workflow with actionlint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install and run pinned actionlint 1.7.12
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=/tmp/actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" -C /tmp actionlint
+          /tmp/actionlint .github/workflows/*.yml
+
   prepare-release:
     name: Prepare and publish verified optimized Rust executables
-    needs: changes
+    needs: [changes, actionlint]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -1195,15 +1216,6 @@ jobs:
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: .prepared
-      - name: Validate workflow syntax with pinned actionlint
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive=/tmp/actionlint_1.7.12_linux_amd64.tar.gz
-          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
-          tar -xzf "$archive" -C /tmp actionlint
-          /tmp/actionlint .github/workflows/*.yml
       - name: Inspect workflow definitions and reject compilation bypasses
         run: python3 scripts/audit-ci-orchestration.py
 
