@@ -63,16 +63,34 @@ pub(super) fn take_next_task(
     if !state.stopping && !local.is_stealable_empty() {
         return Ok(None);
     }
-    if injector.drain(local, SOURCE_BATCH_SIZE) > 0 {
-        control.record_injector_batch();
-        control.record_runqueue_depth(local.depth());
-        if let Some(task) =
-            pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
-        {
-            return Ok(Some(task));
+    let injector_quota = if state.stopping {
+        SOURCE_BATCH_SIZE
+    } else if let Some(source) = work_source {
+        source.reserve_worker_batch(state.worker_id, SOURCE_BATCH_SIZE)?
+    } else {
+        SOURCE_BATCH_SIZE
+    };
+    if injector_quota > 0 {
+        let drained = injector.drain(local, injector_quota);
+        if let Some(source) = work_source.filter(|_| !state.stopping) {
+            source.finish_worker_batch(
+                state.worker_id,
+                injector_quota,
+                drained,
+                drained,
+            )?;
         }
-        if !state.stopping && !local.is_stealable_empty() {
-            return Ok(None);
+        if drained > 0 {
+            control.record_injector_batch();
+            control.record_runqueue_depth(local.depth());
+            if let Some(task) =
+                pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
+            {
+                return Ok(Some(task));
+            }
+            if !state.stopping && !local.is_stealable_empty() {
+                return Ok(None);
+            }
         }
     }
     if let Some(source) = work_source {
