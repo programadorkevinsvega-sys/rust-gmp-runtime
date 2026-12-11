@@ -53,7 +53,7 @@ impl WorkerRunQueue {
     pub(super) fn steal_batch(
         &mut self,
         victim: &Arc<Mutex<VecDeque<WorkItem>>>,
-    ) -> Option<(WorkItem, bool)> {
+    ) -> Option<(WorkItem, bool, usize)> {
         let mut guard = victim.lock().unwrap_or_else(PoisonError::into_inner);
         let available = guard.len();
         if available == 0 {
@@ -68,7 +68,7 @@ impl WorkerRunQueue {
                 None => break,
             }
         }
-        first.map(|item| (item, !guard.is_empty()))
+        first.map(|item| (item, !guard.is_empty(), batch_size))
     }
 
     pub(super) fn offer_stealable(&mut self) -> usize {
