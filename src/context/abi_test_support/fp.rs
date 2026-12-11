@@ -103,15 +103,39 @@ pub(crate) fn set_test_rounding_toward_zero() -> (u16, u32) {
     let mut x87 = 0_u16;
     let mut mxcsr = 0_u32;
     // SAFETY: Writes one fixed-size value to a valid local.
-    unsafe { asm!("fnstcw [{pointer}]", pointer = in(reg) &mut x87, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "fnstcw [{pointer}]",
+            pointer = in(reg) &mut x87,
+            options(nostack, preserves_flags)
+        );
+    }
     // SAFETY: Writes one fixed-size value to a valid local.
-    unsafe { asm!("stmxcsr [{pointer}]", pointer = in(reg) &mut mxcsr, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "stmxcsr [{pointer}]",
+            pointer = in(reg) &mut mxcsr,
+            options(nostack, preserves_flags)
+        );
+    }
     let expected_x87 = (x87 & !0x0c00) | 0x0c00;
     let expected_mxcsr = (mxcsr & !0x6000) | 0x6000;
     // SAFETY: Valid x87 control word derived from the current CPU state.
-    unsafe { asm!("fldcw [{pointer}]", pointer = in(reg) &expected_x87, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "fldcw [{pointer}]",
+            pointer = in(reg) &expected_x87,
+            options(nostack, preserves_flags)
+        );
+    }
     // SAFETY: Valid MXCSR control word derived from the current CPU state.
-    unsafe { asm!("ldmxcsr [{pointer}]", pointer = in(reg) &expected_mxcsr, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "ldmxcsr [{pointer}]",
+            pointer = in(reg) &expected_mxcsr,
+            options(nostack, preserves_flags)
+        );
+    }
     (expected_x87, expected_mxcsr)
 }
 
