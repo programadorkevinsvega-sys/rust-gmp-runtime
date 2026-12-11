@@ -30,17 +30,15 @@ impl Scheduler {
             .continuations
             .len()
             .map_err(SchedulerError::Synchronization)?;
-        self.processors.iter().try_fold(
-            injection
-                .saturating_add(global)
-                .saturating_add(continuations),
-            |total, processor| {
-                let local = processor
-                    .local_queue_len()
-                    .map_err(SchedulerError::Processor)?;
-                Ok(total.saturating_add(local))
-            },
-        )
+        let worker_ingress = self
+            .runtime
+            .read()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .injected_work_len();
+        Ok(injection
+            .saturating_add(worker_ingress)
+            .saturating_add(global)
+            .saturating_add(continuations))
     }
 
     /// Returns cumulative scheduler counters and a point-in-time queue/worker snapshot.
