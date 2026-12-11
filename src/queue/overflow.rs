@@ -13,6 +13,8 @@ pub enum QueueError {
     UnknownProcessor(usize),
     /// Queue capacity was configured as zero.
     InvalidCapacity,
+    /// No worker accepted the work item for publication.
+    WorkerUnavailable(String),
     /// The queue has reached its configured capacity.
     Full {
         /// Configured maximum number of entries.
@@ -42,6 +44,7 @@ impl fmt::Display for QueueError {
             Self::AdmissionClosed => f.write_str("queue admission is closed"),
             Self::UnknownProcessor(index) => write!(f, "unknown Processor index {index}"),
             Self::InvalidCapacity => f.write_str("queue capacity must be non-zero"),
+            Self::WorkerUnavailable(message) => write!(f, "worker publication failed: {message}"),
             Self::Full { capacity } => write!(f, "queue is full (capacity {capacity})"),
             Self::DuplicateRoutine(id) => write!(f, "routine {} is already queued", id.get()),
             Self::RoutineNotRunnable { routine_id, state } => {
