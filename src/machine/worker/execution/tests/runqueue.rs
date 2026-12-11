@@ -161,39 +161,3 @@ fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dy
     }
     Ok(())
 }
-
-#[test]
-fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn std::error::Error>>
-{
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let mut peer = WorkerRunQueue::new();
-    for _ in 0..8 {
-        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
-        routine.publish()?;
-        peer.push_owner(WorkItem::without_payload(routine));
-    }
-    assert_eq!(peer.offer_stealable(), 4);
-    let stealers = vec![peer.stealer(), peer.stealer()];
-    let mut local = WorkerRunQueue::new();
-    let mut selection_state =
-        selection::WorkerSelectionState::new(MachineId::new(1), stealers.len());
-    let control = WorkerControl::new(MachineId::new(1));
-    let stolen = selection::take_next_task(
-        &mut selection_state,
-        &mut local,
-        &WorkerInjector::new(),
-        None,
-        &stealers,
-        &control,
-        &[],
-    )?
-    .ok_or_else(|| io::Error::other("worker failed to steal a peer batch"))?;
-
-    assert!(local.pop_owner().is_some());
-    assert!(selection_state.retry_steal);
-    assert_eq!(control.snapshot()?.steal_attempts, 1);
-    assert_eq!(control.snapshot()?.steal_successes, 1);
-    assert_eq!(control.snapshot()?.steal_failures, 0);
-    drop(stolen);
-    Ok(())
-}

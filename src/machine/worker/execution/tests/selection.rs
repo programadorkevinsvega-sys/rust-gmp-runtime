@@ -51,6 +51,77 @@ fn worker_selection_steals_one_task_from_a_peer_runqueue() -> Result<(), Box<dyn
 }
 
 #[test]
+fn worker_reschedules_when_its_stealable_batch_remains() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let controls = crate::machine::worker::Worker::create_controls(2);
+    let (wake_channels, wake_signals) =
+        crate::machine::worker::Worker::create_wake_channels(&controls);
+    let mut local = WorkerRunQueue::new();
+    for _ in 0..3 {
+        local.push_owner(WorkItem::without_payload(Routine::new(
+            &stacks,
+            RoutineMetadata::new(),
+        )?));
+    }
+    let mut peer = WorkerRunQueue::new();
+    for _ in 0..2 {
+        peer.push_owner(WorkItem::without_payload(Routine::new(
+            &stacks,
+            RoutineMetadata::new(),
+        )?));
+    }
+    assert_eq!(peer.offer_stealable(), 1);
+    let stealers = vec![local.stealer(), peer.stealer()];
+    let injector = WorkerInjector::new();
+    let mut state = selection::WorkerSelectionState::new(MachineId::new(0), stealers.len());
+    let first = selection::take_next_task(
+        &mut state,
+        &mut local,
+        &injector,
+        None,
+        &stealers,
+        &controls[0],
+        &wake_signals,
+    )?;
+    assert!(first.is_some());
+    let second = selection::take_next_task(
+        &mut state,
+        &mut local,
+        &injector,
+        None,
+        &stealers,
+        &controls[0],
+        &wake_signals,
+    )?;
+    assert!(second.is_some());
+    let third = selection::take_next_task(
+        &mut state,
+        &mut local,
+        &injector,
+        None,
+        &stealers,
+        &controls[0],
+        &wake_signals,
+    )?;
+    assert!(third.is_some());
+    assert!(local.is_owner_empty());
+    assert_eq!(
+        local
+            .stealer()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len(),
+        1
+    );
+    assert!(
+        state.retry_steal,
+        "stealing from a peer must preserve the owner's pending retry"
+    );
+    drop(wake_channels);
+    Ok(())
+}
+
+#[test]
 fn worker_selects_scheduler_work_source_before_stealing() -> Result<(), Box<dyn std::error::Error>>
 {
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;

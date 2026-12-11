@@ -15,6 +15,8 @@ use std::thread;
 
 #[path = "tests/runqueue.rs"]
 mod runqueue;
+#[path = "tests/runqueue_capacity_stealing.rs"]
+mod runqueue_capacity_stealing;
 #[path = "tests/selection.rs"]
 mod selection_tests;
 

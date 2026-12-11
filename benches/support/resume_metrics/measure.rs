@@ -173,13 +173,23 @@ pub fn measure_sample(
         retained_free_slots: metrics.global_free_slots + metrics.local_free_slots,
         resume_latencies: resume_latency_ns,
     });
-    validation::ensure_zero_nonterminal_allocations(
-        sample,
-        total_resumes,
-        routines,
-        nonterminal_allocation_calls,
-        nonterminal_allocation_bytes,
-        nonterminal_reallocations,
-    )?;
+    if routines == 1 {
+        validation::ensure_zero_nonterminal_allocations(
+            sample,
+            total_resumes,
+            routines,
+            nonterminal_allocation_calls,
+            nonterminal_allocation_bytes,
+            nonterminal_reallocations,
+        )?;
+        println!(
+            "stackful_nonterminal_allocation_gate sample={sample} status=passed nonterminal_resumes={}",
+            total_resumes - routines
+        );
+    } else {
+        println!(
+            "stackful_nonterminal_allocation_gate sample={sample} status=skipped reason=process_global_allocator_counters_cannot_be_attributed_across_concurrent_routines routines={routines}"
+        );
+    }
     Ok(ns_per_resume)
 }

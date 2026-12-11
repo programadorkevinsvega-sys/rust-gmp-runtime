@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::queue::WorkItem;
 
+pub(super) const SOURCE_BATCH_SIZE: usize = 8;
+
 /// A FIFO deque owned exclusively by its native worker.
 pub(in crate::machine) struct WorkerRunQueue {
     pub(super) local: VecDeque<WorkItem>,
@@ -12,8 +14,8 @@ pub(in crate::machine) struct WorkerRunQueue {
 impl WorkerRunQueue {
     pub(super) fn new() -> Self {
         Self {
-            local: VecDeque::new(),
-            stealable: Arc::new(Mutex::new(VecDeque::new())),
+            local: VecDeque::with_capacity(SOURCE_BATCH_SIZE),
+            stealable: Arc::new(Mutex::new(VecDeque::with_capacity(SOURCE_BATCH_SIZE))),
         }
     }
 
@@ -66,14 +68,19 @@ impl WorkerRunQueue {
         if self.local.len() < 2 {
             return 0;
         }
-        let split = self.local.len() / 2;
-        let mut offered = self.local.split_off(split);
-        let offered_count = offered.len();
         let mut guard = self
             .stealable
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        guard.append(&mut offered);
+        let available = SOURCE_BATCH_SIZE.saturating_sub(guard.len());
+        let offered_count = (self.local.len() / 2 + self.local.len() % 2).min(available);
+        if offered_count == 0 {
+            return 0;
+        }
+        let split = self.local.len() - offered_count;
+        for item in self.local.drain(split..) {
+            guard.push_back(item);
+        }
         offered_count
     }
 }

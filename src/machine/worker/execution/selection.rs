@@ -4,13 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use super::super::control::WorkerControl;
 use super::super::dispatch::{WorkerCommand, WorkerWakeSignal};
-use super::super::runqueue::{WorkerInjector, WorkerRunQueue};
+use super::super::runqueue::{SOURCE_BATCH_SIZE, WorkerInjector, WorkerRunQueue};
 use super::MachineWorkerWorkSource;
 use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
-
-const SOURCE_BATCH_SIZE: usize = 8;
 
 pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
@@ -56,7 +54,8 @@ pub(super) fn take_next_task(
         if !state.stopping && wake_signals.len() > 1 {
             let offered = local.offer_stealable();
             if offered > 0 {
-                state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
+                let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
+                state.retry_steal |= offered > 0 || !notified;
             }
         }
         if let Some(task) =
@@ -83,7 +82,8 @@ pub(super) fn take_next_task(
                 if !state.stopping && wake_signals.len() > 1 {
                     let offered = local.offer_stealable();
                     if offered > 0 {
-                        state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
+                        let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
+                        state.retry_steal |= offered > 0 || !notified;
                     }
                 }
                 if let Some(task) =
@@ -107,7 +107,7 @@ pub(super) fn take_next_task(
         if let Some((task, has_more)) = local.steal_batch(&stealers[victim]) {
             control.record_steal_success();
             state.steal_cursor = (victim + 1) % count;
-            state.retry_steal = has_more;
+            state.retry_steal |= has_more;
             return Ok(Some(task));
         }
         control.record_steal_failure();
@@ -132,8 +132,12 @@ fn pop_owner_and_offer(
         return Ok(None);
     };
     control.record_local_pop();
-    if allow_steal_offer && wake_signals.len() > 1 && local.offer_stealable() > 0 {
-        state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
+    if allow_steal_offer && wake_signals.len() > 1 {
+        let offered = local.offer_stealable();
+        if offered > 0 {
+            let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
+            state.retry_steal |= offered > 0 || !notified;
+        }
     }
     Ok(Some(task))
 }

@@ -35,12 +35,31 @@ fn main() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "allocation-instrumentation")]
     rust_gmp_runtime::metrics::allocation_instrumentation::configure(WORKERS)
         .map_err(std::io::Error::other)?;
-    let routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
+    let logical_routines = std::env::var("RUST_GMP_YIELD_RESUME_ROUTINES")
         .map(|value| value.parse::<usize>())
         .unwrap_or(Ok(DEFAULT_ROUTINES))?;
-    if !(1..=MAX_ROUTINES).contains(&routines) {
+    if !(1..=MAX_ROUTINES).contains(&logical_routines) {
         return Err(format!("routine count must be in 1..={MAX_ROUTINES}").into());
     }
+    let serial = match std::env::var("RUST_GMP_YIELD_RESUME_SERIAL") {
+        Ok(value) if value == "1" => true,
+        Ok(value) if value == "0" => false,
+        Ok(value) => {
+            return Err(format!("RUST_GMP_YIELD_RESUME_SERIAL must be 0 or 1, got {value}").into());
+        }
+        Err(std::env::VarError::NotPresent) => false,
+        Err(error) => return Err(format!("could not read serial mode: {error}").into()),
+    };
+    let (routines, yields_per_routine) = if serial {
+        (
+            1,
+            logical_routines
+                .checked_mul(YIELDS_PER_ROUTINE)
+                .ok_or("serial resume count overflows usize")?,
+        )
+    } else {
+        (logical_routines, YIELDS_PER_ROUTINE)
+    };
 
     let samples = std::env::var("RUST_GMP_BENCH_SAMPLES")
         .map(|value| value.parse::<usize>())
@@ -50,7 +69,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     println!(
-        "stackful_yield_resume arch={} os={} workers={WORKERS} routines={routines} yields_per_routine={YIELDS_PER_ROUTINE} stack_bytes={STACK_BYTES} samples={samples} workload=production_scheduler_resume",
+        "stackful_yield_resume arch={} os={} workers={WORKERS} routines={routines} logical_routines={logical_routines} yields_per_routine={yields_per_routine} serial={serial} stack_bytes={STACK_BYTES} samples={samples} workload=production_scheduler_resume",
         std::env::consts::ARCH,
         std::env::consts::OS
     );
@@ -91,9 +110,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         for _ in 0..routines {
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
             routine.publish()?;
-            let mut item = WorkItem::new(routine, || {
+            let mut item = WorkItem::new(routine, move || {
                 ROUTINES_STARTED.fetch_add(1, Ordering::Relaxed);
-                for _ in 0..YIELDS_PER_ROUTINE {
+                for _ in 0..yields_per_routine {
                     if ExecutionPermit::yield_current().is_err() {
                         std::process::abort();
                     }
@@ -121,7 +140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             completions,
             routines,
             sample,
-            YIELDS_PER_ROUTINE,
+            yields_per_routine,
             baseline,
         )?;
         ns_per_resume.push(ns_per_resume_sample);

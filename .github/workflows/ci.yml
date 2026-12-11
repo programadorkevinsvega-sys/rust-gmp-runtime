@@ -406,6 +406,7 @@ jobs:
             echo "measurement=allocation_calls_without_byte_counting"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
+            echo "resume_mode=serial_single_continuation"
             echo "samples=3"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
@@ -418,6 +419,7 @@ jobs:
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
           RUST_GMP_BENCH_SAMPLES: "3"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
@@ -427,6 +429,7 @@ jobs:
             echo "backend=GoInspired"
             echo "measurement=allocation_calls_without_byte_counting"
             echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "resume_mode=serial_single_continuation"
             echo "samples=$RUST_GMP_BENCH_SAMPLES"
             rustc --version
             uname -srmo
@@ -468,6 +471,7 @@ jobs:
             echo "measurement=allocation_calls_and_bytes_with_worker_stage_attribution"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=1024"
+            echo "resume_mode=serial_single_continuation"
             echo "sample=${{ matrix.sample }}"
             echo "samples_per_process=1"
             echo "rustc=$(rustc --version)"
@@ -483,12 +487,14 @@ jobs:
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
           RUST_GMP_BENCH_SAMPLES: "1"
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
           echo "candidate_commit=$GIT_COMMIT" | tee -a stackful-allocation-bytes-environment.txt
+          echo "resume_mode=serial_single_continuation" | tee -a stackful-allocation-bytes-environment.txt
           echo "sample=${{ matrix.sample }}" | tee -a stackful-allocation-bytes-environment.txt
           cargo bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-bytes.txt
       - name: Preserve allocation byte counting evidence
@@ -521,6 +527,7 @@ jobs:
             echo "measurement=allocation_backtraces_with_worker_stage_attribution"
             echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "routines=128"
+            echo "resume_mode=serial_single_continuation"
             echo "samples=3"
             echo "rustc=$(rustc --version)"
             echo "kernel=$(uname -srmo)"
@@ -533,6 +540,7 @@ jobs:
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
           RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
           RUST_GMP_BENCH_SAMPLES: "3"
           RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
           RUST_GMP_TRACE_ALLOCATIONS: "1"
@@ -546,6 +554,7 @@ jobs:
             echo "backend=GoInspired"
             echo "measurement=allocation_backtraces_with_calls_and_bytes"
             echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "resume_mode=serial_single_continuation"
             echo "samples=$RUST_GMP_BENCH_SAMPLES"
             rustc --version
             uname -srmo
