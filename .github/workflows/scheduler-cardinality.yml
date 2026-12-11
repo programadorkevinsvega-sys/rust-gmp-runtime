@@ -1,16 +1,7 @@
 name: Scheduler cardinality scale audit
 
 on:
-  pull_request:
-    paths:
-      - "benches/scheduler/*.rs"
-      - "benches/scheduler/**/*.rs"
-      - "benches/scheduler.rs"
-      - "src/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/scheduler-cardinality.yml"
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,12 +21,19 @@ jobs:
       matrix:
         cardinality: [1000, 10000, 100000, 500000, 1000000]
         workers: [1, 2, 4]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact candidate commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
 
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -93,7 +91,7 @@ jobs:
           set -euo pipefail
           CPU_SET="${{ steps.cpus.outputs.list }}"
           raw="scheduler-cardinality-${{ matrix.cardinality }}-workers-${{ matrix.workers }}.txt"
-          taskset -c "$CPU_SET" cargo bench --bench scheduler 2>&1 | tee "$raw"
+          taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee "$raw"
           test "$(grep -c '^scheduler sample ' "$raw")" -eq 3
           test "$(grep -c '^scheduler summary ' "$raw")" -eq 1
           grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$raw"
@@ -121,7 +119,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Require all 15 cardinality-worker cells
         env:
           MATRIX_RESULT: ${{ needs.scheduler-cardinality.result }}
