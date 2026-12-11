@@ -36,21 +36,23 @@ impl MachineManager {
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
     ) -> Result<Self, MachineError> {
-        Self::start_internal(worker_count, bootstrap, None)
+        Self::start_internal(worker_count, bootstrap, None, usize::MAX)
     }
 
     pub(crate) fn start_with_work_source(
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         work_source: Arc<dyn MachineWorkerWorkSource>,
+        injector_capacity: usize,
     ) -> Result<Self, MachineError> {
-        Self::start_internal(worker_count, bootstrap, Some(work_source))
+        Self::start_internal(worker_count, bootstrap, Some(work_source), injector_capacity)
     }
 
     fn start_internal(
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
         work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
+        injector_capacity: usize,
     ) -> Result<Self, MachineError> {
         if worker_count == 0 {
             return Err(MachineError::EmptyWorkerSet);
@@ -61,7 +63,7 @@ impl MachineManager {
         };
         let queues = Worker::create_runqueues(worker_count);
         let topology = Worker::create_topology(&queues);
-        let injectors = Worker::create_injectors(worker_count);
+        let injectors = Worker::create_injectors(worker_count, injector_capacity);
         let controls = Worker::create_controls(worker_count);
         let (wake_channels, wake_signals) = Worker::create_wake_channels(&controls);
         for (index, ((queue, channel), control)) in queues
