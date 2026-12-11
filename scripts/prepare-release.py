@@ -116,6 +116,8 @@ def main():
     shutil.copytree(ROOT / "target" / "release" / "doc", OUT / "docs", dirs_exist_ok=True)
     run_build("test","default")
     run_build("test","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
+    for feature in ("allocation-instrumentation","scheduler-instrumentation","allocator-benchmark"):
+        run_build("test",feature,(feature,))
     run_build("bench","default")
     run_build("bench","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     for feature in ("allocation-instrumentation","scheduler-instrumentation","allocator-benchmark"):
