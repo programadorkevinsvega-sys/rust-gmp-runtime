@@ -78,6 +78,8 @@ jobs:
         with:
           toolchain: 1.85.0
           components: rustfmt, clippy
+      - name: Validate preparation and consumer scripts
+        run: python3 -m py_compile scripts/prepare-release.py scripts/run-prepared.py scripts/audit-ci-orchestration.py
       - name: Build all release variants and write manifest/checksums
         env:
           CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
