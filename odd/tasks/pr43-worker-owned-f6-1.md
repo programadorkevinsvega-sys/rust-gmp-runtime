@@ -407,3 +407,17 @@ Esta sección es un criterio de aceptación de F6.1, no una descripción aspirac
 - No reducir umbrales, relajar escenarios, forzar destinos ni cambiar la carga para convertir un fallo en verde. Si la distribución natural no alcanza los criterios, corregir la implementación y repetir la matriz completa.
 - Cada reporte debe incluir SHA, configuración, número de workers, carga ofrecida, muestras crudas, métricas por worker y resultados de cada repetición. Los tests deben fallar ante falta de progreso, starvation, pérdida/duplicación de trabajo o corrupción del contexto.
 - Estos gates permanecen abiertos hasta que CI produzca y se auditen los artefactos de todos los escenarios; compilación o CI parcialmente verde no es evidencia suficiente.
+
+
+### Instrumentación implementada para auditar estos gates
+
+La instrumentación de F6.1 debe exponer y los benchmarks deben reportar:
+
+- `dispatches_by_worker` y `execution_time_ns_by_worker`, midiendo tiempo dentro de la ejecución de cada slice de rutina.
+- `steal_attempts`, `steal_successes`, `steal_failures` y `stolen_work_items`. Un steal exitoso cuenta una operación; `stolen_work_items` cuenta cada elemento transferido en el lote.
+- Matriz `migration_matrix_destination_by_origin`: cada fila es el worker destino y cada columna el worker que ejecutó la continuación inmediatamente antes. La identidad de origen se conserva en `WorkItem` desde yield/wait hasta el dispatch de reanudación; no se reconstruye a partir del worker que publica el wakeup.
+- `runqueue_depth_by_worker`, `runqueue_high_watermark_by_worker` y muestras temporales `queue_depth_timeline_ns_by_worker`, separadas de las colas Processor-local, globales e Injector.
+
+La prueba stackful de migración compara la secuencia real de threads que ejecutaron una misma rutina con la matriz origen→destino. Debe comprobar además que el stack local conserva su dirección, la rutina termina en estado Dead y el total de migraciones coincide exactamente con los contadores por worker.
+
+Los escenarios de benchmark equilibrado, 90/10 y 100/0 deben demostrar progreso de todos los workers; si alguno no ejecuta trabajo bajo backlog robable, el escenario falla. Los resultados no se consideran aceptados hasta que CI compile, formatee y ejecute estos cambios y produzca los artefactos correspondientes.
