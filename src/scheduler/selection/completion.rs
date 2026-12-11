@@ -1,6 +1,6 @@
 use super::super::SchedulerShared;
 
-use crate::machine::{DispatchEvent, RoutineJoinError, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, MachineId, RoutineJoinError, RoutineJoinHandle};
 use crate::queue::{WorkCompletionSender, WorkItem, WorkItemError};
 use crate::routine::RoutineState;
 
@@ -16,9 +16,11 @@ impl SchedulerShared {
             crate::metrics::allocation_instrumentation::AllocationStage::ContinuationPublication,
         );
         let routine_id = join.routine_id();
+        let last_machine_id = MachineId::new(worker_index);
         match join.recv_event() {
             Ok(DispatchEvent::Yielded(routine, sender)) => {
-                let continuation = WorkItem::from_continuation(routine, completion);
+                let continuation =
+                    WorkItem::from_continuation(routine, completion, last_machine_id);
                 if let Err((item, sender, join)) =
                     self.enqueue_continuation(worker_index, continuation, sender, join)
                 {
@@ -59,7 +61,8 @@ impl SchedulerShared {
             Ok(DispatchEvent::Waiting(routine, sender)) => {
                 let id = routine.id();
                 self.release_continuation_claim(id);
-                let item = WorkItem::from_continuation(routine.clone(), completion);
+                let item =
+                    WorkItem::from_continuation(routine.clone(), completion, last_machine_id);
                 match routine.state() {
                     Ok(RoutineState::Runnable) => {
                         self.publish_awakened(worker_index, item, sender, join);
