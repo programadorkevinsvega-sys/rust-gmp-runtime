@@ -44,7 +44,6 @@ pub(super) fn take_next_task(
     control: &WorkerControl,
     wake_signals: &[WorkerWakeSignal],
 ) -> Result<Option<WorkItem>, MachineError> {
-    let mut deferred_to_peers = false;
     if state.stopping {
         local.reclaim_stealable();
     }
@@ -53,14 +52,6 @@ pub(super) fn take_next_task(
     }
     if injector.drain(local, SOURCE_BATCH_SIZE) > 0 {
         control.record_injector_batch();
-        if !state.stopping && wake_signals.len() > 1 {
-            let offered = local.offer_stealable();
-            if offered > 0 {
-                let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
-                state.retry_steal |= offered > 0 || !notified;
-                deferred_to_peers = true;
-            }
-        }
         if let Some(task) =
             pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
         {
@@ -82,14 +73,6 @@ pub(super) fn take_next_task(
                 SOURCE_BATCH_SIZE,
             )? > 0
             {
-                if !state.stopping && wake_signals.len() > 1 {
-                    let offered = local.offer_stealable();
-                    if offered > 0 {
-                        let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
-                        state.retry_steal |= offered > 0 || !notified;
-                        deferred_to_peers = true;
-                    }
-                }
                 if let Some(task) =
                     pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
                 {
@@ -117,13 +100,8 @@ pub(super) fn take_next_task(
         control.record_steal_failure();
     }
     state.steal_cursor = (state.steal_cursor + 1) % count;
-    if (deferred_to_peers || state.retry_steal) && !local.is_stealable_empty() {
-        state.retry_steal = true;
-        if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, true)? {
-            return Ok(Some(task));
-        }
-        return Ok(None);
-    }
+    // Give peers one stealing pass, then reclaim work still queued locally.
+    // An idle owner must not park waiting for a peer that may be busy.
     state.retry_steal = false;
     local.reclaim_stealable();
     if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, true)? {
