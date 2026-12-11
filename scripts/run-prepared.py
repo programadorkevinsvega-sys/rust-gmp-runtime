@@ -99,7 +99,9 @@ if kind=="test":
   a=args[i]
   if a in skip: i+=1;continue
   if a in ("--features","--test","--bench"): i+=2;continue
-  if a=="--": test_args=args[i+1:];break
+  if a=="--":
+   test_args.extend(args[i+1:])
+   break
   if not a.startswith("-"): test_args.append(a)
   i+=1
 else:
