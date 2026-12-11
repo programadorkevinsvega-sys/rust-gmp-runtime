@@ -64,6 +64,11 @@ impl WorkerControl {
         Ok(!self.accepting.load(Ordering::Acquire))
     }
 
+    pub(in crate::machine::worker) fn is_idle(&self) -> Result<bool, MachineError> {
+        let status = self.lock()?;
+        Ok(matches!(status.state, MachineState::Idle))
+    }
+
     pub(in crate::machine::worker) fn request_stop(&self) -> Result<bool, MachineError> {
         self.accepting.store(false, Ordering::Release);
         let mut status = match self.status.lock() {
