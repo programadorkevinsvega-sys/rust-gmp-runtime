@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use super::super::control::WorkerControl;
 use super::super::dispatch::{WorkerCommand, WorkerWakeSignal};
-use super::super::runqueue::{SOURCE_BATCH_SIZE, WorkerInjector, WorkerRunQueue};
+use super::super::runqueue::{SOURCE_BATCH_SIZE, WorkerRunQueue};
+use super::super::WorkerInjector;
 use super::MachineWorkerWorkSource;
 use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};

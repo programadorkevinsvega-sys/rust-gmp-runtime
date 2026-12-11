@@ -7,7 +7,7 @@ use crate::machine::ReusableReceiver;
 
 use super::control::WorkerControl;
 use super::dispatch::{WorkerCommand, WorkerWakeSignal};
-use super::runqueue::WorkerInjector;
+use super::WorkerInjector;
 use crate::machine::worker::MachineWorkerWorkSource;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 use crate::queue::WorkItem;
