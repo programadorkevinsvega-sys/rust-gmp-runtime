@@ -51,6 +51,7 @@ if not manifest_path.is_file():
     errors.append("downloaded prepared manifest is missing")
 else:
     manifest = json.loads(manifest_path.read_text())
+    manifest_entries = manifest.get("executables", [])
     expected_sha = os.environ.get("CANDIDATE_SHA", "")
     if manifest.get("sha") != expected_sha:
         errors.append(f"manifest SHA mismatch: {manifest.get('sha')} != {expected_sha}")
@@ -115,7 +116,6 @@ else:
     missing = required - variants
     if missing:
         errors.append(f"prepared manifest missing variants: {sorted(missing)}")
-    manifest_entries = manifest.get("executables", [])
     manifest_paths = [entry.get("path") for entry in manifest_entries]
     if len(manifest_paths) != len(set(manifest_paths)):
         errors.append("manifest contains duplicate executable paths")
