@@ -106,7 +106,28 @@ def run_production_build(variant, features=()):
     if code:
         raise SystemExit(f"production build failed: cargo build variant={variant} exit={code}; see {log}")
 
+def run_go_tool():
+    go_version = subprocess.check_output(["go", "version"], cwd=ROOT, text=True).strip()
+    env = os.environ.copy()
+    env["GO111MODULE"] = "off"
+    dest_dir = OUT / "tools"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / "go-runtime-comparison"
+    subprocess.run(
+        ["go", "build", "-trimpath", "-o", str(dest), "benchmarks/go-runtime-comparison/main.go"],
+        cwd=ROOT, env=env, check=True,
+    )
+    entries.append({
+        "sha": SHA, "profile": "release", "features": [], "rustflags": "",
+        "kind": "tool", "target_name": "go-runtime-comparison",
+        "target_kind": ["executable"], "executable": dest.name,
+        "path": str(dest.relative_to(OUT)), "variant": "go-runtime-comparison",
+        "compiler": go_version, "sha256": hashlib.sha256(dest.read_bytes()).hexdigest(),
+    })
+    return go_version
+
 def main():
+    go_version = run_go_tool()
     run_production_build("production-default")
     run_production_build("production-all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     doc_env = os.environ.copy()
@@ -126,7 +147,7 @@ def main():
     run_build("bench","debuginfo1-frame-pointers",(),"-C debuginfo=1 -C force-frame-pointers=yes")
     manifest = {"schema":1,"sha":SHA,"rustc":subprocess.check_output(["rustc","--version"],text=True).strip(),
       "cargo":subprocess.check_output(["cargo","--version"],text=True).strip(),"target":TARGET,
-      "profile":"release","executables":entries}
+      "profile":"release","toolchains":{"go":go_version},"executables":entries}
     (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
     with (OUT/"SHA256SUMS").open("w") as f:
         for e in entries: f.write(f'{e["sha256"]}  {e["path"]}\n')
