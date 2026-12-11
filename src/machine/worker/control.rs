@@ -110,4 +110,8 @@ impl WorkerControl {
     pub(super) fn record_execution_time(&self, elapsed_ns: u64) {
         self.queue_metrics.record_execution_time(elapsed_ns);
     }
+
+    pub(super) fn record_runqueue_depth(&self, depth: usize) {
+        self.queue_metrics.record_runqueue_depth(depth);
+    }
 }
