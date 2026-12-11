@@ -119,6 +119,18 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         recorded_migrations, migrations as u64,
         "worker migration counters must match the observed continuation origin-to-destination transitions"
     );
+    let migration_matrix_total = workers
+        .iter()
+        .map(|worker| worker.migrations_from_workers.iter().sum::<u64>())
+        .sum::<u64>();
+    assert_eq!(
+        migration_matrix_total, migrations as u64,
+        "origin-to-destination migration matrix must account for every observed continuation migration"
+    );
+    assert!(
+        workers.iter().all(|worker| worker.execution_time_ns > 0),
+        "every worker participating in the run must report routine execution time"
+    );
     assert_eq!(metrics.queues.continuations, 0);
     scheduler.shutdown()?;
     Ok(())
