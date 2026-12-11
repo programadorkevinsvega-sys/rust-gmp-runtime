@@ -2,12 +2,14 @@ name: Rust GMP Runtime CI
 
 on:
   push:
+    needs: prepare-release
   pull_request:
+    needs: prepare-release
   workflow_dispatch:
+    needs: prepare-release
 
 permissions:
   contents: read
-  actions: write
 
 # Cancel only superseded workflow runs for this branch. Do not use job-level
 # concurrency: sibling jobs and matrix shards in the same run must all execute.
@@ -16,43 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  fail-fast-monitor:
-    name: Fail-fast cancellation monitor
-    runs-on: ubuntu-latest
-    steps:
-      - name: Cancel run when any sibling job fails
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          while true; do
-            job_states="$(
-              gh api \
-                --paginate \
-                --method GET \
-                --field per_page=100 \
-                "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
-                --jq '.jobs[] | select(.name != "Fail-fast cancellation monitor") | [.status, (.conclusion // ""), .name] | @tsv'
-            )"
-            if [[ -z "$job_states" ]]; then
-              sleep 10
-              continue
-            fi
-            failed_jobs="$(printf '%s\n' "$job_states" | awk -F '\t' '$2 == "failure" || $2 == "timed_out" || $2 == "startup_failure" { print $3 }')"
-            if [[ -n "$failed_jobs" ]]; then
-              echo "Terminal sibling jobs detected:"
-              printf '%s\n' "$failed_jobs"
-              gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
-              exit 0
-            fi
-            active_jobs="$(printf '%s\n' "$job_states" | awk -F '\t' '$1 != "completed" { print $3 }')"
-            if [[ -z "$active_jobs" ]]; then
-              echo "All sibling jobs completed."
-              exit 0
-            fi
-            sleep 10
-          done
-
   changes:
     name: Detect documentation-only changes
     runs-on: ubuntu-latest
@@ -102,11 +67,11 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
   prepare-release:
-    name: Prepare optimized production binaries (single Rust preparation)
+    name: Prepare and publish verified optimized Rust executables
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -116,52 +81,19 @@ jobs:
         with:
           toolchain: 1.85.0
           components: rustfmt, clippy
-      - name: Apply and verify repository formatting
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo fmt --all
-          if ! git diff --quiet; then
-            echo "Formatting changed tracked files. Commit the formatting instead of compiling a modified tree." >&2
-            git diff --check
-            git diff --stat
-            exit 1
-          fi
-          cargo fmt --all -- --check
-      - name: Run Clippy once for all targets and features
-        run: cargo clippy --all-targets --all-features --release -- -D warnings
-      - name: Build optimized production test executables
-        run: cargo test --release --all-features --no-run --message-format=json | tee release-test-build.json
-      - name: Build optimized benchmark executables
-        run: cargo bench --release --all-features --no-run --message-format=json | tee release-bench-build.json
-      - name: Build frame-pointer benchmark variant
+      - name: Build all release variants and write manifest/checksums
         env:
-          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
-        run: cargo bench --release --bench stackful_yield_resume --no-run
-      - name: Record exact build identity
-        shell: bash
-        run: |
-          {
-            echo "candidate_sha=${{ github.event.pull_request.head.sha || github.sha }}"
-            echo "rustc=$(rustc --version)"
-            echo "cargo=$(cargo --version)"
-            echo "target=$(rustc -vV | sed -n 's/^host: //p')"
-            echo "profile=release (bench inherits release)"
-            echo "features=all-features"
-            echo "backend=GoInspired production; FixedStack comparison retained"
-          } | tee release-build-manifest.txt
-      - name: Publish optimized executable bundle
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/prepare-release.py
+      - name: Publish immutable prepared executables and release docs
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            target/release/deps/
-            target/release/rust_gmp_runtime-*
-            release-test-build.json
-            release-bench-build.json
-            release-build-manifest.txt
+            .prepared/
+            target/release/doc/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   documentation-only:
     name: Documentation-only change (Rust checks skipped)
@@ -172,96 +104,131 @@ jobs:
     steps:
       - run: echo "Only documentation changed; Rust builds, tests, lint, and benchmarks are intentionally skipped."
   format:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Formatting
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: rustfmt
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        run: python3 scripts/run-prepared.py verify-format
 
   forbidden:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Forbidden patterns
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Check forbidden patterns
         env:
           GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
         run: ./scripts/check-forbidden.sh
 
   architecture:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Architectural boundaries
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Check architectural boundaries
         run: bash scripts/check-architecture-boundaries.sh
 
   clippy:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Clippy
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
       - name: Run library Clippy
-        run: cargo clippy --lib --all-features -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Lint the F5 scheduler benchmark
-        run: cargo clippy --bench scheduler -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Lint the stack backend integration benchmark
-        run: cargo clippy --bench stack_backend_integration -- -D warnings
+        run: python3 scripts/run-prepared.py lint
 
   tests:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Run complete test suite with all features
-        run: cargo test --all-features
+        run: python3 scripts/run-prepared.py test --all-features
       - name: Repeat stackful worker-migration stress three times
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
             echo "migration_stress_attempt=$attempt"
-            cargo test --all-features scheduler::tests::waiting::migration::scheduler_migrates_continuations_under_sustained_four_worker_load -- --exact --nocapture 2>&1 | tee "migration-stress-$attempt.txt"
+            python3 scripts/run-prepared.py test --all-features scheduler::tests::waiting::migration::scheduler_migrates_continuations_under_sustained_four_worker_load -- --exact --nocapture 2>&1 | tee "migration-stress-$attempt.txt"
             grep -F "1 passed; 0 failed" "migration-stress-$attempt.txt"
             echo "worker_runqueue_steal_attempt=$attempt"
-            cargo test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue -- --nocapture 2>&1 | tee "stealing-stress-$attempt.txt"
+            python3 scripts/run-prepared.py test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue -- --nocapture 2>&1 | tee "stealing-stress-$attempt.txt"
             grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "stealing-stress-$attempt.txt"
             echo "wake_race_attempt=$attempt"
-            cargo test --all-features wake_racing_with_wait_registration_is_published_once -- --nocapture 2>&1 | tee "wake-race-stress-$attempt.txt"
+            python3 scripts/run-prepared.py test --all-features wake_racing_with_wait_registration_is_published_once -- --nocapture 2>&1 | tee "wake-race-stress-$attempt.txt"
             grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "wake-race-stress-$attempt.txt"
           done
       - name: Preserve worker fairness stress evidence
@@ -278,15 +245,22 @@ jobs:
 
 
   vma-preflight-ignored-tests:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     name: Go-inspired production VMA tests (explicit ignored tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Raise and record a safe VMA budget
         run: |
           set -euo pipefail
@@ -307,7 +281,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --release --all-features --lib high_vma_preflight_costs -- --ignored --nocapture 2>&1 | tee high-vma-preflight.txt
+          python3 scripts/run-prepared.py test --release --all-features --lib high_vma_preflight_costs -- --ignored --nocapture 2>&1 | tee high-vma-preflight.txt
           grep -F "high_vma_preflight_costs ... ok" high-vma-preflight.txt
           grep -F "backend=GoInspired" high-vma-preflight.txt
           grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" high-vma-preflight.txt
@@ -316,7 +290,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --release --all-features --lib vma_preflight_component_costs -- --ignored --nocapture 2>&1 | tee vma-preflight-components.txt
+          python3 scripts/run-prepared.py test --release --all-features --lib vma_preflight_component_costs -- --ignored --nocapture 2>&1 | tee vma-preflight-components.txt
           grep -F "vma_preflight_component_costs ... ok" vma-preflight-components.txt
           grep -F "backend=GoInspired" vma-preflight-components.txt
           grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" vma-preflight-components.txt
@@ -333,46 +307,67 @@ jobs:
           retention-days: 90
 
   docs:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Documentation
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Build documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --no-deps
+        run: python3 scripts/run-prepared.py verify-docs
 
   scheduler-benchmark-build:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Scheduler benchmark build
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Compile the reproducible F5 scheduler benchmark
-        run: cargo bench --bench scheduler --no-run
+        run: python3 scripts/run-prepared.py bench --bench scheduler --no-run
 
   scheduler-benchmark-execution:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -381,7 +376,7 @@ jobs:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -o pipefail
-          cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
+          python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
       - name: Preserve raw scheduler benchmark output
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
@@ -391,29 +386,43 @@ jobs:
           retention-days: 90
 
   stack-backend-integration-build:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stack backend integration benchmark build
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Compile the runtime stack backend integration benchmark
-        run: cargo bench --bench stack_backend_integration --no-run
+        run: python3 scripts/run-prepared.py bench --bench stack_backend_integration --no-run
 
   stack-backend-integration-execution:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stack backend integration benchmark execution
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -422,7 +431,7 @@ jobs:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -o pipefail
-          cargo bench --bench stack_backend_integration 2>&1 | tee stack-backend-integration-raw.txt
+          python3 scripts/run-prepared.py bench --bench stack_backend_integration 2>&1 | tee stack-backend-integration-raw.txt
       - name: Preserve raw stack backend benchmark output
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
@@ -433,7 +442,7 @@ jobs:
 
 
   stackful-yield-resume-latency:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
@@ -466,8 +475,15 @@ jobs:
             samples: 10
           - shard: "11"
             samples: 1
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Initialize durable evidence before validation
         run: |
           {
@@ -484,9 +500,9 @@ jobs:
           toolchain: 1.85.0
           components: clippy
       - name: Lint yield-resume benchmark
-        run: cargo clippy --bench stackful_yield_resume -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Compile yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure this uninstrumented latency shard
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -505,7 +521,7 @@ jobs:
             lscpu
             free -h
           } | tee stackful-yield-resume-environment.txt
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-latency.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-latency.txt
       - name: Preserve latency evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -518,14 +534,21 @@ jobs:
           retention-days: 90
 
   stackful-allocation-calls:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -544,7 +567,7 @@ jobs:
             free -h
           } | tee stackful-allocation-calls-environment.txt
       - name: Compile yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure allocation call counting
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -564,7 +587,7 @@ jobs:
             rustc --version
             uname -srmo
           } | tee stackful-allocation-calls-environment.txt
-          cargo bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-calls.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-calls.txt
       - name: Preserve allocation call counting evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -577,7 +600,7 @@ jobs:
           retention-days: 90
 
   stackful-allocation-bytes:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
@@ -588,8 +611,15 @@ jobs:
       max-parallel: 3
       matrix:
         sample: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -610,9 +640,9 @@ jobs:
             free -h
           } | tee stackful-allocation-bytes-environment.txt
       - name: Lint instrumented yield-resume benchmark
-        run: cargo clippy --bench stackful_yield_resume --features allocation-instrumentation -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Compile instrumented yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure one allocation-byte sample
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -626,7 +656,7 @@ jobs:
           echo "candidate_commit=$GIT_COMMIT" | tee -a stackful-allocation-bytes-environment.txt
           echo "resume_mode=serial_single_continuation" | tee -a stackful-allocation-bytes-environment.txt
           echo "sample=${{ matrix.sample }}" | tee -a stackful-allocation-bytes-environment.txt
-          cargo bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-bytes.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-bytes.txt
       - name: Preserve allocation byte counting evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -639,14 +669,21 @@ jobs:
           retention-days: 90
 
   stackful-allocation-tracing:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation tracing (Go-inspired production)
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -665,7 +702,7 @@ jobs:
             free -h
           } | tee stackful-allocation-tracing-environment.txt
       - name: Compile instrumented yield-resume benchmark
-        run: cargo bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure allocation backtrace tracing
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -689,7 +726,7 @@ jobs:
             rustc --version
             uname -srmo
           } | tee stackful-allocation-tracing-environment.txt
-          cargo bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-tracing.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-tracing.txt
       - name: Preserve allocation backtrace tracing evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -702,7 +739,7 @@ jobs:
           retention-days: 90
 
   stackful-suspended-cardinality:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
@@ -716,8 +753,15 @@ jobs:
       matrix:
         scale: [1000, 10000, 50000, 100000, 500000, 1000000]
         attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - name: Initialize durable evidence before validation
         run: |
           {
@@ -736,9 +780,9 @@ jobs:
           toolchain: 1.85.0
           components: clippy
       - name: Lint suspended-cardinality benchmark
-        run: cargo clippy --bench stackful_suspension_scale -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Compile suspended-cardinality benchmark
-        run: cargo bench --bench stackful_suspension_scale --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_suspension_scale --no-run
       - name: Raise and record runner VMA ceiling
         run: |
           set -euo pipefail
@@ -763,7 +807,7 @@ jobs:
             lscpu
             free -h
           } | tee -a stackful-cardinality-environment.txt
-          cargo bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspended-cardinality.txt
+          python3 scripts/run-prepared.py bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspended-cardinality.txt
       - name: Preserve cardinality evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -776,21 +820,28 @@ jobs:
           retention-days: 90
 
   stackful-suspend-wake-latency:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     name: Stackful suspend/wake/resume latency distributions
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
       - name: Lint suspend/wake/resume benchmark
-        run: cargo clippy --bench stackful_suspend_wake -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Compile suspend/wake/resume benchmark
-        run: cargo bench --bench stackful_suspend_wake --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_suspend_wake --no-run
       - name: Measure separate latency distributions
         env:
           RUST_GMP_SUSPEND_WAKE_SAMPLES: "10"
@@ -806,7 +857,7 @@ jobs:
             lscpu
             free -h
           } | tee stackful-suspend-wake-environment.txt
-          cargo bench --bench stackful_suspend_wake 2>&1 | tee stackful-suspend-wake-latency.txt
+          python3 scripts/run-prepared.py bench --bench stackful_suspend_wake 2>&1 | tee stackful-suspend-wake-latency.txt
       - name: Preserve raw latency evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -819,7 +870,7 @@ jobs:
           retention-days: 90
 
   work-stealing-metrics:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Work-stealing metrics (Go-inspired production)
@@ -829,18 +880,25 @@ jobs:
       fail-fast: false
       matrix:
         attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
       - name: Lint real local-queue work-stealing benchmark
-        run: cargo clippy --bench work_stealing --features scheduler-instrumentation -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Measure local-queue steal attempts and outcomes
         run: |
           set -euo pipefail
-          cargo bench --bench work_stealing --features scheduler-instrumentation 2>&1 | tee work-stealing-attempt-${{ matrix.attempt }}.txt
+          python3 scripts/run-prepared.py bench --bench work_stealing --features scheduler-instrumentation 2>&1 | tee work-stealing-attempt-${{ matrix.attempt }}.txt
       - name: Preserve work-stealing metrics
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -851,7 +909,7 @@ jobs:
           retention-days: 90
 
   stackful-migration:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful migration metrics (Go-inspired production)
@@ -861,20 +919,27 @@ jobs:
       fail-fast: false
       matrix:
         attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
       - name: Lint migration metrics benchmark
-        run: cargo clippy --bench stackful_migration -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Measure repeated worker migration and per-dispatch allocation costs
         env:
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
         run: |
           set -euo pipefail
-          cargo bench --bench stackful_migration 2>&1 | tee stackful-migration-attempt-${{ matrix.attempt }}.txt
+          python3 scripts/run-prepared.py bench --bench stackful_migration 2>&1 | tee stackful-migration-attempt-${{ matrix.attempt }}.txt
       - name: Preserve migration metrics
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -885,14 +950,21 @@ jobs:
           retention-days: 90
 
   stackful-memory-cycles:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful memory audit · cycle matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -909,8 +981,8 @@ jobs:
           free -h >> memory-audit-environment.txt
       - name: Lint and compile the full memory lifecycle benchmark
         run: |
-          cargo clippy --bench stackful_memory_cycles -- -D warnings
-          cargo bench --bench stackful_memory_cycles --no-run
+          python3 scripts/run-prepared.py lint
+          python3 scripts/run-prepared.py bench --bench stackful_memory_cycles --no-run
       - name: Run three one-million-routine stackful cycles with VMA inventories
         env:
           RUST_GMP_MEMORY_CYCLE_ROUTINES: "1000000"
@@ -918,7 +990,7 @@ jobs:
           RUSTFLAGS: "-C debuginfo=1 -C force-frame-pointers=yes"
         run: |
           set -euo pipefail
-          cargo bench --bench stackful_memory_cycles 2>&1 | tee memory-audit-raw.txt
+          python3 scripts/run-prepared.py bench --bench stackful_memory_cycles 2>&1 | tee memory-audit-raw.txt
       - name: Preserve raw metrics and complete per-VMA inventories
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
@@ -932,34 +1004,48 @@ jobs:
           retention-days: 90
 
   allocator-tournament-build:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Allocator tournament build
     runs-on: ubuntu-latest
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
       - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
-        run: cargo bench --bench allocator_tournament --features allocator-benchmark --no-run
+        run: python3 scripts/run-prepared.py bench --bench allocator_tournament --features allocator-benchmark --no-run
       - name: Compile the real VMA fragmentation benchmark
-        run: cargo bench --bench vma_fragmentation --features allocator-benchmark --no-run
+        run: python3 scripts/run-prepared.py bench --bench vma_fragmentation --features allocator-benchmark --no-run
       - name: Lint the VMA fragmentation benchmark
-        run: cargo clippy --bench vma_fragmentation --features allocator-benchmark -- -D warnings
+        run: python3 scripts/run-prepared.py lint
 
   vma-fragmentation-benchmark:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: VMA fragmentation measurements
     runs-on: ubuntu-24.04
     timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -976,7 +1062,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'candidate_commit=%s\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
-          cargo bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
+          python3 scripts/run-prepared.py bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
       - name: Preserve raw VMA measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
@@ -987,7 +1073,7 @@ jobs:
 
 
   stackful-worker-spin-ping-pong:
-    needs: changes
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
@@ -999,8 +1085,15 @@ jobs:
       matrix:
         spin: [0, 32, 128]
         sample: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -1017,16 +1110,16 @@ jobs:
             lscpu
           } | tee worker-spin-ping-pong-environment.txt
       - name: Lint ping-pong benchmark
-        run: cargo clippy --bench stackful_ping_pong -- -D warnings
+        run: python3 scripts/run-prepared.py lint
       - name: Compile ping-pong benchmark
-        run: cargo bench --bench stackful_ping_pong --no-run
+        run: python3 scripts/run-prepared.py bench --bench stackful_ping_pong --no-run
       - name: Measure two-routine ping-pong
         env:
           RUST_GMP_WORKER_SPIN_ITERATIONS: ${{ matrix.spin }}
           RUST_GMP_PING_PONG_HANDOFFS: "10000"
         run: |
           set -euo pipefail
-          cargo bench --bench stackful_ping_pong 2>&1 | tee worker-spin-ping-pong.txt
+          python3 scripts/run-prepared.py bench --bench stackful_ping_pong 2>&1 | tee worker-spin-ping-pong.txt
       - name: Preserve raw spin/park evidence
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
