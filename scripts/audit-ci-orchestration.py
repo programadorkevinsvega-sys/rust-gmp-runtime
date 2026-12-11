@@ -34,7 +34,7 @@ for path in workflow_files:
             header = body.split("steps:", 1)[0]
             if "prepare-release" not in header:
                 errors.append(f"{path}:{name}: consumer does not depend on prepare-release")
-            if "uses: ./.github/workflows/" not in body and "actions/download-artifact@" not in body:
+            if name not in {"paired-comparison-gate", "scheduler-cardinality-gate"} and "actions/download-artifact@" not in body:
                 errors.append(f"{path}:{name}: missing prepared artifact download")
 manifest_path = root / ".prepared" / "manifest.json"
 if not manifest_path.is_file():
