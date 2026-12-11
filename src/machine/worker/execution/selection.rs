@@ -1,11 +1,11 @@
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use super::super::WorkerInjector;
 use super::super::control::WorkerControl;
 use super::super::dispatch::{WorkerCommand, WorkerWakeSignal};
-use super::super::runqueue::{SOURCE_BATCH_SIZE, WorkerRunQueue};
+use super::super::runqueue::{SOURCE_BATCH_SIZE, StealableQueue, WorkerRunQueue};
 use super::MachineWorkerWorkSource;
 use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};
@@ -42,7 +42,7 @@ pub(super) fn take_next_task(
     local: &mut WorkerRunQueue,
     injector: &WorkerInjector,
     work_source: Option<&dyn MachineWorkerWorkSource>,
-    stealers: &[Arc<Mutex<VecDeque<WorkItem>>>],
+    stealers: &[Arc<StealableQueue>],
     control: &WorkerControl,
     wake_signals: &[WorkerWakeSignal],
 ) -> Result<Option<WorkItem>, MachineError> {
