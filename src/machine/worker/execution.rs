@@ -8,6 +8,7 @@ use super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::runqueue::StealableQueue;
 use crate::machine::worker::MachineWorkerWorkSource;
 
+#[path = "execution/prepare.rs"]
 mod prepare;
 
 #[path = "execution/lifecycle.rs"]
@@ -17,6 +18,7 @@ mod selection;
 #[path = "execution/wake.rs"]
 mod wake;
 
+#[path = "execution/identity.rs"]
 mod identity;
 
 const DISPATCH_QUANTUM: usize = 1;
@@ -32,6 +34,7 @@ pub(super) struct WorkerRunContext {
     pub(super) work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
 }
 
+#[path = "execution/worker_loop.rs"]
 mod worker_loop;
 pub(super) use worker_loop::run_worker;
 
