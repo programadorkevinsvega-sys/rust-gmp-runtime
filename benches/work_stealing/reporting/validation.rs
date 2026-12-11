@@ -3,7 +3,7 @@ use std::error::Error;
 use rust_gmp_runtime::metrics::SchedulerMetricsSnapshot;
 use rust_gmp_runtime::runtime::MachineProcessorSnapshot;
 
-use crate::{TASK_COUNT, WORKERS};
+use crate::TASK_COUNT;
 
 pub(super) struct SampleCounts<'a> {
     pub(super) dispatched: usize,
