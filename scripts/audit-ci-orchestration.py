@@ -1,22 +1,36 @@
 #!/usr/bin/env python3
-"""Fail CI when a workflow bypasses the central release artifact."""
-import pathlib,re,sys
-root=pathlib.Path(__file__).resolve().parents[1]
-wf=root/".github/workflows"
-errors=[]
-for p in sorted(wf.glob("*.yml"))+sorted(wf.glob("*.yaml")):
- s=p.read_text()
- if p.name!="ci.yml" and re.search(r"^on:\s*\n(?:  (?:push|pull_request|workflow_dispatch):)",s,re.M):
-  errors.append(f"{p}: independent workflow trigger; specialized workflows must use workflow_call")
- if p.name=="ci.yml":
-  jobs=re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$",s)
-  for i in range(1,len(jobs),2):
-   name,body=jobs[i],jobs[i+1]
-   if name in {"changes","prepare-release","fail-fast-monitor","documentation-only"}: continue
-   if "prepare-release" not in body.split("steps:",1)[0]:
-    errors.append(f"{p}:{name}: consumer is not gated by prepare-release")
-   if re.search(r"\bcargo\s+(test|bench|build|run|check|clippy|doc)\b",body):
-    errors.append(f"{p}:{name}: consumer invokes cargo compilation")
+"""Inspect real GitHub Actions workflows and reject CI compilation bypasses."""
+import pathlib, re, sys
+root = pathlib.Path(__file__).resolve().parents[1]
+workflow_dir = root / ".github" / "workflows"
+errors = []
+workflow_files = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
+for path in workflow_files:
+    source = path.read_text()
+    if path.name != "ci.yml" and re.search(r"(?m)^on:\s*\n(?:  (?:push|pull_request|workflow_dispatch):)", source):
+        errors.append(f"{path}: independent trigger; only ci.yml may accept push/PR/manual events")
+    if path.name != "ci.yml":
+        continue
+    jobs_section = source.split("jobs:\n", 1)
+    if len(jobs_section) != 2:
+        errors.append(f"{path}: missing jobs section")
+        continue
+    jobs = re.split(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", jobs_section[1])
+    for index in range(1, len(jobs), 2):
+        name, body = jobs[index], jobs[index + 1]
+        if name in {"changes", "prepare-release", "documentation-only"}:
+            continue
+        header = body.split("steps:", 1)[0]
+        if "prepare-release" not in header:
+            errors.append(f"{path}:{name}: consumer does not depend on prepare-release")
+        if re.search(r"\bcargo\s+(test|bench|build|run|check|clippy|doc|fmt)\b", body):
+            errors.append(f"{path}:{name}: consumer invokes Cargo instead of prepared executables")
+        if "uses: ./.github/workflows/" not in body:
+            if "actions/download-artifact@" not in body:
+                errors.append(f"{path}:{name}: missing prepared artifact download")
+            if "scripts/run-prepared.py" not in body and name not in {"forbidden", "architecture"}:
+                errors.append(f"{path}:{name}: does not invoke the prepared executable runner")
 if errors:
- print("\n".join(errors),file=sys.stderr);sys.exit(1)
+    print("\n".join(errors), file=sys.stderr)
+    sys.exit(1)
 print("workflow orchestration audit passed")
