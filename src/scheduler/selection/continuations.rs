@@ -2,7 +2,6 @@ use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
 use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
-
 impl SchedulerShared {
     pub(super) fn enqueue_continuation(
         &self,
