@@ -18,7 +18,7 @@ entries = []
 def run_build(kind, variant, features=(), rustflags=""):
     env = os.environ.copy()
     env["RUSTFLAGS"] = rustflags
-    cmd = ["cargo", kind, "--release"]
+    cmd = ["cargo", kind] if kind == "bench" else ["cargo", kind, "--release"]
     if variant == "all-features":
         cmd += ["--all-features"]
     elif features:
@@ -45,14 +45,14 @@ def run_build(kind, variant, features=(), rustflags=""):
             source = pathlib.Path(msg["executable"])
             if not source.is_file():
                 raise SystemExit(f"cargo reported missing executable: {source}")
-            dest_dir = OUT / variant
+            dest_dir = OUT / variant / kind
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest = dest_dir / source.name
             shutil.copy2(source, dest)
             entries.append({
                 "sha": SHA, "rustc": subprocess.check_output(["rustc","--version"],text=True).strip(),
                 "cargo": subprocess.check_output(["cargo","--version"],text=True).strip(),
-                "target": TARGET, "profile": "release", "features": sorted(features),
+                "target": TARGET, "profile": "bench" if kind == "bench" else "release", "features": sorted(features),
                 "rustflags": rustflags, "kind": kind, "target_name": target.get("name"),
                 "target_kind": target.get("kind", []), "executable": source.name,
                 "path": str(dest.relative_to(OUT)), "variant": variant,
@@ -89,7 +89,7 @@ def run_production_build(variant, features=()):
                 source = pathlib.Path(filename)
                 if source.suffix != ".rlib" or not source.is_file():
                     continue
-                dest_dir = OUT / variant
+                dest_dir = OUT / variant / "build"
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 dest = dest_dir / source.name
                 shutil.copy2(source, dest)
