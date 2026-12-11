@@ -7,7 +7,7 @@ use crate::machine::identity::MachineId;
 
 impl Worker {
     pub(in crate::machine) fn create_injectors(count: usize, capacity: usize) -> Vec<WorkerInjector> {
-        WorkerInjector::for_workers(count, capacity)
+        WorkerInjector::for_workers_with_capacity(count, capacity)
     }
 
     pub(in crate::machine) fn create_runqueues(count: usize) -> Vec<WorkerRunQueue> {
