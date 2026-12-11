@@ -140,7 +140,11 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         "origin-to-destination counters must match every observed continuation transition"
     );
     assert!(
-        workers.iter().map(|worker| worker.execution_time_ns).sum::<u64>() > 0,
+        workers
+            .iter()
+            .map(|worker| worker.execution_time_ns)
+            .sum::<u64>()
+            > 0,
         "worker snapshots must report routine execution time"
     );
     assert_eq!(metrics.queues.continuations, 0);
