@@ -106,11 +106,7 @@ fn worker_reschedules_when_its_stealable_batch_remains() -> Result<(), Box<dyn s
     assert!(third.is_some());
     assert!(local.is_owner_empty());
     assert_eq!(
-        local
-            .stealer()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .len(),
+        local.stealer().len(),
         1
     );
     assert!(
