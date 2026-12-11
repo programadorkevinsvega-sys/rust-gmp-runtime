@@ -89,6 +89,32 @@ impl WorkerInjector {
         0
     }
 
+    /// Returns the aggregate depth across all ingress shards.
+    pub(super) fn len(&self) -> usize {
+        self.shards.iter().fold(0usize, |total, shard| {
+            total.saturating_add(
+                shard
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .len(),
+            )
+        })
+    }
+
+    /// Drains every ingress shard after admission has closed and workers are quiescent.
+    pub(super) fn drain_all(&self) -> Vec<WorkItem> {
+        let mut pending = Vec::new();
+        for shard in self.shards.iter() {
+            pending.extend(
+                shard
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .drain(..),
+            );
+        }
+        pending
+    }
+
     /// Reports whether every worker-owned ingress shard is empty.
     pub(super) fn is_empty(&self) -> bool {
         self.shards.iter().all(|shard| {
