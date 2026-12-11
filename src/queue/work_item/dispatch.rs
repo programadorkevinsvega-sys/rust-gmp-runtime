@@ -1,8 +1,8 @@
 use crate::machine::{DispatchEvent, MachineId, ReusableSender};
 use crate::routine::ExecutionPermit;
 
-use super::completion::WorkCompletionSender;
-use super::{MachineDispatchParts, WorkItem, WorkEntry};
+use super::super::completion::WorkCompletionSender;
+use super::{MachineDispatchParts, WorkEntry, WorkItem};
 
 impl WorkItem {
     /// Creates a queue item for a suspended continuation and preserves its last
