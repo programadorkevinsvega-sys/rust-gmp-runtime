@@ -1030,13 +1030,17 @@ jobs:
       - name: Record host and VMA limits
         run: |
           set -euo pipefail
-          echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}" | tee memory-audit-environment.txt
-          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee -a memory-audit-environment.txt
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          } | tee memory-audit-environment.txt
           sudo sysctl -w vm.max_map_count=4194304
-          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a memory-audit-environment.txt
-          uname -a >> memory-audit-environment.txt
-          lscpu >> memory-audit-environment.txt
-          free -h >> memory-audit-environment.txt
+          {
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            uname -a
+            lscpu
+            free -h
+          } >> memory-audit-environment.txt
       - name: Lint and compile the full memory lifecycle benchmark
         run: |
           python3 scripts/run-prepared.py lint
@@ -1630,10 +1634,12 @@ jobs:
             echo "Scheduler cardinality matrix result: $MATRIX_RESULT" >&2
             exit 1
           fi
-          echo "cardinality_levels=5" >> "$GITHUB_STEP_SUMMARY"
-          echo "worker_counts=3" >> "$GITHUB_STEP_SUMMARY"
-          echo "samples_per_cell=3" >> "$GITHUB_STEP_SUMMARY"
-          echo "samples_total=45" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "cardinality_levels=5"
+            echo "worker_counts=3"
+            echo "samples_per_cell=3"
+            echo "samples_total=45"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   hosted-benchmark:
     if: needs.changes.outputs.code == 'true'
