@@ -4,6 +4,36 @@ use super::super::super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::WorkerSelectionState;
 use crate::machine::{MachineError, identity::MachineId};
 
+pub(in crate::machine) fn notify_worker(
+    index: usize,
+    signals: &[WorkerWakeSignal],
+) -> Result<bool, MachineError> {
+    let Some(signal) = signals.get(index) else {
+        return Ok(false);
+    };
+    if signal.control.is_stopping()? {
+        signal.pending.store(false, Ordering::Release);
+        return Ok(false);
+    }
+    if signal.pending.swap(true, Ordering::AcqRel) {
+        return Ok(true);
+    }
+    match signal.sender.send(WorkerCommand::Wake) {
+        Ok(()) => Ok(true),
+        Err(error) => {
+            signal.pending.store(false, Ordering::Release);
+            if signal.control.is_stopping()? {
+                Ok(false)
+            } else {
+                Err(MachineError::WorkerChannelClosed {
+                    machine_id: MachineId::new(index),
+                    message: error.to_string(),
+                })
+            }
+        }
+    }
+}
+
 pub(in crate::machine) fn notify_peer_stealers(
     state: &mut WorkerSelectionState,
     signals: &[WorkerWakeSignal],
@@ -23,27 +53,7 @@ pub(in crate::machine) fn notify_peer_stealers(
     for step in 0..peer_count {
         let peer_offset = 1 + ((start + step) % peer_count);
         let index = (state.worker_id.index() + peer_offset) % worker_count;
-        let signal = &signals[index];
-        if signal.control.is_stopping()? {
-            signal.pending.store(false, Ordering::Release);
-            continue;
-        }
-        if signal.pending.swap(true, Ordering::AcqRel) {
-            notified = true;
-            continue;
-        }
-        match signal.sender.send(WorkerCommand::Wake) {
-            Ok(()) => notified = true,
-            Err(error) => {
-                signal.pending.store(false, Ordering::Release);
-                if !signal.control.is_stopping()? {
-                    return Err(MachineError::WorkerChannelClosed {
-                        machine_id: MachineId::new(index),
-                        message: error.to_string(),
-                    });
-                }
-            }
-        }
+        notified |= notify_worker(index, signals)?;
     }
     Ok(notified)
 }
