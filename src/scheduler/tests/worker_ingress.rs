@@ -41,11 +41,9 @@ fn enqueue_local_routes_to_worker_ingress_not_processor_queue() -> Result<(), Bo
     let scheduler = Scheduler::new(2, 4, 4, 4)?;
     let routine = published(&stacks)?;
     let processor_id = scheduler
-        .processors
-        .iter()
+        .processor_ids()
         .next()
-        .ok_or("scheduler has no Processor binding")?
-        .id();
+        .ok_or("scheduler has no Processor binding")?;
 
     scheduler.enqueue_local(processor_id, WorkItem::without_payload(routine.clone()))?;
     assert_eq!(scheduler.queued_len()?, 1);
