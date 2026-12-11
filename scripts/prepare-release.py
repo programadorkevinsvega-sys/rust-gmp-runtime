@@ -111,6 +111,8 @@ def main():
     subprocess.run(["cargo","fmt","--all"], cwd=ROOT, check=True)
     changed = subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True)
     if changed:
+        diff = subprocess.check_output(["git", "diff", "--"], cwd=ROOT, text=True)
+        print("cargo fmt diff to commit before building:\n" + diff, flush=True)
         raise SystemExit("cargo fmt modified tracked files; commit formatting before building:\n"+changed)
     subprocess.run(["cargo","fmt","--all","--","--check"],cwd=ROOT,check=True)
     subprocess.run(["cargo","clippy","--all-targets","--all-features","--release","--","-D","warnings"],cwd=ROOT,check=True)
