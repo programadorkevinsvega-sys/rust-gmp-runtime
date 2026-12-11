@@ -4,8 +4,8 @@ use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
 use std::error::Error;
 #[test]
-fn scheduler_migrates_continuations_under_sustained_four_worker_load()
--> Result<(), Box<dyn Error>> {
+fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result<(), Box<dyn Error>>
+{
     use crate::routine::ExecutionPermit;
     use std::collections::HashSet;
     use std::sync::{
@@ -18,6 +18,7 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
     const TOTAL_DISPATCHES: usize = ROUTINES * (YIELDS_PER_ROUTINE + 1);
     let stacks = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
+    let initial_workers = scheduler.worker_snapshots()?;
     let start_barrier = Arc::new(Barrier::new(WORKERS));
     let events = Arc::new(Mutex::new(Vec::with_capacity(TOTAL_DISPATCHES)));
     let executions = Arc::new(AtomicUsize::new(0));
@@ -146,6 +147,57 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
     assert_eq!(metrics.dispatches.attempted, TOTAL_DISPATCHES as u64);
     assert_eq!(metrics.queues.continuations, 0);
     let workers = scheduler.worker_snapshots()?;
+    let dispatches_by_worker = workers
+        .iter()
+        .zip(&initial_workers)
+        .map(|(after, before)| {
+            after
+                .completed_dispatches
+                .saturating_sub(before.completed_dispatches)
+        })
+        .collect::<Vec<_>>();
+    let execution_time_ns_by_worker = workers
+        .iter()
+        .zip(&initial_workers)
+        .map(|(after, before)| {
+            after
+                .execution_time_ns
+                .saturating_sub(before.execution_time_ns)
+        })
+        .collect::<Vec<_>>();
+    let total_worker_dispatches = dispatches_by_worker.iter().sum::<u64>();
+    let mean_dispatches = total_worker_dispatches as f64 / WORKERS as f64;
+    let dispatch_stddev = (dispatches_by_worker
+        .iter()
+        .map(|count| (*count as f64 - mean_dispatches).powi(2))
+        .sum::<f64>()
+        / WORKERS as f64)
+        .sqrt();
+    let dispatch_cv = dispatch_stddev / mean_dispatches.max(1.0);
+    let minimum_dispatches = dispatches_by_worker.iter().copied().min().unwrap_or(0);
+    let maximum_dispatches = dispatches_by_worker.iter().copied().max().unwrap_or(0);
+    let steal_attempts_by_worker = workers
+        .iter()
+        .zip(&initial_workers)
+        .map(|(after, before)| after.steal_attempts.saturating_sub(before.steal_attempts))
+        .collect::<Vec<_>>();
+    let steal_successes_by_worker = workers
+        .iter()
+        .zip(&initial_workers)
+        .map(|(after, before)| after.steal_successes.saturating_sub(before.steal_successes))
+        .collect::<Vec<_>>();
+    let stolen_items_by_worker = workers
+        .iter()
+        .zip(&initial_workers)
+        .map(|(after, before)| after.stolen_work_items.saturating_sub(before.stolen_work_items))
+        .collect::<Vec<_>>();
+    println!(
+        "stackful_migration_balance dispatches_by_worker={dispatches_by_worker:?} execution_time_ns_by_worker={execution_time_ns_by_worker:?} dispatch_stddev={dispatch_stddev:.3} dispatch_cv={dispatch_cv:.4} min_dispatches={minimum_dispatches} max_dispatches={maximum_dispatches} steal_attempts_by_worker={steal_attempts_by_worker:?} steal_successes_by_worker={steal_successes_by_worker:?} stolen_work_items_by_worker={stolen_items_by_worker:?}"
+    );
+    assert!(
+        minimum_dispatches > 0 && maximum_dispatches <= minimum_dispatches.saturating_mul(2),
+        "sustained four-worker continuation load is unbalanced: dispatches_by_worker={dispatches_by_worker:?}, stddev={dispatch_stddev:.3}, CV={dispatch_cv:.4}, min={minimum_dispatches}, max={maximum_dispatches}"
+    );
     let recorded_migrations = workers
         .iter()
         .map(|worker| worker.migrated_dispatches)
