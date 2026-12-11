@@ -113,6 +113,11 @@ else:
     required = {"default", "all-features", "allocation-instrumentation", "scheduler-instrumentation",
                 "allocator-benchmark", "frame-pointers", "allocation-instrumentation-frame-pointers",
                 "debuginfo1-frame-pointers", "production-default", "production-all-features", "go-runtime-comparison"}
+    bench_targets = {entry.get("target_name") for entry in manifest_entries if entry.get("kind") == "bench"}
+    required_bench_targets = {"scheduler", "stack_backend_integration", "allocator_tournament", "vma_fragmentation"}
+    missing_bench_targets = required_bench_targets - bench_targets
+    if missing_bench_targets:
+        errors.append(f"prepared manifest missing benchmark targets: {sorted(missing_bench_targets)}")
     missing = required - variants
     if missing:
         errors.append(f"prepared manifest missing variants: {sorted(missing)}")
