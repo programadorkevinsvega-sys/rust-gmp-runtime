@@ -125,7 +125,7 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion()
 }
 
 #[test]
-fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), Box<dyn Error>> {
+fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump() -> Result<(), Box<dyn Error>> {
     use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
@@ -146,10 +146,12 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
     let completion = item
         .take_completion_handle()
         .ok_or("completion handle missing")?;
-    scheduler.submit(item)?;
 
-    let pump_scheduler = Arc::clone(&scheduler);
-    let pump = std::thread::spawn(move || pump_scheduler.run_until_shutdown());
+    let worker_scheduler = Arc::clone(&scheduler);
+    let worker_loop = std::thread::spawn(move || worker_scheduler.run_until_shutdown());
+    // Publish after the worker pool has entered its continuous run mode. This
+    // must wake workers directly; no caller-side run_until_idle pump is involved.
+    scheduler.submit(item)?;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while routine.state()? != RoutineState::Waiting && std::time::Instant::now() < deadline {
         std::thread::yield_now();
@@ -173,8 +175,9 @@ fn idle_scheduler_pump_is_notified_when_a_waiting_routine_wakes() -> Result<(), 
         recorded_errors.is_empty(),
         "pump waits returned errors: {recorded_errors:?}"
     );
-    pump.join()
-        .map_err(|error| format!("scheduler pump panicked: {error:?}"))??;
+    worker_loop
+        .join()
+        .map_err(|error| format!("worker loop panicked: {error:?}"))??;
     Ok(())
 }
 
