@@ -1,4 +1,6 @@
 use crate::machine::ReusableSender;
+use crate::queue::WorkItem;
+use std::collections::VecDeque;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
@@ -7,6 +9,45 @@ use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::representation::MachineSnapshot;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WorkerQueueSource {
+    ProcessorLocal,
+    Injection,
+    Global,
+    Continuation,
+}
+
+impl WorkerQueueSource {
+    pub(crate) const ALL: [Self; 4] = [
+        Self::ProcessorLocal,
+        Self::Injection,
+        Self::Global,
+        Self::Continuation,
+    ];
+}
+
+pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
+    fn prepare_selection(&self, machine_id: MachineId) -> Result<(), MachineError>;
+
+    fn fill_runqueue(
+        &self,
+        machine_id: MachineId,
+        source: WorkerQueueSource,
+        output: &mut VecDeque<WorkItem>,
+        limit: usize,
+    ) -> Result<usize, MachineError>;
+
+    fn dispatch_completed(
+        &self,
+        machine_id: MachineId,
+        routine_id: crate::routine::RoutineId,
+    ) -> Result<(), MachineError>;
+
+    fn record_failure(&self, machine_id: MachineId, message: String) -> Result<(), MachineError>;
+
+    fn has_work(&self, machine_id: MachineId) -> Result<bool, MachineError>;
+}
 
 #[path = "worker/control.rs"]
 mod control;
@@ -48,6 +89,7 @@ pub(super) struct WorkerSpawn {
     pub(super) injector: WorkerInjector,
     pub(super) channel: WorkerWakeChannel,
     pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
+    pub(super) work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
 }
 
 impl Worker {
@@ -63,12 +105,14 @@ impl Worker {
             injector,
             channel,
             wake_signals,
+            work_source,
         } = spawn;
         let thread_control = Arc::clone(&control);
         let stealers = topology.stealers;
         let thread_injector = injector.clone();
         let self_wake = channel.sender.clone();
         let thread_wake_signals = Arc::clone(&wake_signals);
+        let thread_work_source = work_source;
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
@@ -84,6 +128,7 @@ impl Worker {
                         wake_pending: channel.pending,
                         self_wake,
                         wake_signals: thread_wake_signals,
+                        work_source: thread_work_source,
                     },
                 )
             })
@@ -149,7 +194,6 @@ impl Worker {
             }
         }
     }
-
     pub(super) fn is_joinable(&self) -> bool {
         self.join.is_some()
     }

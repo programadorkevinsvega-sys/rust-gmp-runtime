@@ -21,11 +21,4 @@ impl Processor {
     pub(crate) fn take_scheduled_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
         self.queue.pop().map_err(ProcessorError::Queue)
     }
-    /// Removes one newest queued item for a Scheduler-selected thief.
-    ///
-    /// This operation is mechanical and does not claim the Routine; Scheduler
-    /// must still obtain its exclusive execution permit before dispatch.
-    pub(crate) fn steal_work_item(&self) -> Result<Option<WorkItem>, ProcessorError> {
-        self.queue.steal().map_err(ProcessorError::Queue)
-    }
 }

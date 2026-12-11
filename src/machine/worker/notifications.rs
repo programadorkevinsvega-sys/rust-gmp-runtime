@@ -54,6 +54,21 @@ impl Worker {
         })
     }
 
+    pub(in crate::machine) fn notify_all_workers(&self) -> Result<(), MachineError> {
+        let mut notified = false;
+        for index in 0..self.wake_signals.len() {
+            notified |= self.notify_worker(index);
+        }
+        if notified {
+            Ok(())
+        } else {
+            Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "no worker accepted a runqueue wake notification".into(),
+            })
+        }
+    }
+
     pub(super) fn discard_injected_work(&self) {
         let mut guard = self
             .injector

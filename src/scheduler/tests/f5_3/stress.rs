@@ -24,6 +24,7 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     for _ in 0..WORK_ITEMS {
         let signal = executed_tx.clone();
         items.push(WorkItem::new(published(&stacks)?, move || {
+            std::thread::sleep(Duration::from_micros(100));
             assert!(signal.send(()).is_ok());
         }));
     }
@@ -81,7 +82,25 @@ fn concurrent_producers_scale_without_losing_work_or_wakeups() -> Result<(), Box
     assert_eq!(snapshot.dispatches.attempted, WORK_ITEMS as u64);
     assert_eq!(snapshot.dispatches.completed, WORK_ITEMS as u64);
     assert_eq!(snapshot.dispatches.failed, 0);
-    assert_eq!(snapshot.dispatches_by_machine, vec![16, 16, 16, 16]);
+    assert_eq!(snapshot.dispatches_by_machine.len(), 4);
+    let minimum = snapshot
+        .dispatches_by_machine
+        .iter()
+        .min()
+        .copied()
+        .ok_or("scheduler reported no workers")?;
+    let maximum = snapshot
+        .dispatches_by_machine
+        .iter()
+        .max()
+        .copied()
+        .ok_or("scheduler reported no workers")?;
+    assert!(minimum > 0, "balanced work left at least one worker idle");
+    assert!(
+        minimum >= 4 && maximum <= 32,
+        "balanced work was unfairly concentrated: {:?}",
+        snapshot.dispatches_by_machine
+    );
     assert_eq!(snapshot.workers.wake_transitions, WORK_ITEMS as u64);
     assert_eq!(snapshot.workers.completed_dispatches, WORK_ITEMS as u64);
     Ok(())

@@ -49,7 +49,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<dyn Error>> {
+fn worker_executes_work_from_its_processor_local_queue() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -69,6 +69,8 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
     assert_eq!(scheduler.run_until_idle(1)?, 1);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
+    let workers = scheduler.worker_snapshots()?;
+    assert_eq!(workers[victim.index()].completed_dispatches, 1);
     Ok(())
 }
 

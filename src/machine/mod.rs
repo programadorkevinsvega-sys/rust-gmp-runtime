@@ -18,6 +18,7 @@ pub(crate) use join::DispatchEvent;
 pub use join::{RoutineJoinError, RoutineJoinHandle};
 pub use representation::{MachineSnapshot, MachineState};
 pub use thread_manager::MachineManager;
+pub(crate) use worker::{MachineWorkerWorkSource, WorkerQueueSource};
 
 #[cfg(test)]
 mod tests;

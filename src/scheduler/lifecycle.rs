@@ -2,13 +2,11 @@
 use crate::machine::MachineState;
 use crate::metrics::{QueueDepths, SchedulerMetricsSnapshot, WorkerActivity};
 use crate::runtime::MachineProcessorSnapshot;
+mod dispatch;
 mod drain;
-
 use super::{Scheduler, SchedulerError};
-
 impl Scheduler {
     /// Returns per-worker lifecycle and runqueue counters in stable worker order.
-    ///
     /// # Errors
     /// Returns an error if the runtime manager or a worker snapshot cannot be read.
     pub fn worker_snapshots(&self) -> Result<Vec<MachineProcessorSnapshot>, SchedulerError> {
@@ -20,7 +18,6 @@ impl Scheduler {
     }
 
     /// Returns the total queued work across local, global, injection and continuation queues.
-    ///
     /// # Errors
     /// Returns an error if a queue or Processor lock is poisoned.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
@@ -49,10 +46,8 @@ impl Scheduler {
     }
 
     /// Returns cumulative scheduler counters and a point-in-time queue/worker snapshot.
-    ///
     /// Queue lengths and worker states are sampled independently and therefore
     /// are diagnostic observations, not a globally atomic transaction.
-    ///
     /// # Errors
     /// Returns an error if any queue, Processor, runtime, or Machine snapshot
     /// cannot be read because its synchronization state is poisoned.
@@ -87,6 +82,7 @@ impl Scheduler {
             .machines()
             .map_err(SchedulerError::Machine)?;
         let mut workers = WorkerActivity::default();
+        let mut steal_failures = 0u64;
         for machine in &machines {
             workers.park_transitions = workers
                 .park_transitions
@@ -109,6 +105,7 @@ impl Scheduler {
             workers.steal_successes = workers
                 .steal_successes
                 .saturating_add(machine.steal_successes);
+            steal_failures = steal_failures.saturating_add(machine.steal_failures);
             match &machine.state {
                 MachineState::Starting => workers.starting += 1,
                 MachineState::Idle => workers.parked += 1,
@@ -119,7 +116,13 @@ impl Scheduler {
                 MachineState::Failed { .. } => workers.failed += 1,
             }
         }
-        let (selected, dispatches, steals, dispatches_by_machine) = self.stats.snapshot();
+        let (mut selected, dispatches, _, dispatches_by_machine) = self.stats.snapshot();
+        selected.stealing = workers.steal_successes;
+        let steals = crate::metrics::StealCounts {
+            attempted: workers.steal_attempts,
+            successful: workers.steal_successes,
+            failed: steal_failures,
+        };
         let mut local_queue_locks = Vec::with_capacity(self.processors.len());
         for processor in self.processors.iter() {
             local_queue_locks.push(
@@ -152,7 +155,6 @@ impl Scheduler {
     /// Closes admission, waits for active dispatch operations, cancels pending
     /// work with explicit completion errors, then stops and joins every Machine.
     /// Repeated shutdown is safe.
-    ///
     /// # Errors
     /// Returns the first queue, Processor, lifecycle synchronization or Machine failure.
     pub fn shutdown(&self) -> Result<(), SchedulerError> {

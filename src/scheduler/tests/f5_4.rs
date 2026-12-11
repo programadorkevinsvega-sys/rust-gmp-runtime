@@ -122,12 +122,12 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     assert!(snapshot.selected.local > 0);
     assert!(snapshot.selected.injection > 0);
     assert!(snapshot.selected.global > 0);
-    assert!(snapshot.selected.stealing > 0);
+    assert_eq!(snapshot.selected.stealing, snapshot.steals.successful);
     assert_eq!(
         snapshot.selected.local
             + snapshot.selected.injection
             + snapshot.selected.global
-            + snapshot.selected.stealing,
+            + snapshot.selected.continuations,
         TOTAL_OPERATIONS as u64
     );
     scheduler.shutdown()?;

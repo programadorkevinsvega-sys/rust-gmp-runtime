@@ -31,7 +31,7 @@ fn worker_injector_transfers_work_items_to_the_owner_queue()
 
     injector.push(WorkItem::without_payload(routine));
 
-    assert_eq!(injector.drain(&mut owner), 1);
+    assert_eq!(injector.drain(&mut owner, 8), 1);
     let item = owner
         .pop_owner()
         .ok_or_else(|| io::Error::other("owner queue did not receive the injected WorkItem"))?;
@@ -51,17 +51,17 @@ fn worker_can_consume_a_single_item_from_the_injector() -> Result<(), Box<dyn st
     let owner = WorkerRunQueue::new();
     let stealers = vec![owner.stealer()];
     let mut local = owner;
-    let mut steal_cursor = 0;
+    let mut selection_state = selection::WorkerSelectionState::new(MachineId::new(0), 1);
 
     let item = selection::take_next_task(
-        MachineId::new(0),
+        &mut selection_state,
         &mut local,
         &injector,
+        None,
         &stealers,
-        &mut steal_cursor,
         &WorkerControl::new(MachineId::new(0)),
         &[],
-    );
+    )?;
 
     assert_eq!(
         item.map(|item| item.routine_id()),
@@ -107,7 +107,7 @@ fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dy
     }
 
     let mut owner = WorkerRunQueue::new();
-    assert_eq!(injector.drain(&mut owner), expected.len());
+    assert_eq!(injector.drain(&mut owner, expected.len()), expected.len());
     let mut seen = Vec::new();
     while let Some(item) = owner.pop_owner() {
         seen.push(item.routine_id());
@@ -132,20 +132,22 @@ fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn 
     assert_eq!(peer.offer_stealable(), 4);
     let stealers = vec![peer.stealer(), peer.stealer()];
     let mut local = WorkerRunQueue::new();
-    let mut peer_cursor = 0;
+    let mut selection_state =
+        selection::WorkerSelectionState::new(MachineId::new(1), stealers.len());
     let control = WorkerControl::new(MachineId::new(1));
     let stolen = selection::take_next_task(
-        MachineId::new(1),
+        &mut selection_state,
         &mut local,
         &WorkerInjector::new(),
+        None,
         &stealers,
-        &mut peer_cursor,
         &control,
         &[],
-    )
+    )?
     .ok_or_else(|| io::Error::other("worker failed to steal a peer batch"))?;
 
     assert!(local.pop_owner().is_some());
+    assert!(selection_state.retry_steal);
     assert_eq!(control.snapshot()?.steal_attempts, 1);
     assert_eq!(control.snapshot()?.steal_successes, 1);
     assert_eq!(control.snapshot()?.steal_failures, 0);

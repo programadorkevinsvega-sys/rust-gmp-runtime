@@ -5,7 +5,7 @@ use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::representation::MachineSnapshot;
-use super::worker::{Worker, WorkerSpawn};
+use super::worker::{MachineWorkerWorkSource, Worker, WorkerSpawn};
 
 #[path = "thread_manager/dispatch.rs"]
 mod dispatch;
@@ -33,6 +33,22 @@ impl MachineManager {
     pub fn start(
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
+    ) -> Result<Self, MachineError> {
+        Self::start_internal(worker_count, bootstrap, None)
+    }
+
+    pub(crate) fn start_with_work_source(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
+    ) -> Result<Self, MachineError> {
+        Self::start_internal(worker_count, bootstrap, Some(work_source))
+    }
+
+    fn start_internal(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
     ) -> Result<Self, MachineError> {
         if worker_count == 0 {
             return Err(MachineError::EmptyWorkerSet);
@@ -63,6 +79,7 @@ impl MachineManager {
                     injector: injector.clone(),
                     channel,
                     wake_signals: Arc::clone(&wake_signals),
+                    work_source: work_source.as_ref().map(Arc::clone),
                 },
             ) {
                 Ok(worker) => worker,
@@ -94,6 +111,13 @@ impl MachineManager {
         self.workers.iter().map(Worker::snapshot).collect()
     }
 
+    pub(crate) fn wake_workers(&self) -> Result<(), MachineError> {
+        match self.workers.first() {
+            Some(worker) => worker.notify_all_workers(),
+            None => Err(MachineError::EmptyWorkerSet),
+        }
+    }
+
     /// Requests worker shutdown and joins every native thread.
     ///
     /// Repeated calls are safe. All workers are joined even if an earlier
@@ -119,34 +143,6 @@ impl MachineManager {
             Some(error) => Err(error),
             None => Ok(()),
         }
-    }
-
-    fn accepting_worker(&self, preferred: MachineId) -> Result<&Worker, MachineError> {
-        if self
-            .workers
-            .get(preferred.index())
-            .is_none_or(|worker| worker.id != preferred)
-        {
-            return Err(MachineError::UnknownMachine {
-                machine_id: preferred,
-            });
-        }
-        let mut fallback = None;
-        for worker in &self.workers {
-            if !worker.is_accepting()? {
-                continue;
-            }
-            if worker.id == preferred {
-                return Ok(worker);
-            }
-            if fallback.is_none() {
-                fallback = Some(worker);
-            }
-        }
-        fallback.ok_or(MachineError::WorkerChannelClosed {
-            machine_id: preferred,
-            message: "no Machine worker is accepting dispatches".into(),
-        })
     }
 
     fn rollback(&mut self, startup: MachineError) -> MachineError {

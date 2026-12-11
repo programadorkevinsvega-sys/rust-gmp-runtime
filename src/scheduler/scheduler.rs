@@ -22,6 +22,7 @@ mod host;
 mod lifecycle;
 mod pump;
 mod selection;
+mod worker_source;
 
 /// Errors returned by scheduler construction or a dispatch operation.
 #[derive(Debug)]
@@ -69,21 +70,25 @@ struct Lifecycle {
     active_dispatches: usize,
 }
 
-/// Scheduler coordinating bounded admission, local queues, exclusive Routine claims,
-/// bounded stealing, and resumable Machine dispatch.
+/// Scheduler coordinating bounded admission, worker-owned selection, and
+/// resumable Machine dispatch.
 ///
 /// Routine remains the sole lifecycle authority. The scheduler never holds its
 /// lifecycle or queue locks while claiming a Routine or dispatching to Machine.
-/// A worker returns after each execution slice; Scheduler republishes yielded
-/// continuations and only resolves the original completion sender at termination.
+/// Workers select and steal queued work; Scheduler coordinates admission,
+/// continuation publication, completion, and lifecycle.
 #[derive(Debug)]
 pub struct Scheduler {
-    admission: AdmissionQueues,
-    processors: Arc<ProcessorPool>,
+    shared: Arc<SchedulerShared>,
     runtime: RwLock<MachineProcessorManager>,
     machine_ids: Vec<MachineId>,
-    next_processor: AtomicUsize,
-    next_source: AtomicUsize,
+}
+
+#[derive(Debug)]
+#[doc(hidden)]
+pub struct SchedulerShared {
+    admission: AdmissionQueues,
+    processors: Arc<ProcessorPool>,
     lifecycle: Arc<Mutex<Lifecycle>>,
     idle: Condvar,
     work_available: Arc<Condvar>,
@@ -96,6 +101,20 @@ pub struct Scheduler {
     wake_closed: Arc<AtomicBool>,
     wake_notifier: Arc<crate::routine::WakeNotifier>,
     waiting: Mutex<HashMap<RoutineId, SuspendedContinuation>>,
+    pending_dispatches:
+        Mutex<HashMap<RoutineId, (crate::queue::WorkCompletionSender, RoutineJoinHandle)>>,
+    run_state: Mutex<RunState>,
+    run_gate: Mutex<()>,
+}
+
+#[derive(Debug, Default)]
+struct RunState {
+    active: bool,
+    remaining: usize,
+    reserved: usize,
+    selecting: usize,
+    dispatched: usize,
+    failure: Option<String>,
 }
 
 #[derive(Debug)]
@@ -118,18 +137,11 @@ struct ContinuationQueue {
     entries: HashMap<RoutineId, ContinuationEntry>,
 }
 
-struct ActiveDispatch<'scheduler> {
-    scheduler: &'scheduler Scheduler,
-}
+impl std::ops::Deref for Scheduler {
+    type Target = SchedulerShared;
 
-impl Drop for ActiveDispatch<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut lifecycle) = self.scheduler.lifecycle.lock() {
-            lifecycle.active_dispatches = lifecycle.active_dispatches.saturating_sub(1);
-            if lifecycle.active_dispatches == 0 {
-                self.scheduler.idle.notify_all();
-            }
-        }
+    fn deref(&self) -> &Self::Target {
+        &self.shared
     }
 }
 
@@ -147,35 +159,21 @@ impl Scheduler {
     /// # Errors
     /// Returns an error if lifecycle, queue, Processor, or Machine operations fail.
     pub fn dispatch_one(&self) -> Result<bool, SchedulerError> {
-        let _active = self.begin_dispatch()?;
-        let Some(item) = self.take_next_work()? else {
-            return Ok(false);
-        };
-        self.dispatch_item(item);
-        Ok(true)
+        Ok(self.run_until_idle(1)? > 0)
     }
 
+    pub(super) fn notify_work_available(&self) {
+        self.shared.notify_work_available();
+    }
+}
+
+impl SchedulerShared {
     pub(super) fn notify_work_available(&self) {
         let _guard = match self.work_lock.lock() {
             Ok(guard) => guard,
             Err(error) => error.into_inner(),
         };
         self.work_available.notify_one();
-    }
-
-    fn begin_dispatch(&self) -> Result<ActiveDispatch<'_>, SchedulerError> {
-        let mut lifecycle = self
-            .lifecycle
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        if lifecycle.closed {
-            return Err(SchedulerError::Shutdown);
-        }
-        lifecycle.active_dispatches =
-            lifecycle.active_dispatches.checked_add(1).ok_or_else(|| {
-                SchedulerError::Synchronization("active dispatch counter overflow".into())
-            })?;
-        Ok(ActiveDispatch { scheduler: self })
     }
 }
 

@@ -2,12 +2,40 @@ use std::panic::UnwindSafe;
 use std::sync::atomic::Ordering;
 
 use crate::machine::identity::MachineId;
-use crate::machine::{MachineError, ReusableSender, RoutineJoinHandle};
+use crate::machine::{MachineError, RoutineJoinHandle};
 use crate::routine::{ExecutionPermit, Routine};
 
 use super::MachineManager;
 
 impl MachineManager {
+    fn accepting_worker(&self, preferred: MachineId) -> Result<&super::Worker, MachineError> {
+        if self
+            .workers
+            .get(preferred.index())
+            .is_none_or(|worker| worker.id != preferred)
+        {
+            return Err(MachineError::UnknownMachine {
+                machine_id: preferred,
+            });
+        }
+        let mut fallback = None;
+        for worker in &self.workers {
+            if !worker.is_accepting()? {
+                continue;
+            }
+            if worker.id == preferred {
+                return Ok(worker);
+            }
+            if fallback.is_none() {
+                fallback = Some(worker);
+            }
+        }
+        fallback.ok_or(MachineError::WorkerChannelClosed {
+            machine_id: preferred,
+            message: "no Machine worker is accepting dispatches".into(),
+        })
+    }
+
     /// Publishes a claimed routine to a preferred worker wake hint.
     ///
     /// # Errors
@@ -56,24 +84,5 @@ impl MachineManager {
         worker
             .dispatch(routine, permit, entry)
             .map(|join| (id, join))
-    }
-
-    pub(crate) fn dispatch_continuation_any(
-        &self,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<super::super::join::DispatchEvent>,
-    ) -> Result<MachineId, MachineError> {
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        let start = self.next_dispatcher.fetch_add(1, Ordering::Relaxed) % self.workers.len();
-        let preferred = self.workers[start].id;
-        let worker = self.accepting_worker(preferred)?;
-        let id = worker.id;
-        worker.dispatch_continuation(routine, permit, completion)?;
-        Ok(id)
     }
 }

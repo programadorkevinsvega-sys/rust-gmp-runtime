@@ -1,9 +1,9 @@
 use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
-use super::super::{Scheduler, SchedulerError, SuspendedContinuation};
+use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
 
-impl Scheduler {
+impl SchedulerShared {
     pub(super) fn enqueue_continuation(
         &self,
         item: WorkItem,
@@ -76,13 +76,13 @@ impl Scheduler {
         entry.queued = false;
         Ok(Some(item))
     }
-    pub(super) fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
+    pub(in crate::scheduler) fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
         if let Ok(mut queue) = self.continuations.lock() {
             queue.entries.remove(&id);
         }
     }
 
-    pub(super) fn take_continuation_channel(
+    pub(in crate::scheduler) fn take_continuation_channel(
         &self,
         id: crate::routine::RoutineId,
     ) -> Option<(ReusableSender<DispatchEvent>, RoutineJoinHandle)> {

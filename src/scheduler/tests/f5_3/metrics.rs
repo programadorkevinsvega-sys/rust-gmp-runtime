@@ -5,7 +5,7 @@ use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
 
 #[test]
-fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>> {
+fn metrics_report_scheduler_sources_and_worker_steals() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
@@ -25,20 +25,31 @@ fn metrics_distinguish_all_four_scheduler_sources() -> Result<(), Box<dyn Error>
     assert!(scheduler.dispatch_one()?);
     assert!(scheduler.dispatch_one()?);
 
-    // Three selections rotate the next source to stealing and the next
-    // Processor to index 1, making Processor 0 the deterministic victim.
     scheduler.enqueue_local(local_owner, WorkItem::without_payload(published(&stacks)?))?;
     assert!(scheduler.dispatch_one()?);
 
     let snapshot = scheduler.metrics_snapshot()?;
-    assert_eq!(snapshot.selected.local, 1);
+    assert_eq!(snapshot.selected.local, 2);
     assert_eq!(snapshot.selected.injection, 1);
     assert_eq!(snapshot.selected.global, 1);
-    assert_eq!(snapshot.selected.stealing, 1);
+    assert_eq!(snapshot.selected.stealing, snapshot.steals.successful);
     assert_eq!(snapshot.dispatches.attempted, 4);
     assert_eq!(snapshot.dispatches.completed, 4);
     assert_eq!(snapshot.dispatches.failed, 0);
     assert_eq!(snapshot.dispatches_by_machine.iter().sum::<u64>(), 4);
     assert_eq!(snapshot.queues.total, 0);
+    let workers = scheduler.worker_snapshots()?;
+    assert_eq!(
+        snapshot.steals.attempted,
+        workers.iter().map(|worker| worker.steal_attempts).sum()
+    );
+    assert_eq!(
+        snapshot.steals.successful,
+        workers.iter().map(|worker| worker.steal_successes).sum()
+    );
+    assert_eq!(
+        snapshot.steals.failed,
+        workers.iter().map(|worker| worker.steal_failures).sum()
+    );
     Ok(())
 }

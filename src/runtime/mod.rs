@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::machine::{
     MachineError, MachineId, MachineManager, MachineSnapshot, MachineWorkerBootstrap,
-    MachineWorkerLease, ReusableSender, RoutineJoinHandle,
+    MachineWorkerLease, MachineWorkerWorkSource, RoutineJoinHandle,
 };
 use crate::processor::{ProcessorBinding, ProcessorId, ProcessorPool};
 use crate::routine::{ExecutionPermit, Routine};
@@ -72,11 +72,30 @@ impl MachineProcessorManager {
     ///
     /// Returns the Machine startup or rollback failure.
     pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
+        Self::start_with_optional_work_source(processors, None)
+    }
+
+    pub(crate) fn start_with_work_source(
+        processors: Arc<ProcessorPool>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
+    ) -> Result<Self, MachineError> {
+        Self::start_with_optional_work_source(processors, Some(work_source))
+    }
+
+    fn start_with_optional_work_source(
+        processors: Arc<ProcessorPool>,
+        work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
+    ) -> Result<Self, MachineError> {
         let worker_count = processors.len();
         let bootstrap = Arc::new(ProcessorBootstrap {
             processors: Arc::clone(&processors),
         });
-        let machines = MachineManager::start(worker_count, bootstrap)?;
+        let machines = match work_source {
+            Some(work_source) => {
+                MachineManager::start_with_work_source(worker_count, bootstrap, work_source)?
+            }
+            None => MachineManager::start(worker_count, bootstrap)?,
+        };
         Ok(Self {
             processors,
             machines,
@@ -131,21 +150,6 @@ impl MachineProcessorManager {
     {
         self.machines.dispatch_claimed_any(routine, permit, entry)
     }
-
-    /// Publishes a resumable continuation without a Scheduler-selected destination.
-    ///
-    /// # Errors
-    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
-    pub(crate) fn dispatch_continuation_any(
-        &self,
-        routine: Routine,
-        permit: ExecutionPermit,
-        completion: ReusableSender<crate::machine::DispatchEvent>,
-    ) -> Result<MachineId, MachineError> {
-        self.machines
-            .dispatch_continuation_any(routine, permit, completion)
-    }
-
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
     ///
     /// # Errors
@@ -162,6 +166,10 @@ impl MachineProcessorManager {
                 processor_id: processor.id(),
             })
             .collect())
+    }
+
+    pub(crate) fn wake_workers(&self) -> Result<(), MachineError> {
+        self.machines.wake_workers()
     }
 
     /// Stops and joins every Machine, releasing all Processor bindings.

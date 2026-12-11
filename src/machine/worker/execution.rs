@@ -8,6 +8,7 @@ use crate::machine::ReusableReceiver;
 use super::control::WorkerControl;
 use super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::runqueue::WorkerInjector;
+use crate::machine::worker::MachineWorkerWorkSource;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 use crate::queue::WorkItem;
 
@@ -30,6 +31,7 @@ pub(super) struct WorkerRunContext {
     pub(super) wake_pending: Arc<AtomicBool>,
     pub(super) self_wake: crate::machine::ReusableSender<WorkerCommand>,
     pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
+    pub(super) work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
 }
 
 pub(super) fn run_worker(
@@ -66,7 +68,7 @@ fn worker_loop(
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap_or(0);
-    let mut steal_cursor = (id.index() + 1) % context.stealers.len().max(1);
+    let mut selection_state = selection::WorkerSelectionState::new(id, context.stealers.len());
 
     while let Ok(command) = context.commands.recv_with_spin(spin_iterations) {
         match command {
@@ -75,21 +77,44 @@ fn worker_loop(
                 let mut dispatched = 0usize;
                 while dispatched < DISPATCH_QUANTUM {
                     let Some(task) = selection::take_next_task(
-                        id,
+                        &mut selection_state,
                         &mut context.local,
                         &context.injector,
+                        context.work_source.as_deref(),
                         &context.stealers,
-                        &mut steal_cursor,
                         control,
                         &context.wake_signals,
-                    ) else {
+                    )?
+                    else {
                         break;
                     };
-                    lifecycle::execute_task(task, id, control, thread_id, machine_tls_id)?;
+                    let routine_id = task.routine_id();
+                    let execution =
+                        lifecycle::execute_task(task, id, control, thread_id, machine_tls_id);
+                    if let Err(error) = execution {
+                        if let Some(source) = context.work_source.as_ref() {
+                            source.record_failure(id, error.to_string())?;
+                        }
+                    }
+                    let completion = match context.work_source.as_ref() {
+                        Some(source) => source.dispatch_completed(id, routine_id),
+                        None => Ok(()),
+                    };
+                    completion?;
                     dispatched += 1;
                 }
+                let source_has_work = match context.work_source.as_ref() {
+                    Some(source) => source.has_work(id)?,
+                    None => false,
+                };
+                if source_has_work {
+                    selection::notify_peer_stealers(id, &context.wake_signals);
+                }
                 if dispatched == DISPATCH_QUANTUM
-                    && (!context.local.is_owner_empty() || !context.injector.is_empty())
+                    && (!context.local.is_owner_empty()
+                        || !context.injector.is_empty()
+                        || source_has_work
+                        || selection_state.retry_steal)
                     && !context.wake_pending.swap(true, Ordering::AcqRel)
                     && context.self_wake.send(WorkerCommand::Wake).is_err()
                 {
@@ -99,17 +124,30 @@ fn worker_loop(
             WorkerCommand::Stop => {
                 loop {
                     let Some(task) = selection::take_next_task(
-                        id,
+                        &mut selection_state,
                         &mut context.local,
                         &context.injector,
+                        context.work_source.as_deref(),
                         &context.stealers,
-                        &mut steal_cursor,
                         control,
                         &context.wake_signals,
-                    ) else {
+                    )?
+                    else {
                         break;
                     };
-                    lifecycle::execute_task(task, id, control, thread_id, machine_tls_id)?;
+                    let routine_id = task.routine_id();
+                    let execution =
+                        lifecycle::execute_task(task, id, control, thread_id, machine_tls_id);
+                    if let Err(error) = execution {
+                        if let Some(source) = context.work_source.as_ref() {
+                            source.record_failure(id, error.to_string())?;
+                        }
+                    }
+                    let completion = match context.work_source.as_ref() {
+                        Some(source) => source.dispatch_completed(id, routine_id),
+                        None => Ok(()),
+                    };
+                    completion?;
                 }
                 break;
             }

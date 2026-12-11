@@ -98,7 +98,7 @@ pub(super) fn report_sample(
             worker.steal_successes
         });
     println!(
-        "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} scheduler_steals={steals} scheduler_steal_attempted={attempted} scheduler_steal_successful={successful} scheduler_steal_failed={failed} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} workers_served={workers_served} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+        "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} worker_steals={steals} worker_steal_attempted={attempted} worker_steal_successful={successful} worker_steal_failed={failed} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} workers_served={workers_served} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
         duration.as_nanos(),
         duration.as_nanos() / TASK_COUNT as u128,
         TASK_COUNT as f64 / duration.as_secs_f64(),

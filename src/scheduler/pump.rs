@@ -1,128 +1,124 @@
-//! Bounded concurrent scheduling pump.
+use std::sync::atomic::Ordering;
 
-use crate::machine::RoutineJoinHandle;
-use crate::queue::WorkCompletionSender;
-use std::cell::RefCell;
-
-use super::{Scheduler, SchedulerError};
-
-thread_local! {
-    static PUMP_JOINS: RefCell<Vec<(WorkCompletionSender, RoutineJoinHandle)>> =
-        const { RefCell::new(Vec::new()) };
-}
+use super::{RunState, Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Runs the scheduler selection/dispatch loop until runnable queues are empty or the
-    /// caller-supplied execution-slice budget is exhausted.
-    ///
-    /// Work is submitted to Machine workers without waiting for terminal routine
-    /// completion. Each worker returns a Yielded event after one execution slice;
-    /// the continuation is republished and may be assigned to another worker.
-    /// At most one event per worker is awaited at a time.
+    /// Wakes workers and waits for their selections until the runnable queues
+    /// are empty or the execution-slice budget is exhausted.
     ///
     /// # Errors
-    /// Returns an error if scheduler selection or lifecycle operations fail.
+    /// Returns an error if worker coordination, queue inspection, or scheduling fails.
     pub fn run_until_idle(&self, max_dispatches: usize) -> Result<usize, SchedulerError> {
         if max_dispatches == 0 {
             return Ok(0);
         }
-
-        #[cfg(feature = "allocation-instrumentation")]
-        let _allocation_stage = crate::metrics::allocation_instrumentation::enter_scheduler_stage(
-            crate::metrics::allocation_instrumentation::AllocationStage::SchedulerSelection,
-        );
+        let _run_guard = self
+            .run_gate
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
         let _active = self.begin_dispatch()?;
-        let concurrency_limit = self.machine_ids.len();
-        // Keep one reusable in-flight buffer per native pump thread.
-        PUMP_JOINS.with(|buffer| {
-            let mut joins = std::mem::take(&mut *buffer.borrow_mut());
-            if joins.capacity() < concurrency_limit {
-                joins.reserve(concurrency_limit);
-            }
-            let result = self.run_until_idle_with_buffer(max_dispatches, &mut joins);
-            *buffer.borrow_mut() = joins;
-            result
-        })
-    }
-
-    fn run_until_idle_with_buffer(
-        &self,
-        max_dispatches: usize,
-        joins: &mut Vec<(WorkCompletionSender, RoutineJoinHandle)>,
-    ) -> Result<usize, SchedulerError> {
-        let concurrency_limit = self.machine_ids.len();
-        let mut dispatched = 0;
-
-        while dispatched < max_dispatches {
-            let mut exhausted = false;
-            let mut selection_error = None;
-
-            while joins.len() < concurrency_limit && dispatched < max_dispatches {
-                match self.take_next_work() {
-                    Ok(Some(item)) => {
-                        dispatched += 1;
-                        if let Some(join) = self.prepare_dispatch(item) {
-                            joins.push(join);
-                        }
-                    }
-                    Ok(None) => {
-                        exhausted = true;
-                        break;
-                    }
-                    Err(error) => {
-                        selection_error = Some(error);
-                        exhausted = true;
-                        break;
-                    }
-                }
-            }
-
-            let had_inflight = !joins.is_empty();
-            for (completion, join) in joins.drain(..) {
-                self.complete_dispatch(completion, join);
-            }
-
-            if let Some(error) = selection_error {
-                return Err(error);
-            }
-            if exhausted && (!had_inflight || self.queued_len()? == 0) {
-                break;
-            }
+        {
+            let mut state = self
+                .run_state
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            *state = RunState {
+                active: true,
+                remaining: max_dispatches,
+                ..RunState::default()
+            };
         }
-
+        if let Err(error) = self.wake_workers() {
+            let _finished = self.finish_worker_run()?;
+            return Err(error);
+        }
+        let wait_result = self.wait_for_workers();
+        let (dispatched, failure) = self.finish_worker_run()?;
+        wait_result?;
+        if let Some(error) = failure {
+            return Err(SchedulerError::Synchronization(format!(
+                "worker-side scheduling failed: {error}"
+            )));
+        }
         Ok(dispatched)
     }
-    /// Blocks the calling thread while idle and dispatches work as producers
-    /// publish it. Returns after coordinated shutdown closes admission.
-    ///
-    /// A dedicated notification mutex is shared by publishers and this wait
-    /// path. The pump rechecks closure, wake-pending state and queue depth while
-    /// holding it; publishers acquire the same mutex before notifying. This
-    /// closes the notify-before-park window without nesting the scheduler
-    /// lifecycle lock with Routine lifecycle locks.
-    ///
-    /// This method uses the caller as the scheduling pump; it does not create
-    /// a background coordinator thread. Machine workers independently block
-    /// on their command receivers while idle.
+
+    fn wait_for_workers(&self) -> Result<(), SchedulerError> {
+        let mut wake_guard = self
+            .work_lock
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        loop {
+            let queued = self.queued_len()?;
+            let wake_pending = self.wake_pending.load(Ordering::Acquire);
+            let state = self
+                .run_state
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            let finished = state.selecting == 0
+                && state.reserved == 0
+                && !wake_pending
+                && (state.remaining == 0 || queued == 0 || state.failure.is_some());
+            if finished {
+                return Ok(());
+            }
+            let should_wake = queued > 0 || wake_pending;
+            drop(state);
+            if should_wake {
+                drop(wake_guard);
+                self.wake_workers()?;
+                wake_guard = self
+                    .work_lock
+                    .lock()
+                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+                continue;
+            }
+            wake_guard = self
+                .work_available
+                .wait(wake_guard)
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        }
+    }
+
+    fn finish_worker_run(&self) -> Result<(usize, Option<String>), SchedulerError> {
+        let mut state = self
+            .run_state
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let dispatched = state.dispatched;
+        let failure = state.failure.take();
+        *state = RunState::default();
+        Ok((dispatched, failure))
+    }
+
+    fn wake_workers(&self) -> Result<(), SchedulerError> {
+        self.runtime
+            .read()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .wake_workers()
+            .map_err(SchedulerError::Machine)
+    }
+
+    /// Blocks the caller while idle and resumes worker scheduling as producers
+    /// publish work. Returns after coordinated shutdown closes admission.
     ///
     /// # Errors
-    /// Returns an error if queue selection, dispatch, or synchronization fails.
+    /// Returns an error if worker coordination, queue inspection, or synchronization fails.
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
         loop {
             self.process_wakeups()?;
-            if self.wake_closed.load(std::sync::atomic::Ordering::Acquire) {
+            if self.wake_closed.load(Ordering::Acquire) {
                 return Ok(());
             }
-
             let wake_guard = self
                 .work_lock
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            if self.wake_closed.load(std::sync::atomic::Ordering::Acquire) {
+            if self.wake_closed.load(Ordering::Acquire) {
                 drop(wake_guard);
                 return Ok(());
             }
-            if self.wake_pending.load(std::sync::atomic::Ordering::Acquire) {
+            if self.wake_pending.load(Ordering::Acquire) {
                 drop(wake_guard);
                 continue;
             }

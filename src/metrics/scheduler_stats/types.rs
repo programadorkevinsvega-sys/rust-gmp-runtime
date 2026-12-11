@@ -1,6 +1,6 @@
 use crate::queue::QueueLockMetrics;
 
-/// Cumulative work-selection counts by queue source.
+/// Cumulative queue-source selections and worker peer-steal operations.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueSourceCounts {
     /// Items selected from Processor-local queues.
@@ -9,7 +9,7 @@ pub struct QueueSourceCounts {
     pub injection: u64,
     /// Items selected from the global queue.
     pub global: u64,
-    /// Items transferred by work stealing.
+    /// Successful worker peer-steal operations; one operation may transfer a batch.
     pub stealing: u64,
     /// Suspended continuations selected for resumption.
     pub continuations: u64,

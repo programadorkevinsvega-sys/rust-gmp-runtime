@@ -36,7 +36,7 @@ impl WorkerRunQueue {
     pub(super) fn steal_batch(
         &mut self,
         victim: &Arc<Mutex<VecDeque<WorkItem>>>,
-    ) -> Option<WorkItem> {
+    ) -> Option<(WorkItem, bool)> {
         let mut guard = victim.lock().unwrap_or_else(PoisonError::into_inner);
         let available = guard.len();
         if available == 0 {
@@ -51,7 +51,7 @@ impl WorkerRunQueue {
                 None => break,
             }
         }
-        first
+        first.map(|item| (item, !guard.is_empty()))
     }
 
     pub(super) fn offer_stealable(&mut self) -> usize {
@@ -84,10 +84,13 @@ impl WorkerInjector {
         guard.push_back(item);
     }
 
-    pub(super) fn drain(&self, local: &mut WorkerRunQueue) -> usize {
+    pub(super) fn drain(&self, local: &mut WorkerRunQueue, limit: usize) -> usize {
         let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let mut drained = 0usize;
-        while let Some(item) = guard.pop_front() {
+        while drained < limit {
+            let Some(item) = guard.pop_front() else {
+                break;
+            };
             local.push_owner(item);
             drained += 1;
         }

@@ -36,7 +36,7 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
             for sample_index in 0..sample_count {
                 let sample = measure_batch(&scheduler, &stacks, task_count)?;
                 println!(
-                    "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{},steal:{} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
+                    "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{} peer_steal_ops={} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
                     sample.prepare.as_nanos(),
                     sample.submit.as_nanos(),
                     sample.dispatch.as_nanos(),
@@ -156,7 +156,7 @@ fn measure_batch(
         .zip(before.dispatches_by_machine.iter())
         .map(|(after, before)| after - before)
         .collect::<Vec<_>>();
-    let selected_total = local + injection + global + stealing;
+    let selected_total = local + injection + global;
     let worker_total = by_worker.iter().sum::<u64>();
     let attempted = after.dispatches.attempted - before.dispatches.attempted;
     let completed = after.dispatches.completed - before.dispatches.completed;

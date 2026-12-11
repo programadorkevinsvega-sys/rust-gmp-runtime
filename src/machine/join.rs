@@ -82,7 +82,7 @@ pub struct RoutineJoinHandle {
 }
 
 impl RoutineJoinHandle {
-    pub(super) fn new(
+    pub(crate) fn new(
         machine_id: MachineId,
         routine_id: RoutineId,
         completion: ReusableReceiver<DispatchEvent>,

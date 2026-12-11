@@ -6,7 +6,10 @@ use crate::metrics::SchedulerStats;
 use crate::processor::ProcessorPool;
 use crate::runtime::MachineProcessorManager;
 
-use super::{AdmissionQueues, ContinuationQueue, Lifecycle, Scheduler, SchedulerError};
+use super::{
+    AdmissionQueues, ContinuationQueue, Lifecycle, RunState, Scheduler, SchedulerError,
+    SchedulerShared,
+};
 
 impl Scheduler {
     /// Starts a scheduler with explicit worker and queue capacities.
@@ -26,9 +29,6 @@ impl Scheduler {
         );
         let admission = AdmissionQueues::new(global_queue_capacity, injection_queue_capacity)
             .map_err(SchedulerError::Queue)?;
-        let runtime = MachineProcessorManager::start(Arc::clone(&processors))
-            .map_err(SchedulerError::Machine)?;
-        let machine_ids = runtime.machine_ids().collect();
         let (wake_sender, wake_receiver) = mpsc::channel();
         let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
         let work_available = Arc::new(Condvar::new());
@@ -70,13 +70,9 @@ impl Scheduler {
             notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
             published.map_err(|error| format!("scheduler wake channel is closed: {error}"))
         }));
-        Ok(Self {
+        let shared = Arc::new(SchedulerShared {
             admission,
-            processors,
-            runtime: RwLock::new(runtime),
-            machine_ids,
-            next_processor: AtomicUsize::new(0),
-            next_source: AtomicUsize::new(0),
+            processors: Arc::clone(&processors),
             lifecycle,
             idle: Condvar::new(),
             work_available,
@@ -89,6 +85,17 @@ impl Scheduler {
             wake_closed,
             wake_notifier,
             waiting: Mutex::new(HashMap::new()),
+            pending_dispatches: Mutex::new(HashMap::new()),
+            run_state: Mutex::new(RunState::default()),
+            run_gate: Mutex::new(()),
+        });
+        let runtime = MachineProcessorManager::start_with_work_source(processors, shared.clone())
+            .map_err(SchedulerError::Machine)?;
+        let machine_ids = runtime.machine_ids().collect();
+        Ok(Self {
+            shared,
+            runtime: RwLock::new(runtime),
+            machine_ids,
         })
     }
 }
