@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::machine::ReusableReceiver;
-use crate::queue::{WorkItem, WorkItemError};
+use crate::queue::WorkItem;
 
 use super::WorkerInjector;
 use super::control::WorkerControl;
@@ -95,6 +95,11 @@ fn worker_loop(
                         prepare_selected_task(id, context.work_source.as_deref(), task)?
                     else {
                         dispatched += 1;
+                        continue;
+                    };
+                    let Some(task) =
+                        prepare_selected_task(id, context.work_source.as_deref(), task)?
+                    else {
                         continue;
                     };
                     let routine_id = task.routine_id();
