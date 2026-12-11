@@ -31,6 +31,15 @@ impl WorkerRunQueue {
         self.local.is_empty()
     }
 
+    pub(super) fn depth(&self) -> usize {
+        self.local.len().saturating_add(
+            self.stealable
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .len(),
+        )
+    }
+
     pub(super) fn is_stealable_empty(&self) -> bool {
         self.stealable
             .lock()
