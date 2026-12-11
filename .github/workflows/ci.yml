@@ -359,30 +359,6 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: python3 scripts/run-prepared.py verify-docs
 
-  scheduler-benchmark-build:
-    needs: [changes, prepare-release]
-    if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
-    name: Scheduler benchmark build
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-      - name: Compile the reproducible F5 scheduler benchmark
-        run: python3 scripts/run-prepared.py bench --bench scheduler --no-run
-
   scheduler-benchmark-execution:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
@@ -417,30 +393,6 @@ jobs:
           path: scheduler-benchmark-raw.txt
           if-no-files-found: error
           retention-days: 90
-
-  stack-backend-integration-build:
-    needs: [changes, prepare-release]
-    if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
-    name: Stack backend integration benchmark build
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-      - name: Compile the runtime stack backend integration benchmark
-        run: python3 scripts/run-prepared.py bench --bench stack_backend_integration --no-run
 
   stack-backend-integration-execution:
     needs: [changes, prepare-release]
@@ -537,8 +489,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-      - name: Compile yield-resume benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure this uninstrumented latency shard
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -604,8 +554,6 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-calls-environment.txt
-      - name: Compile yield-resume benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure allocation call counting
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -678,8 +626,6 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-bytes-environment.txt
-      - name: Compile instrumented yield-resume benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure one allocation-byte sample
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -740,8 +686,6 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-tracing-environment.txt
-      - name: Compile instrumented yield-resume benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure allocation backtrace tracing
         env:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -819,8 +763,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-      - name: Compile suspended-cardinality benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_suspension_scale --no-run
       - name: Raise and record runner VMA ceiling
         run: |
           set -euo pipefail
@@ -877,8 +819,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-      - name: Compile suspend/wake/resume benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_suspend_wake --no-run
       - name: Measure separate latency distributions
         env:
           RUST_GMP_SUSPEND_WAKE_SAMPLES: "10"
@@ -1019,9 +959,6 @@ jobs:
             lscpu
             free -h
           } >> memory-audit-environment.txt
-      - name: Lint and compile the full memory lifecycle benchmark
-        run: |
-          python3 scripts/run-prepared.py bench --bench stackful_memory_cycles --no-run
       - name: Run three one-million-routine stackful cycles with VMA inventories
         env:
           RUST_GMP_MEMORY_CYCLE_ROUTINES: "1000000"
@@ -1041,32 +978,6 @@ jobs:
             f6-memory-cycle-*-vmas.tsv
           if-no-files-found: error
           retention-days: 90
-
-  allocator-tournament-build:
-    needs: [changes, prepare-release]
-    if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
-    name: Allocator tournament build
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-      - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
-        run: python3 scripts/run-prepared.py bench --bench allocator_tournament --features allocator-benchmark --no-run
-      - name: Compile the real VMA fragmentation benchmark
-        run: python3 scripts/run-prepared.py bench --bench vma_fragmentation --features allocator-benchmark --no-run
 
   vma-fragmentation-benchmark:
     needs: [changes, prepare-release]
@@ -1150,8 +1061,6 @@ jobs:
             uname -srmo
             lscpu
           } | tee worker-spin-ping-pong-environment.txt
-      - name: Compile ping-pong benchmark
-        run: python3 scripts/run-prepared.py bench --bench stackful_ping_pong --no-run
       - name: Measure two-routine ping-pong
         env:
           RUST_GMP_WORKER_SPIN_ITERATIONS: ${{ matrix.spin }}
