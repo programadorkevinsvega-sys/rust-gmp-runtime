@@ -33,15 +33,16 @@ impl Scheduler {
             Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
-        let result = self
-            .runtime
-            .read()
-            .map_err(|error| {
-                RejectedWorkItem::new(
+        let runtime = match self.runtime.read() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
                     QueueError::WorkerUnavailable(error.to_string()),
                     item,
-                )
-            })?
+                ));
+            }
+        };
+        let result = runtime
             .publish_work_item(item)
             .map_err(|(error, item)| {
                 RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
@@ -136,15 +137,16 @@ impl Scheduler {
                 item,
             ));
         }
-        let result = self
-            .runtime
-            .read()
-            .map_err(|error| {
-                RejectedWorkItem::new(
+        let runtime = match self.runtime.read() {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                return Err(RejectedWorkItem::new(
                     QueueError::WorkerUnavailable(error.to_string()),
                     item,
-                )
-            })?
+                ));
+            }
+        };
+        let result = runtime
             .publish_work_item_to(MachineId::new(processor_id.index()), item)
             .map_err(|(error, item)| {
                 RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
