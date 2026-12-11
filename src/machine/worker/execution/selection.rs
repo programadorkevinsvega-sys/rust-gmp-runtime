@@ -12,7 +12,7 @@ use crate::queue::WorkItem;
 #[path = "selection/notifications.rs"]
 mod notifications;
 
-pub(super) use notifications::notify_peer_stealers;
+pub(in crate::machine) use notifications::notify_peer_stealers;
 
 const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 
