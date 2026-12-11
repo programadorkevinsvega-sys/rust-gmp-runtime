@@ -81,6 +81,8 @@ else:
         features_match = re.search(r"--features\s+([A-Za-z0-9_,-]+)", arguments)
         features = sorted(features_match.group(1).split(",")) if features_match else []
         all_features = "--all-features" in arguments
+        if all_features:
+            features = ["allocation-instrumentation", "allocator-benchmark", "scheduler-instrumentation"]
         variant = "all-features" if all_features else (features[0] if len(features) == 1 else "default")
         if kind == "bench":
             if not bench_match:
@@ -89,8 +91,7 @@ else:
             matches = [entry for entry in manifest_entries
                        if entry.get("kind") == "bench" and entry.get("target_name") == bench_match.group(1)
                        and entry.get("variant") == variant and sorted(entry.get("features", [])) == features
-                       and (not all_features or sorted(entry.get("features", [])) ==
-                            ["allocation-instrumentation", "allocator-benchmark", "scheduler-instrumentation"])]
+                       and (not all_features or sorted(entry.get("features", [])) == features)]
         else:
             selector = test_match.group(1) if test_match else None
             library = "--lib" in arguments
