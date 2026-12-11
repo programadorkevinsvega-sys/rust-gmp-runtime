@@ -127,7 +127,10 @@ fn owner_reclaims_a_continuation_after_one_peer_steal_round()
         &controls[1],
         &signals,
     )?;
-    assert!(first.is_none(), "continuation must be offered before owner fallback");
+    assert!(
+        first.is_none(),
+        "continuation must be offered before owner fallback"
+    );
     assert!(state.retry_steal);
     let stealable_len = owner
         .stealer()
