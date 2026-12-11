@@ -30,13 +30,20 @@ impl Scheduler {
             .continuations
             .len()
             .map_err(SchedulerError::Synchronization)?;
-        let worker_ingress = self
+        let runtime = self
             .runtime
             .read()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .injected_work_len();
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let worker_ingress = runtime.injected_work_len();
+        let local = runtime
+            .machines()
+            .map_err(SchedulerError::Machine)?
+            .iter()
+            .map(|worker| worker.runqueue_depth)
+            .sum::<usize>();
         Ok(injection
             .saturating_add(worker_ingress)
+            .saturating_add(local)
             .saturating_add(global)
             .saturating_add(continuations))
     }
@@ -52,31 +59,28 @@ impl Scheduler {
             .admission
             .injection_len()
             .map_err(SchedulerError::Queue)?;
-        let worker_ingress = self
+        let runtime = self
             .runtime
             .read()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .injected_work_len();
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let worker_ingress = runtime.injected_work_len();
+        let machines = runtime.machines().map_err(SchedulerError::Machine)?;
         let injection = legacy_injection.saturating_add(worker_ingress);
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        // Processor queues are no longer an execution source. Their slots remain
-        // for M-P resource binding compatibility; runnable local work lives in
-        // each worker's owner deque and is reflected by worker counters.
-        let local = vec![0; self.processors.len()];
+        // Local depths are read from the worker-owned runqueues, not the dormant
+        // Processor queues retained solely for M-P resource binding compatibility.
+        let local = machines
+            .iter()
+            .map(|worker| worker.runqueue_depth)
+            .collect::<Vec<_>>();
         let continuations = self
             .continuations
             .len()
             .map_err(SchedulerError::Synchronization)?;
         let total = injection
             .saturating_add(global)
-            .saturating_add(continuations);
-
-        let machines = self
-            .runtime
-            .read()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .machines()
-            .map_err(SchedulerError::Machine)?;
+            .saturating_add(continuations)
+            .saturating_add(local.iter().sum::<usize>());
         let mut workers = WorkerActivity::default();
         let mut steal_failures = 0u64;
         for machine in &machines {
