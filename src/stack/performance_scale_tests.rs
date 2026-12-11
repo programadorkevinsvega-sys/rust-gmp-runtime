@@ -113,10 +113,15 @@ fn report_final_backend_metrics(
     if metrics.allocations != expected_allocations
         || metrics.releases != expected_allocations
         || metrics.active_stacks != 0
+        || metrics.cache_hits == 0
+        || metrics.cache_misses == 0
+        || metrics.cache_refills == 0
+        || metrics.spans_created == 0
     {
         return Err(format!(
-            "Go-inspired {mode} lifecycle mismatch: allocations={}, releases={}, active={}",
-            metrics.allocations, metrics.releases, metrics.active_stacks
+            "Go-inspired {mode} lifecycle/cache mismatch: alloc={}, release={}, active={}, hits={}, misses={}, refills={}, spans={}",
+            metrics.allocations, metrics.releases, metrics.active_stacks,
+            metrics.cache_hits, metrics.cache_misses, metrics.cache_refills, metrics.spans_created
         )
         .into());
     }
