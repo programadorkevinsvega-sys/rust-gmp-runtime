@@ -122,8 +122,7 @@ pub(super) fn take_next_task(
     state.steal_cursor = (state.steal_cursor + 1) % count;
     if !local.is_stealable_empty()
         && state.retry_steal
-        && state.steal_retry_rounds
-            < stealers.len().saturating_mul(STEAL_RETRY_ROUNDS_PER_WORKER)
+        && state.steal_retry_rounds < stealers.len().saturating_mul(STEAL_RETRY_ROUNDS_PER_WORKER)
     {
         // Keep the batch visible across several self-wake cycles. Peer workers
         // are notified before this point; one failed probe is not evidence that
