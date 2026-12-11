@@ -143,6 +143,10 @@ lto = true
 codegen-units = 1
 strip = true
 
+# Benchmark executables use the same optimized code-generation settings as production.
+[profile.bench]
+inherits = "release"
+
 [profile.dev]
 opt-level = 1
 
