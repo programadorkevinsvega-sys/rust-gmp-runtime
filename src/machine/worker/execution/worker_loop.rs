@@ -5,14 +5,13 @@ use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 
 use super::super::control::WorkerControl;
 use super::super::dispatch::WorkerCommand;
+use super::DISPATCH_QUANTUM;
+use super::WorkerRunContext;
 use super::identity::{current_machine_id, register_current_machine};
 use super::lifecycle;
 use super::prepare::prepare_selected_task;
 use super::selection;
 use super::wake;
-use super::WorkerRunContext;
-use super::DISPATCH_QUANTUM;
-
 pub(in crate::machine::worker) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
@@ -68,11 +67,8 @@ fn worker_loop(
                     else {
                         break;
                     };
-                    let task = match prepare_selected_task(
-                        id,
-                        context.work_source.as_deref(),
-                        task,
-                    ) {
+                    let task = match prepare_selected_task(id, context.work_source.as_deref(), task)
+                    {
                         Ok(Some(task)) => task,
                         Ok(None) => {
                             dispatched += 1;
