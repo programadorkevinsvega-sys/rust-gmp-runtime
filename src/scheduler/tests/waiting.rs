@@ -125,7 +125,8 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion()
 }
 
 #[test]
-fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump() -> Result<(), Box<dyn Error>> {
+fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump()
+-> Result<(), Box<dyn Error>> {
     use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
