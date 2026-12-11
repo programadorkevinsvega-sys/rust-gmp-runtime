@@ -10,13 +10,15 @@ use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
 
+const STEAL_RETRY_ROUNDS: usize = 8;
+
 pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
     steal_cursor: usize,
     source_cursor: usize,
     stopping: bool,
     pub(super) retry_steal: bool,
-    owner_retry_deferred: bool,
+    steal_retry_rounds: usize,
 }
 
 impl WorkerSelectionState {
@@ -27,7 +29,7 @@ impl WorkerSelectionState {
             source_cursor: 0,
             stopping: false,
             retry_steal: false,
-            owner_retry_deferred: false,
+            steal_retry_rounds: 0,
         }
     }
 
@@ -85,7 +87,7 @@ pub(super) fn take_next_task(
                     if offered > 0 {
                         notify_peer_stealers(state.worker_id, wake_signals)?;
                         state.retry_steal = true;
-                        state.owner_retry_deferred = false;
+                        state.steal_retry_rounds = 0;
                     }
                 }
                 if let Some(task) =
@@ -112,19 +114,24 @@ pub(super) fn take_next_task(
             control.record_runqueue_depth(local.depth());
             state.steal_cursor = (victim + 1) % count;
             state.retry_steal |= has_more;
+            state.steal_retry_rounds = 0;
             return Ok(Some(task));
         }
         control.record_steal_failure();
     }
     state.steal_cursor = (state.steal_cursor + 1) % count;
-    if !local.is_stealable_empty() && state.retry_steal && !state.owner_retry_deferred {
-        // Give awakened peers one worker cycle to claim a continuation. A self-wake
-        // below provides one bounded retry before the owner reclaims its item.
-        state.owner_retry_deferred = true;
+    if !local.is_stealable_empty()
+        && state.retry_steal
+        && state.steal_retry_rounds < STEAL_RETRY_ROUNDS
+    {
+        // Keep the batch visible across several self-wake cycles. Peer workers
+        // are notified before this point; one failed probe is not evidence that
+        // they had a scheduling opportunity to claim the published work.
+        state.steal_retry_rounds += 1;
         return Ok(None);
     }
     state.retry_steal = false;
-    state.owner_retry_deferred = false;
+    state.steal_retry_rounds = 0;
     local.reclaim_stealable();
     control.record_runqueue_depth(local.depth());
     if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
