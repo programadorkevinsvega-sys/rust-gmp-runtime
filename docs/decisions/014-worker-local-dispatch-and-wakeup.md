@@ -86,3 +86,23 @@ La validación incluye una prueba unitaria que comprueba el orden de drenaje de 
 - Cero allocs/bytes/reallocs no terminales y cero syscalls mmap/mprotect en resume.
 - Publicar artifacts crudos y reporte con commit, CPU, kernel, rustc, governor y comandos exactos.
 - Mantener el PR Draft y sin merge si falta cualquier evidencia o job.
+
+
+## Gate adicional de aceptación — distribución y migración naturales (PR #43)
+
+La instrumentación y las pruebas de F6.1 deben demostrar comportamiento real por worker, no una cifra agregada de migraciones:
+
+- **Distribución:** registrar dispatches completados y tiempo efectivo de ejecución por worker, además de trabajo recibido/publicado y utilización.
+- **Work stealing:** separar intentos, steals exitosos y fallidos, cantidad de WorkItem obtenidos y coste/tiempo de cada robo. El drenaje de Injector no se contabiliza como steal.
+- **Migración:** registrar worker de origen y destino de cada continuación stackful en cada reanudación; construir la matriz origen→destino y contar solo cambios efectivos de worker, no wakeups ni notificaciones.
+- **Balanceo:** medir desviación entre workers y evolución temporal de la profundidad/backlog de runqueues e Injectors; publicar dispersión, mínimos y máximos además de promedios.
+- **Equidad:** demostrar progreso de todos los workers bajo backlog robable, midiendo tiempo ocioso, espera para obtener trabajo y starvation bajo carga sostenida.
+- **Saturación:** ejecutar matrices separadas de carga equilibrada, skew 90/10 y ráfagas 100/0, conservando configuración, carga ofrecida, métricas por worker y artefactos de cada repetición.
+- **Afinidad:** no forzar destinos mediante round-robin, alternancia, pinning ni umbrales manipulados. El destino de publicación/notificación solo puede actuar como wake hint. Cualquier worker disponible debe poder drenar publicaciones y ejecutar continuaciones; la migración debe surgir del comportamiento normal del scheduler.
+- **Integridad:** validar stack, punteros, contexto de CPU, estado, lease/ownership y permiso exclusivo de ejecución después de migrar. El stack no se mueve ni reconstruye; una rutina nunca se ejecuta simultáneamente en dos workers. Incluir yield/wake/resume, panic y shutdown.
+
+### Interpretación de los resultados
+
+La tasa mínima de migración del test focalizado (12,5 %) es solo un gate puntual y no acredita por sí sola distribución, balanceo, equidad ni stealing. Debe analizarse junto con la matriz origen→destino, dispatches y tiempo por worker, profundidad de colas y steals reales. Una rutina que alterna entre dos workers mientras los demás permanecen inactivos no acredita balanceo. Un contador de steals tampoco acredita migración stackful si las continuaciones robadas no se reanudan en el worker que las obtuvo.
+
+Los informes deben separar trabajo local, trabajo drenado desde Injector y trabajo obtenido por stealing. No se permite reducir umbrales, relajar escenarios, fabricar migraciones ni forzar destinos para obtener CI verde. Si el scheduler no distribuye naturalmente el trabajo o deja workers sin progreso mientras hay backlog robable, el gate falla y debe corregirse la implementación. La aceptación exige muestras crudas y artefactos CI auditables por SHA y repetición.
