@@ -1,11 +1,8 @@
 use std::error::Error;
-
 use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
-
 use super::super::super::Scheduler;
 use super::super::published;
-
 #[test]
 fn scheduler_migrates_continuations_under_sustained_four_worker_load()
 -> Result<(), Box<dyn Error>> {
@@ -15,12 +12,10 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         Arc, Barrier, Mutex,
         atomic::{AtomicUsize, Ordering},
     };
-
     const WORKERS: usize = 4;
     const ROUTINES: usize = WORKERS;
     const YIELDS_PER_ROUTINE: usize = 256;
     const TOTAL_DISPATCHES: usize = ROUTINES * (YIELDS_PER_ROUTINE + 1);
-
     let stacks = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
     let start_barrier = Arc::new(Barrier::new(WORKERS));
@@ -29,7 +24,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
     let yield_errors = Arc::new(Mutex::new(Vec::new()));
     let mut routines = Vec::with_capacity(ROUTINES);
     let mut completions = Vec::with_capacity(ROUTINES);
-
     for routine_index in 0..ROUTINES {
         let routine = published(&stacks)?;
         let observed_barrier = Arc::clone(&start_barrier);
@@ -41,11 +35,9 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
             // yield. This creates real concurrent demand rather than a single
             // routine repeatedly being handed back to an otherwise idle pool.
             observed_barrier.wait();
-
             let stack_local = 0x5a_u8;
             let stack_address = (&stack_local as *const u8) as usize;
             let stack_canary = [0x9e37_79b9_7f4a_7c15_u64; 16];
-
             for _ in 0..YIELDS_PER_ROUTINE {
                 let expected_fp =
                     crate::context::abi_test_support::set_test_rounding_toward_zero();
@@ -55,14 +47,12 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
                     Err(poison) => poison.into_inner().push((routine_index, worker)),
                 }
                 observed_executions.fetch_add(1, Ordering::Relaxed);
-
                 if let Err(error) = ExecutionPermit::yield_current() {
                     match observed_errors.lock() {
                         Ok(mut errors) => errors.push(error.to_string()),
                         Err(poison) => poison.into_inner().push(error.to_string()),
                     }
                 }
-
                 assert_eq!(
                     (&stack_local as *const u8) as usize,
                     stack_address,
@@ -83,7 +73,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
                     [0x9e37_79b9_7f4a_7c15_u64; 16]
                 );
             }
-
             let worker = std::thread::current().id();
             match observed_events.lock() {
                 Ok(mut events) => events.push((routine_index, worker)),
@@ -96,7 +85,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
                 [0x9e37_79b9_7f4a_7c15_u64; 16]
             );
         });
-
         completions.push(
             item.take_completion_handle()
                 .ok_or("migration completion handle missing")?,
@@ -104,7 +92,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         scheduler.submit(item)?;
         routines.push(routine);
     }
-
     assert_eq!(
         scheduler.run_until_idle(TOTAL_DISPATCHES)?,
         TOTAL_DISPATCHES
@@ -112,7 +99,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
     for completion in completions {
         assert!(completion.join().is_ok());
     }
-
     let recorded_errors = match yield_errors.lock() {
         Ok(errors) => errors.clone(),
         Err(poison) => poison.into_inner().clone(),
@@ -125,13 +111,11 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
     for routine in routines {
         assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     }
-
     let events = match events.lock() {
         Ok(events) => events.clone(),
         Err(poison) => poison.into_inner().clone(),
     };
     assert_eq!(events.len(), TOTAL_DISPATCHES);
-
     let mut workers_by_routine = vec![Vec::with_capacity(YIELDS_PER_ROUTINE + 1); ROUTINES];
     for (routine_index, worker) in events {
         workers_by_routine[routine_index].push(worker);
