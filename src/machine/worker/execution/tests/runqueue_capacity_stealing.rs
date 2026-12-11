@@ -97,3 +97,25 @@ fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn 
     drop(stolen);
     Ok(())
 }
+#[test]
+fn worker_offers_a_single_pending_item_for_peer_stealing() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    routine.publish()?;
+    let routine_id = routine.id();
+    let mut owner = WorkerRunQueue::new();
+    owner.push_owner(WorkItem::without_payload(routine));
+
+    assert_eq!(owner.offer_stealable(), 1);
+    assert!(owner.is_owner_empty());
+
+    let mut thief = WorkerRunQueue::new();
+    let (stolen, has_more) = thief
+        .steal_batch(&owner.stealer())
+        .ok_or_else(|| io::Error::other("peer could not steal the single pending item"))?;
+    assert_eq!(stolen.routine_id(), routine_id);
+    assert!(!has_more);
+    assert!(owner.is_owner_empty());
+    assert!(thief.is_owner_empty());
+    Ok(())
+}

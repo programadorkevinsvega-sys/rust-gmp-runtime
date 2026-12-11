@@ -24,17 +24,17 @@ mod factory;
 mod injector;
 #[path = "worker/notifications.rs"]
 mod notifications;
-#[path = "worker/runqueue.rs"]
-mod runqueue;
 #[path = "worker/work_source.rs"]
 mod work_source;
+#[path = "worker/runqueue.rs"]
+mod runqueue;
 
 pub(super) use control::WorkerControl;
 use dispatch::WorkerCommand;
 pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
+pub(crate) use work_source::{MachineWorkerWorkSource, WorkerQueueSource};
 pub(super) use injector::WorkerInjector;
 pub(super) use runqueue::{WorkerRunQueue, WorkerTopology};
-pub(crate) use work_source::{MachineWorkerWorkSource, WorkerQueueSource};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,

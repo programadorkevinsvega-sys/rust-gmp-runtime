@@ -65,7 +65,7 @@ impl WorkerRunQueue {
     }
 
     pub(super) fn offer_stealable(&mut self) -> usize {
-        if self.local.len() < 2 {
+        if self.local.is_empty() {
             return 0;
         }
         let mut guard = self
