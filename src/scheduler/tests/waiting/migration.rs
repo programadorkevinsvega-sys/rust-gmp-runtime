@@ -1,8 +1,8 @@
-use std::error::Error;
-use crate::queue::WorkItem;
-use crate::stack::{StackBackend, StackConfig};
 use super::super::super::Scheduler;
 use super::super::published;
+use crate::queue::WorkItem;
+use crate::stack::{StackBackend, StackConfig};
+use std::error::Error;
 #[test]
 fn scheduler_migrates_continuations_under_sustained_four_worker_load()
 -> Result<(), Box<dyn Error>> {
@@ -39,8 +39,7 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
             let stack_address = (&stack_local as *const u8) as usize;
             let stack_canary = [0x9e37_79b9_7f4a_7c15_u64; 16];
             for _ in 0..YIELDS_PER_ROUTINE {
-                let expected_fp =
-                    crate::context::abi_test_support::set_test_rounding_toward_zero();
+                let expected_fp = crate::context::abi_test_support::set_test_rounding_toward_zero();
                 let worker = std::thread::current().id();
                 match observed_events.lock() {
                     Ok(mut events) => events.push((routine_index, worker)),
@@ -129,7 +128,10 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
             "routine {routine_index} did not execute every continuation"
         );
         distinct_workers.extend(sequence.iter().copied());
-        migrations += sequence.windows(2).filter(|pair| pair[0] != pair[1]).count();
+        migrations += sequence
+            .windows(2)
+            .filter(|pair| pair[0] != pair[1])
+            .count();
     }
     assert_eq!(
         distinct_workers.len(),
@@ -141,11 +143,9 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         migrations >= original_threshold,
         "required at least 12.5% real migrations ({original_threshold}); observed {migrations} across {TOTAL_DISPATCHES} dispatches"
     );
-
     let metrics = scheduler.metrics_snapshot()?;
     assert_eq!(metrics.dispatches.attempted, TOTAL_DISPATCHES as u64);
     assert_eq!(metrics.queues.continuations, 0);
-
     let workers = scheduler.worker_snapshots()?;
     let recorded_migrations = workers
         .iter()
@@ -155,7 +155,6 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         recorded_migrations, migrations as u64,
         "worker migration counters must match observed per-routine transitions"
     );
-
     let mut expected_migration_matrix = vec![vec![0_u64; workers.len()]; workers.len()];
     for sequence in &workers_by_routine {
         for pair in sequence.windows(2).filter(|pair| pair[0] != pair[1]) {
@@ -178,8 +177,10 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         recorded_migration_matrix, expected_migration_matrix,
         "origin-to-destination counters must match observed continuation transitions"
     );
-
-    let steal_attempts = workers.iter().map(|worker| worker.steal_attempts).sum::<u64>();
+    let steal_attempts = workers
+        .iter()
+        .map(|worker| worker.steal_attempts)
+        .sum::<u64>();
     let workers_with_steal_attempts = workers
         .iter()
         .filter(|worker| worker.steal_attempts > 0)
@@ -189,10 +190,13 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
         "all workers need genuine stealing opportunities; attempts={steal_attempts}, participating_workers={workers_with_steal_attempts}"
     );
     assert!(
-        workers.iter().map(|worker| worker.execution_time_ns).sum::<u64>() > 0,
+        workers
+            .iter()
+            .map(|worker| worker.execution_time_ns)
+            .sum::<u64>()
+            > 0,
         "worker snapshots must report routine execution time"
     );
-
     scheduler.shutdown()?;
     Ok(())
 }
