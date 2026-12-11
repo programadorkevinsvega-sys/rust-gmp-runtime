@@ -48,26 +48,28 @@ impl Scheduler {
     /// Returns an error if any queue, Processor, runtime, or Machine snapshot
     /// cannot be read because its synchronization state is poisoned.
     pub fn metrics_snapshot(&self) -> Result<SchedulerMetricsSnapshot, SchedulerError> {
-        let injection = self
+        let legacy_injection = self
             .admission
             .injection_len()
             .map_err(SchedulerError::Queue)?;
+        let worker_ingress = self
+            .runtime
+            .read()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .injected_work_len();
+        let injection = legacy_injection.saturating_add(worker_ingress);
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        let mut local = Vec::with_capacity(self.processors.len());
+        // Processor queues are no longer an execution source. Their slots remain
+        // for M-P resource binding compatibility; runnable local work lives in
+        // each worker's owner deque and is reflected by worker counters.
+        let local = vec![0; self.processors.len()];
         let continuations = self
             .continuations
             .len()
             .map_err(SchedulerError::Synchronization)?;
-        let mut total = injection
+        let total = injection
             .saturating_add(global)
             .saturating_add(continuations);
-        for processor in self.processors.iter() {
-            let depth = processor
-                .local_queue_len()
-                .map_err(SchedulerError::Processor)?;
-            total = total.saturating_add(depth);
-            local.push(depth);
-        }
 
         let machines = self
             .runtime
