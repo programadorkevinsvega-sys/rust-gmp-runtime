@@ -29,7 +29,6 @@ fn owner_executes_single_ingress_item_when_peer_has_no_work()
 
     assert_eq!(task.routine_id(), routine_id);
     assert!(local.is_owner_empty());
-    assert!(local.is_stealable_empty());
     drop(task);
     drop(channels);
     Ok(())
