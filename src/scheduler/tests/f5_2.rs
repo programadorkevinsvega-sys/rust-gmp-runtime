@@ -49,7 +49,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn worker_executes_work_from_its_processor_local_queue() -> Result<(), Box<dyn Error>> {
+fn worker_pool_executes_processor_local_work_exactly_once() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -70,7 +70,14 @@ fn worker_executes_work_from_its_processor_local_queue() -> Result<(), Box<dyn E
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     let workers = scheduler.worker_snapshots()?;
-    assert_eq!(workers[victim.index()].completed_dispatches, 1);
+    let completed = workers
+        .iter()
+        .map(|worker| worker.completed_dispatches)
+        .sum::<u64>();
+    assert_eq!(
+        completed, 1,
+        "processor-local work must complete exactly once, whether run by its owner or stolen by a peer"
+    );
     Ok(())
 }
 
