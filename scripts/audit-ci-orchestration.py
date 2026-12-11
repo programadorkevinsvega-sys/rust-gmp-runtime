@@ -4,6 +4,7 @@ import hashlib, json, os, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 workflow_dir = root / ".github" / "workflows"
 errors = []
+consumer_invocations = []
 workflow_files = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
 for path in workflow_files:
     source = path.read_text()
@@ -35,6 +36,10 @@ for path in workflow_files:
                 errors.append(f"{path}:{name}: prepared runner has no artifact download")
             if "CANDIDATE_SHA:" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no candidate SHA binding")
+        for line in body.splitlines():
+            match = re.search(r"scripts/run-prepared\\.py\\s+(test|bench)(.*)", line)
+            if match:
+                consumer_invocations.append((path.name, name, match.group(1), match.group(2).strip()))
         if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit", "format", "clippy"}:
             header = body.split("steps:", 1)[0]
             if "prepare-release" not in header:
@@ -67,6 +72,36 @@ else:
             checksum_entries[relative] = digest
     if not (root / ".prepared" / "candidate.sha").is_file() or (root / ".prepared" / "candidate.sha").read_text().strip() != expected_sha:
         errors.append("candidate SHA marker is missing or mismatched")
+    # Every test/benchmark command in a consumer must resolve to a prepared
+    # executable for the exact feature variant; this prevents silent fallbacks
+    # and catches newly added benchmark targets omitted from preparation.
+    for workflow_name, job_name, kind, arguments in consumer_invocations:
+        bench_match = re.search(r"--bench\\s+([A-Za-z0-9_-]+)", arguments)
+        test_match = re.search(r"--test\\s+([A-Za-z0-9_-]+)", arguments)
+        features_match = re.search(r"--features\\s+([A-Za-z0-9_,-]+)", arguments)
+        features = sorted(features_match.group(1).split(",")) if features_match else []
+        all_features = "--all-features" in arguments
+        variant = "all-features" if all_features else (features[0] if len(features) == 1 else "default")
+        if kind == "bench":
+            if not bench_match:
+                errors.append(f"{workflow_name}:{job_name}: benchmark invocation has no --bench target")
+                continue
+            matches = [entry for entry in manifest_entries
+                       if entry.get("kind") == "bench" and entry.get("target_name") == bench_match.group(1)
+                       and entry.get("variant") == variant and sorted(entry.get("features", [])) == features
+                       and (not all_features or sorted(entry.get("features", [])) ==
+                            ["allocation-instrumentation", "allocator-benchmark", "scheduler-instrumentation"])]
+        else:
+            selector = test_match.group(1) if test_match else None
+            library = "--lib" in arguments
+            matches = [entry for entry in manifest_entries
+                       if entry.get("kind") == "test" and entry.get("variant") == variant
+                       and sorted(entry.get("features", [])) == features
+                       and ((library and "lib" in entry.get("target_kind", []))
+                            or (selector and entry.get("target_name") == selector)
+                            or (not library and not selector))]
+        if not matches:
+            errors.append(f"{workflow_name}:{job_name}: no prepared {kind} executable for variant={variant}, args={arguments}")
     variants = {entry.get("variant") for entry in manifest.get("executables", [])}
     required = {"default", "all-features", "allocation-instrumentation", "scheduler-instrumentation",
                 "allocator-benchmark", "frame-pointers", "allocation-instrumentation-frame-pointers",
