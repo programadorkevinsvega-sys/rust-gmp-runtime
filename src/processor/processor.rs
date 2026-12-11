@@ -104,7 +104,8 @@ impl Processor {
                     | QueueError::RoutineAlreadyStarted(_)
                     | QueueError::Routine(_)
                     | QueueError::LockPoisoned(_)
-                    | QueueError::InvariantViolation(_) => ProcessorError::Queue(error),
+                    | QueueError::InvariantViolation(_)
+                    | QueueError::WorkerUnavailable(_) => ProcessorError::Queue(error),
                 }
             })
     }
