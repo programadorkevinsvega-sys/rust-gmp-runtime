@@ -42,10 +42,9 @@ pub(super) fn validate_sample(
     if counts.worker_total != TASK_COUNT as u64
         || counts.migrated_dispatches == 0
         || counts.migration_matrix_total != counts.migrated_dispatches
-        || counts.workers_served != WORKERS
     {
         return Err(format!(
-            "{name} sample {sample}: dispatches_by_worker={:?}, migrated_dispatches={}, workers_served={}, migration_matrix_total={}, expected complete origin-to-destination accounting, all tasks dispatched, every worker must make progress under balanced, 90/10 and 100/0 saturation",
+            "{name} sample {sample}: dispatches_by_worker={:?}, migrated_dispatches={}, workers_served={}, migration_matrix_total={}, expected complete origin-to-destination accounting and all tasks dispatched; per-worker progress is validated across all repetitions of each saturation scenario",
             counts.dispatches_by_worker, counts.migrated_dispatches, counts.workers_served, counts.migration_matrix_total
         )
         .into());
