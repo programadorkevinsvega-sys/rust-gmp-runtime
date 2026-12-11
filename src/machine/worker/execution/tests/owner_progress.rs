@@ -159,7 +159,9 @@ fn owner_keeps_a_continuation_visible_across_peer_steal_rounds()
         &controls[1],
         &signals,
     )?
-    .ok_or_else(|| io::Error::other("owner did not reclaim its continuation after bounded retries"))?;
+    .ok_or_else(|| {
+        io::Error::other("owner did not reclaim its continuation after bounded retries")
+    })?;
     assert_eq!(second.routine_id(), routine_id);
     assert!(!state.retry_steal);
     drop(second);
