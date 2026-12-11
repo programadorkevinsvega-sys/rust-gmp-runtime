@@ -7,7 +7,7 @@ use crate::routine::RoutineState;
 impl SchedulerShared {
     pub(in crate::scheduler) fn complete_dispatch(
         &self,
-        worker_index: usize,
+        machine_id: MachineId,
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
     ) {
@@ -16,7 +16,8 @@ impl SchedulerShared {
             crate::metrics::allocation_instrumentation::AllocationStage::ContinuationPublication,
         );
         let routine_id = join.routine_id();
-        let last_machine_id = MachineId::new(worker_index);
+        let worker_index = machine_id.index();
+        let last_machine_id = machine_id;
         match join.recv_event() {
             Ok(DispatchEvent::Yielded(routine, sender)) => {
                 let continuation =
