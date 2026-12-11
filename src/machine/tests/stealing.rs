@@ -166,8 +166,12 @@ fn worker_pool_drains_a_published_peer_shard_without_machine_affinity()
         blocker,
         blocker_permit,
         move || {
-            let _ = started_sender.send(());
-            let _ = release_receiver.recv_timeout(Duration::from_secs(5));
+            started_sender
+                .send(())
+                .expect("blocker start receiver remains connected");
+            release_receiver
+                .recv_timeout(Duration::from_secs(5))
+                .expect("blocked worker is released before timeout");
         },
     )?;
     started_receiver.recv_timeout(Duration::from_secs(2))?;

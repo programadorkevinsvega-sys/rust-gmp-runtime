@@ -100,15 +100,22 @@ pub(in crate::machine) struct WorkerInjector {
 
 impl WorkerInjector {
     pub(super) fn new() -> Self {
-        Self::for_workers(1)
-            .into_iter()
-            .next()
-            .expect("single-worker injector topology must contain one shard")
+        let shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>> = Arc::new(vec![Arc::new(
+            Mutex::new(VecDeque::with_capacity(SOURCE_BATCH_SIZE)),
+        )]);
+        Self {
+            shards,
+            owned_shard: 0,
+            next_shard: Arc::new(AtomicUsize::new(0)),
+        }
     }
 
     /// Creates one independent publication shard and one consumer handle per worker.
     pub(super) fn for_workers(worker_count: usize) -> Vec<Self> {
         assert!(worker_count > 0, "injector topology requires at least one worker");
+        if worker_count == 1 {
+            return vec![Self::new()];
+        }
         let shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>> = Arc::new(
             (0..worker_count)
                 .map(|_| Arc::new(Mutex::new(VecDeque::with_capacity(SOURCE_BATCH_SIZE))))
