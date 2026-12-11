@@ -61,7 +61,7 @@ impl Scheduler {
             ProcessorPool::new_with_queue_capacity(worker_count, local_queue_capacity)
                 .map_err(SchedulerError::Processor)?,
         );
-        let admission = AdmissionQueues::new(global_queue_capacity, injection_queue_capacity)
+        let admission = AdmissionQueues::global_only(global_queue_capacity)
             .map_err(SchedulerError::Queue)?;
         let (wake_sender, wake_receiver) = mpsc::channel();
         let lifecycle = Arc::new(Mutex::new(Lifecycle::default()));
