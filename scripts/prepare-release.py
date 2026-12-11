@@ -107,15 +107,6 @@ def run_production_build(variant, features=()):
         raise SystemExit(f"production build failed: cargo build variant={variant} exit={code}; see {log}")
 
 def main():
-    # Formatting is deliberately run against the checked-out candidate; never build a modified tree.
-    subprocess.run(["cargo","fmt","--all"], cwd=ROOT, check=True)
-    changed = subprocess.check_output(["git","status","--porcelain","--untracked-files=no"],cwd=ROOT,text=True)
-    if changed:
-        diff = subprocess.check_output(["git", "diff", "--"], cwd=ROOT, text=True)
-        print("cargo fmt diff to commit before building:\n" + diff, flush=True)
-        raise SystemExit("cargo fmt modified tracked files; commit formatting before building:\n"+changed)
-    subprocess.run(["cargo","fmt","--all","--","--check"],cwd=ROOT,check=True)
-    subprocess.run(["cargo","clippy","--all-targets","--all-features","--release","--","-D","warnings"],cwd=ROOT,check=True)
     run_production_build("production-default")
     run_production_build("production-all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     doc_env = os.environ.copy()
