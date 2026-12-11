@@ -1,7 +1,8 @@
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::processor::ProcessorId;
 use rust_gmp_runtime::queue::WorkItem;
@@ -54,17 +55,47 @@ pub(super) fn run_scenario(
                 scheduler.enqueue_local(processors[processor_index], item)?;
             }
         }
-        let started = Instant::now();
-        let dispatched = scheduler.run_until_idle(TASK_COUNT)?;
+        let sampler_stop = Arc::new(AtomicBool::new(false));
+        let queue_depth_samples = Arc::new(Mutex::new(Vec::new()));
+        let (dispatched, duration) = std::thread::scope(|scope| {
+            let sampler_stop = Arc::clone(&sampler_stop);
+            let queue_depth_samples = Arc::clone(&queue_depth_samples);
+            let sampler_started = Instant::now();
+            let sampler = scope.spawn(move || {
+                while !sampler_stop.load(Ordering::Acquire) {
+                    if let Ok(workers) = scheduler.worker_snapshots() {
+                        let depths = workers
+                            .iter()
+                            .map(|worker| worker.runqueue_depth)
+                            .collect::<Vec<_>>();
+                        if let Ok(mut samples) = queue_depth_samples.lock() {
+                            samples.push((sampler_started.elapsed().as_nanos(), depths));
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            });
+            let started = Instant::now();
+            let result = scheduler.run_until_idle(TASK_COUNT);
+            let duration = started.elapsed();
+            sampler_stop.store(true, Ordering::Release);
+            sampler
+                .join()
+                .map_err(|_| "worker runqueue sampler panicked")?;
+            result.map(|dispatched| (dispatched, duration)).map_err(Into::into)
+        })?;
         for completion in completions {
             completion.join()?;
         }
-        let duration = started.elapsed();
         let after = scheduler.metrics_snapshot()?;
         let after_workers = scheduler.worker_snapshots()?;
         let observed = executed.load(Ordering::Relaxed);
+        let queue_depth_timeline = queue_depth_samples
+            .lock()
+            .map_err(|error| format!("queue depth sampler lock poisoned: {error}"))?
+            .clone();
         println!(
-            "work_stealing workload scenario={name} sample={sample} iterations_per_task={TASK_WORK_ITERATIONS}"
+            "work_stealing workload scenario={name} sample={sample} iterations_per_task={TASK_WORK_ITERATIONS} queue_depth_timeline_ns_by_worker={queue_depth_timeline:?}"
         );
         samples.push(report_sample(SampleMeasurement {
             name,
