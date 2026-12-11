@@ -49,8 +49,19 @@ pub(crate) fn report_summary(
         )
         .into());
     }
+    let dispatch_total = dispatches_by_worker_total.iter().sum::<u64>();
+    let dispatch_mean = dispatch_total as f64 / worker_count as f64;
+    let dispatch_variance = dispatches_by_worker_total
+        .iter()
+        .map(|count| (*count as f64 - dispatch_mean).powi(2))
+        .sum::<f64>()
+        / worker_count as f64;
+    let dispatch_stddev = dispatch_variance.sqrt();
+    let dispatch_cv = dispatch_stddev / dispatch_mean.max(1.0);
+    let minimum_worker_dispatches = dispatches_by_worker_total.iter().copied().min().unwrap_or(0);
+    let maximum_worker_dispatches = dispatches_by_worker_total.iter().copied().max().unwrap_or(0);
     println!(
-        "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures} dispatches_by_worker_across_repeats={dispatches_by_worker_total:?}",
+        "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures} dispatch_stddev={dispatch_stddev:.3} dispatch_cv={dispatch_cv:.4} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} dispatches_by_worker_across_repeats={dispatches_by_worker_total:?}",
         elapsed.len(),
         elapsed[elapsed.len() / 2].as_nanos(),
         elapsed[p95].as_nanos(),
