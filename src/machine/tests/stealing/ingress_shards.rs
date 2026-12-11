@@ -1,8 +1,7 @@
 use super::*;
 
 #[test]
-fn worker_pool_drains_a_published_peer_shard_without_machine_affinity(
-) -> Result<(), Box<dyn Error>> {
+fn worker_pool_drains_a_published_peer_shard_without_machine_affinity() -> Result<(), Box<dyn Error>> {
     const QUEUED_TASKS: usize = 32;
     let stacks = Arc::new(StackBackend::production(StackConfig::new(32 * 1024)?)?);
     let mut manager = MachineManager::start(2, Arc::new(NoopBootstrap))?;
