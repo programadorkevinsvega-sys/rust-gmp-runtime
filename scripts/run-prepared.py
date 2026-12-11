@@ -16,6 +16,25 @@ host = next(line.split(": ", 1)[1] for line in rustc_vv.splitlines() if line.sta
 if host != m.get("target"): raise SystemExit(f"target mismatch: {host} != {m.get('target')}")
 if not (store/"SHA256SUMS").is_file(): raise SystemExit("prepared SHA256SUMS missing")
 if not (store/"candidate.sha").is_file() or (store/"candidate.sha").read_text().strip()!=expected: raise SystemExit("prepared candidate SHA marker mismatch")
+# The checksum index itself is part of the contract: reject missing, duplicate,
+# unexpected, or altered entries before selecting any executable.
+checksum_entries={}
+for line in (store/"SHA256SUMS").read_text().splitlines():
+ parts=line.split("  ",1)
+ if len(parts)!=2 or len(parts[0])!=64: raise SystemExit(f"invalid SHA256SUMS line: {line!r}")
+ digest,path=parts
+ if path in checksum_entries: raise SystemExit(f"duplicate SHA256SUMS path: {path}")
+ checksum_entries[path]=digest
+manifest_paths={entry.get("path") for entry in m.get("executables",[])}
+if set(checksum_entries)!=manifest_paths: raise SystemExit("SHA256SUMS paths do not exactly match manifest executables")
+for entry in m.get("executables",[]):
+ rel=pathlib.Path(entry["path"])
+ path=(store/rel).resolve()
+ if rel.is_absolute() or not path.is_relative_to(store.resolve()): raise SystemExit(f"unsafe prepared artifact path: {rel}")
+ if not path.is_file(): raise SystemExit(f"prepared artifact missing: {rel}")
+ digest=hashlib.sha256(path.read_bytes()).hexdigest()
+ if digest!=entry.get("sha256") or digest!=checksum_entries[entry["path"]]:
+  raise SystemExit(f"prepared artifact checksum/index mismatch: {rel}")
 mode=sys.argv[1] if len(sys.argv)>1 else ""
 args=sys.argv[2:]
 features=[]
