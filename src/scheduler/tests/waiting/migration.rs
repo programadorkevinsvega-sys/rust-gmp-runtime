@@ -37,8 +37,7 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         let stack_canary = [0x9e37_79b9_7f4a_7c15_u64; 16];
         observed_stack_address.store(address, Ordering::Release);
         for _ in 0..YIELDS {
-            let expected_fp =
-                crate::context::abi_test_support::set_test_rounding_toward_zero();
+            let expected_fp = crate::context::abi_test_support::set_test_rounding_toward_zero();
             let worker = std::thread::current().id();
             if observed_worker_sender.send(worker).is_err() {
                 match observed_channel_errors.lock() {
