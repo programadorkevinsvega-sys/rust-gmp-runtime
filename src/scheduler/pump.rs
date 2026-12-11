@@ -3,8 +3,9 @@ use std::sync::atomic::Ordering;
 use super::{RunState, Scheduler, SchedulerError};
 
 impl Scheduler {
-    /// Wakes workers and waits for their selections until the runnable queues
-    /// are empty or the execution-slice budget is exhausted.
+    /// Opens a bounded worker execution window and waits for workers to finish
+    /// their own selection/dispatch until queues are empty or the budget expires.
+    /// This compatibility barrier never drains queues or dispatches a WorkItem.
     ///
     /// # Errors
     /// Returns an error if worker coordination, queue inspection, or scheduling fails.
