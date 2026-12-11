@@ -19,12 +19,15 @@ pub(super) struct ContinuationQueue {
 }
 
 impl ContinuationQueue {
-    pub(super) fn new(worker_count: usize) -> Self {
+    pub(super) fn new(worker_count: usize, per_worker_capacity: usize) -> Self {
+        let per_worker_capacity = per_worker_capacity.max(1);
         Self {
+            // Reserve each worker's first continuation batch at scheduler startup,
+            // not on the first yield/resume publication.
             items: (0..worker_count)
-                .map(|_| Mutex::new(VecDeque::new()))
+                .map(|_| Mutex::new(VecDeque::with_capacity(per_worker_capacity)))
                 .collect(),
-            entries: Mutex::new(HashMap::new()),
+            entries: Mutex::new(HashMap::with_capacity(worker_count.max(1))),
         }
     }
 
@@ -56,5 +59,27 @@ impl ContinuationQueue {
             .map_err(|error| error.to_string())?
             .clear();
         Ok(pending)
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::ContinuationQueue;
+
+    #[test]
+    fn continuation_storage_is_preallocated_before_first_resume() {
+        let queue = ContinuationQueue::new(4, 8);
+        assert!(queue.items.iter().all(|shard| {
+            shard
+                .lock()
+                .is_ok_and(|items| items.capacity() >= 8)
+        }));
+        assert!(
+            queue
+                .entries
+                .lock()
+                .is_ok_and(|entries| entries.capacity() >= 4)
+        );
     }
 }
