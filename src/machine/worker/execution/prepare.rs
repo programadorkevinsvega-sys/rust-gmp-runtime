@@ -27,7 +27,10 @@ pub(super) fn prepare_selected_task(
             drop(item);
             source.record_failure(
                 machine_id,
-                format!("worker received malformed WorkItem for routine {}", routine_id.get()),
+                format!(
+                    "worker received malformed WorkItem for routine {}",
+                    routine_id.get()
+                ),
             )?;
             source.dispatch_completed(machine_id, routine_id)?;
             return Ok(None);
@@ -43,7 +46,10 @@ pub(super) fn prepare_selected_task(
                 routine_id,
                 is_continuation,
                 completion,
-                format!("routine {} could not be claimed by worker: {error}", routine_id.get()),
+                format!(
+                    "routine {} could not be claimed by worker: {error}",
+                    routine_id.get()
+                ),
             )?;
             return Ok(None);
         }
