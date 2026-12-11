@@ -1737,6 +1737,7 @@ jobs:
           retention-days: 90
 
   scheduler-cardinality:
+    needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
     name: ${{ matrix.cardinality }} routines · ${{ matrix.workers }} workers · three samples
     runs-on: ubuntu-24.04
