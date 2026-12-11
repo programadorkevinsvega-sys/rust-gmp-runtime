@@ -54,7 +54,12 @@ impl MachineManager {
         work_source: Arc<dyn MachineWorkerWorkSource>,
         injector_capacity: usize,
     ) -> Result<Self, MachineError> {
-        Self::start_internal(worker_count, bootstrap, Some(work_source), injector_capacity)
+        Self::start_internal(
+            worker_count,
+            bootstrap,
+            Some(work_source),
+            injector_capacity,
+        )
     }
 
     fn start_internal(
