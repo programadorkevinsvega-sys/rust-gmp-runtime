@@ -1,7 +1,7 @@
 use super::super::super::control::WorkerControl;
 use super::super::super::dispatch::WorkerWakeSignal;
 use super::super::super::runqueue::WorkerRunQueue;
-use super::super::selection::{notify_peer_stealers, WorkerSelectionState};
+use super::super::selection::{WorkerSelectionState, notify_peer_stealers};
 use crate::machine::MachineError;
 use crate::queue::WorkItem;
 
