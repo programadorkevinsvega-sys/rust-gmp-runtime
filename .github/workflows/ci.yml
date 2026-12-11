@@ -90,8 +90,7 @@ jobs:
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
-            .prepared/
-            target/release/doc/
+            .prepared/**
           if-no-files-found: error
           retention-days: 90
           include-hidden-files: true
