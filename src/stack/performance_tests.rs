@@ -3,18 +3,17 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::StackManager;
 use super::admission::VmaAdmission;
-use super::config::StackConfig;
 use super::protection::dispatch;
 use super::vma::{VmaSnapshot, parse_maps_count, read_vma_count, read_vma_snapshot};
+use super::{GoInspiredStackManager, StackBackend, StackConfig};
 use crate::platform::procfs::read_process_maps_contents;
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 1_000;
 
 #[test]
-#[ignore = "manual VMA preflight component benchmark"]
+#[ignore = "manual VMA preflight component benchmark on Go-inspired production backend"]
 fn vma_preflight_component_costs() -> Result<(), Box<dyn Error>> {
     let maps = read_process_maps_contents()?;
     report("procfs_read_maps", SAMPLES, || {
@@ -36,7 +35,7 @@ fn vma_preflight_component_costs() -> Result<(), Box<dyn Error>> {
 
     let mut budget = VmaAdmission::default();
     budget.observe(VmaSnapshot::from_counts(u64::MAX, 1)?, 0)?;
-    report("budget_check", SAMPLES * OPERATIONS, || {
+    report("go_inspired_budget_check", SAMPLES * OPERATIONS, || {
         std::hint::black_box(budget.check_cached(1, 1_024)?);
         Ok(())
     })?;
@@ -101,6 +100,15 @@ fn release_maps(maps: Vec<std::ptr::NonNull<u8>>, total: usize) -> Result<(), Bo
     Ok(())
 }
 
+fn go_inspired_manager(
+    backend: &StackBackend,
+) -> Result<&GoInspiredStackManager, Box<dyn Error>> {
+    match backend {
+        StackBackend::GoInspired(manager) => Ok(manager),
+        StackBackend::Fixed(_) => Err("diagnostic requires Go-inspired production backend".into()),
+    }
+}
+
 fn report_allocator_modes() -> Result<(), Box<dyn Error>> {
     for (name, config) in [
         ("allocator_preflight", StackConfig::new(8 * 1024)?),
@@ -109,12 +117,25 @@ fn report_allocator_modes() -> Result<(), Box<dyn Error>> {
             StackConfig::new(8 * 1024)?.without_vma_preflight(),
         ),
     ] {
-        let manager = StackManager::new(config)?;
+        let backend = StackBackend::production(config)?;
+        let manager = go_inspired_manager(&backend)?;
         report(name, 10_000, || {
-            let stack = manager.allocate()?;
+            let stack = backend.allocate()?;
             drop(stack);
             Ok(())
         })?;
+        backend.flush_current_thread_cache()?;
+        let metrics = manager.metrics()?;
+        println!(
+            "vma_cost backend=GoInspired mode={name} allocations={} cache_hits={} cache_misses={} cache_refills={} spans_created={} active_stacks={} vma_current={}",
+            metrics.allocations,
+            metrics.cache_hits,
+            metrics.cache_misses,
+            metrics.cache_refills,
+            metrics.spans_created,
+            metrics.active_stacks,
+            metrics.vma_snapshot.map_or(0, |snapshot| snapshot.current)
+        );
     }
     Ok(())
 }
@@ -152,12 +173,7 @@ fn report_contended_mutex() -> Result<(), Box<dyn Error>> {
     if actual != expected {
         return Err("mutex benchmark lost updates".into());
     }
-    report_one(
-        "admission_mutex_contended_8_threads",
-        0,
-        elapsed,
-        expected as usize,
-    );
+    report_one("admission_mutex_contended_8_threads", 0, elapsed, expected as usize);
     Ok(())
 }
 
