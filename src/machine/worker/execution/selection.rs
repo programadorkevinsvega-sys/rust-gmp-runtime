@@ -9,6 +9,7 @@ use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
 
+#[path = "selection/notifications.rs"]
 mod notifications;
 
 pub(super) use notifications::notify_peer_stealers;
