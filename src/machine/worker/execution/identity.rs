@@ -25,4 +25,3 @@ pub(super) fn register_current_machine(id: MachineId) -> Result<(), MachineError
 pub(super) fn current_machine_id() -> Option<MachineId> {
     CURRENT_MACHINE_ID.with(Cell::get)
 }
-
