@@ -78,8 +78,7 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
     drop(base);
     enabled.flush_current_thread_cache()?;
     disabled.flush_current_thread_cache()?;
-    let enabled_allocations =
-        u64::try_from(BASE_STACKS + SAMPLES * SAMPLE_STACKS + SAMPLES)?;
+    let enabled_allocations = u64::try_from(BASE_STACKS + SAMPLES * SAMPLE_STACKS + SAMPLES)?;
     let disabled_allocations = u64::try_from(SAMPLES * SAMPLE_STACKS)?;
     report_final_backend_metrics(&enabled, "preflight", enabled_allocations)?;
     report_final_backend_metrics(&disabled, "disabled", disabled_allocations)?;
