@@ -33,7 +33,7 @@ pub(in crate::machine) struct WorkerControl {
 }
 
 impl WorkerControl {
-    pub(super) fn new(id: MachineId) -> Self {
+    pub(super) fn new(id: MachineId, worker_count: usize) -> Self {
         Self {
             id,
             status: Mutex::new(WorkerStatus {
@@ -47,7 +47,7 @@ impl WorkerControl {
             }),
             changed: Condvar::new(),
             accepting: AtomicBool::new(true),
-            queue_metrics: WorkerQueueMetrics::default(),
+            queue_metrics: WorkerQueueMetrics::new(worker_count),
         }
     }
 
@@ -95,7 +95,11 @@ impl WorkerControl {
         self.queue_metrics.record_steal_failure();
     }
 
-    pub(super) fn record_migration(&self) {
-        self.queue_metrics.record_migration();
+    pub(super) fn record_migration(&self, origin_worker: MachineId) {
+        self.queue_metrics.record_migration(origin_worker.index());
+    }
+
+    pub(super) fn record_execution_time(&self, elapsed_ns: u64) {
+        self.queue_metrics.record_execution_time(elapsed_ns);
     }
 }
