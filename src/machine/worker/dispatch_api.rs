@@ -65,7 +65,15 @@ impl Worker {
             ));
         }
         let routine_id = item.routine_id();
-        self.injector.push(item);
+        if let Err(item) = self.injector.push(item) {
+            return Err((
+                MachineError::WorkerChannelClosed {
+                    machine_id: self.id,
+                    message: "worker ingress capacity is exhausted".into(),
+                },
+                item,
+            ));
+        }
         if let Err(error) = self.notify_target_and_peer() {
             if let Some(item) = self.injector.remove(routine_id) {
                 return Err((error, item));
