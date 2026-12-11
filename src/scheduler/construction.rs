@@ -130,7 +130,11 @@ impl Scheduler {
             worker_wake,
         });
         let runtime = Arc::new(RwLock::new(
-            MachineProcessorManager::start_with_work_source(processors, shared.clone())
+            MachineProcessorManager::start_with_work_source(
+                processors,
+                shared.clone(),
+                injection_queue_capacity,
+            )
                 .map_err(SchedulerError::Machine)?,
         ));
         let runtime_for_wake = Arc::downgrade(&runtime);
