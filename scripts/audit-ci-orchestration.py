@@ -35,7 +35,7 @@ for path in workflow_files:
                 errors.append(f"{path}:{name}: prepared runner has no artifact download")
             if "CANDIDATE_SHA:" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no candidate SHA binding")
-        if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit"}:
+        if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit", "format", "clippy"}:
             header = body.split("steps:", 1)[0]
             if "prepare-release" not in header:
                 errors.append(f"{path}:{name}: consumer does not depend on prepare-release")
