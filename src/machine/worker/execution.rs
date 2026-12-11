@@ -112,9 +112,13 @@ fn worker_loop(
                 if source_has_work {
                     selection::notify_peer_stealers(&mut selection_state, &context.wake_signals)?;
                 }
+                // When shared admission work remains, peer workers have already
+                // received wake notifications above. Do not immediately wake the
+                // current owner as well: that lets a fast producer repeatedly
+                // reclaim its own continuations before peers get scheduled.
                 let work_pending = !context.local.is_owner_empty()
                     || !context.injector.is_empty()
-                    || source_has_work
+                    || (source_has_work && context.wake_signals.len() <= 1)
                     || selection_state.retry_steal;
                 wake::schedule_self_wake(id, context, control, work_pending)?;
             }
