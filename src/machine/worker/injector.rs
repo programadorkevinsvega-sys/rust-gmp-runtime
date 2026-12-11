@@ -22,11 +22,15 @@ pub(in crate::machine) struct WorkerInjector {
 
 impl WorkerInjector {
     pub(super) fn new() -> Self {
-        Self::for_workers(1, usize::MAX).remove(0)
+        Self::for_workers_with_capacity(1, usize::MAX).remove(0)
     }
 
     /// Creates one independent publication shard and one consumer handle per worker.
-    pub(super) fn for_workers(worker_count: usize, capacity: usize) -> Vec<Self> {
+    pub(super) fn for_workers(worker_count: usize) -> Vec<Self> {
+        Self::for_workers_with_capacity(worker_count, usize::MAX)
+    }
+
+    pub(super) fn for_workers_with_capacity(worker_count: usize, capacity: usize) -> Vec<Self> {
         assert!(
             worker_count > 0,
             "injector topology requires at least one worker"
@@ -62,7 +66,11 @@ impl WorkerInjector {
     }
 
     /// Publishes only to the shard assigned to this worker handle.
-    pub(super) fn push(&self, item: WorkItem) -> Result<(), WorkItem> {
+    pub(super) fn push(&self, item: WorkItem) {
+        drop(self.try_push(item));
+    }
+
+    pub(super) fn try_push(&self, item: WorkItem) -> Result<(), WorkItem> {
         let mut depth = self.depth.load(Ordering::Relaxed);
         loop {
             if depth >= self.capacity {
