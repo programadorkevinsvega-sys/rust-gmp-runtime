@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::sync::PoisonError;
 
 use crate::machine::{MachineError, MachineId, MachineWorkerWorkSource, WorkerQueueSource};
-use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
 use crate::metrics::QueueSource;
+use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
 use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
 use super::SchedulerShared;
