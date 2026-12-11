@@ -9,6 +9,8 @@ m=json.loads(manifest_path.read_text())
 expected=os.environ.get("CANDIDATE_SHA") or os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
 if m.get("sha")!=expected: raise SystemExit(f"prepared SHA mismatch: manifest={m.get('sha')} expected={expected}")
 if m.get("profile")!="release": raise SystemExit("prepared profile is not release")
+if not (store/"SHA256SUMS").is_file(): raise SystemExit("prepared SHA256SUMS missing")
+if not (store/"candidate.sha").is_file() or (store/"candidate.sha").read_text().strip()!=expected: raise SystemExit("prepared candidate SHA marker mismatch")
 mode=sys.argv[1] if len(sys.argv)>1 else ""
 args=sys.argv[2:]
 features=[]
