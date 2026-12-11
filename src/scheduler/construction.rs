@@ -7,8 +7,11 @@ use crate::metrics::SchedulerStats;
 use crate::processor::ProcessorPool;
 use crate::runtime::MachineProcessorManager;
 
+type WorkerWakeFn = Arc<dyn Fn() + Send + Sync>;
+type WorkerWakeSlot = Arc<Mutex<Option<WorkerWakeFn>>>;
+
 #[derive(Clone, Default)]
-pub(super) struct WorkerWakeCallback(Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>);
+pub(super) struct WorkerWakeCallback(WorkerWakeSlot);
 
 impl fmt::Debug for WorkerWakeCallback {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
