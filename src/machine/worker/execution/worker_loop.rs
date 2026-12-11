@@ -134,11 +134,8 @@ fn worker_loop(
                     else {
                         break;
                     };
-                    let task = match prepare_selected_task(
-                        id,
-                        context.work_source.as_deref(),
-                        task,
-                    ) {
+                    let task = match prepare_selected_task(id, context.work_source.as_deref(), task)
+                    {
                         Ok(Some(task)) => task,
                         Ok(None) => continue,
                         Err(error) => {
