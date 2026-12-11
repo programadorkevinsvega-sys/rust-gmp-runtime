@@ -39,6 +39,7 @@ impl MachineManager {
         Self::start_internal(worker_count, bootstrap, None, usize::MAX)
     }
 
+    #[cfg(test)]
     pub(crate) fn start_with_work_source(
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
