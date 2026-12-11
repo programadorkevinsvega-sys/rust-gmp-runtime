@@ -202,6 +202,61 @@ jobs:
             cargo test --all-features wake_racing_with_wait_registration_is_published_once
           done
 
+
+  vma-preflight-ignored-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired production VMA tests (explicit ignored tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Raise and record a safe VMA budget
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            uname -srmo
+            lscpu
+            free -h
+          } | tee vma-ignored-tests-environment.txt
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Run the real Go-inspired high-VMA preflight comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --all-features --lib high_vma_preflight_costs -- --ignored --nocapture 2>&1 | tee high-vma-preflight.txt
+          grep -F "high_vma_preflight_costs ... ok" high-vma-preflight.txt
+          grep -F "backend=GoInspired" high-vma-preflight.txt
+          grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" high-vma-preflight.txt
+      - name: Run the real Go-inspired VMA admission component benchmark
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --all-features --lib vma_preflight_component_costs -- --ignored --nocapture 2>&1 | tee vma-preflight-components.txt
+          grep -F "vma_preflight_component_costs ... ok" vma-preflight-components.txt
+          grep -F "backend=GoInspired" vma-preflight-components.txt
+          grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" vma-preflight-components.txt
+      - name: Preserve explicit VMA test evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-vma-tests-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            vma-ignored-tests-environment.txt
+            high-vma-preflight.txt
+            vma-preflight-components.txt
+          if-no-files-found: warn
+          retention-days: 90
+
   docs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
