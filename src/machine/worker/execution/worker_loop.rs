@@ -3,8 +3,8 @@ use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 
-use super::control::WorkerControl;
-use super::dispatch::WorkerCommand;
+use super::super::control::WorkerControl;
+use super::super::dispatch::WorkerCommand;
 use super::identity::{current_machine_id, register_current_machine};
 use super::lifecycle;
 use super::prepare::prepare_selected_task;
@@ -13,7 +13,7 @@ use super::wake;
 use super::WorkerRunContext;
 use super::DISPATCH_QUANTUM;
 
-pub(super) fn run_worker(
+pub(in crate::machine::worker) fn run_worker(
     id: MachineId,
     bootstrap: Arc<dyn MachineWorkerBootstrap>,
     control: Arc<WorkerControl>,
