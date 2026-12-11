@@ -5,6 +5,12 @@ use super::super::completion::WorkCompletionSender;
 use super::{MachineDispatchParts, WorkEntry, WorkItem};
 
 impl WorkItem {
+    /// Returns true when this item already carries a Machine dispatch permit/channel.
+    /// Scheduler-admitted items remain unclaimed until a worker pops them.
+    pub(crate) fn is_machine_dispatch(&self) -> bool {
+        self.execution_permit.is_some() || self.dispatch_completion.is_some()
+    }
+
     /// Creates a queue item for a suspended continuation and preserves its last
     /// execution worker for accurate migration accounting on the next resume.
     /// The stack and instruction pointer remain owned by Routine.
