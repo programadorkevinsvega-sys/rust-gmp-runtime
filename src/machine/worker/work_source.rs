@@ -30,6 +30,22 @@ pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
         limit: usize,
     ) -> Result<usize, MachineError>;
 
+    /// Reserves a bounded execution slice before the worker drains its own Injector.
+    fn reserve_worker_batch(
+        &self,
+        machine_id: MachineId,
+        limit: usize,
+    ) -> Result<usize, MachineError>;
+
+    /// Accounts work moved from an Injector into the worker-owned deque.
+    fn finish_worker_batch(
+        &self,
+        machine_id: MachineId,
+        requested: usize,
+        consumed: usize,
+        produced: usize,
+    ) -> Result<(), MachineError>;
+
     /// Called only after the owning worker has successfully claimed the Routine.
     fn prepare_dispatch(
         &self,
