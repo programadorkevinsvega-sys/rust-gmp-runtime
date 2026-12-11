@@ -75,5 +75,7 @@ pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
 
     fn record_failure(&self, machine_id: MachineId, message: String) -> Result<(), MachineError>;
 
+    fn can_dispatch(&self, machine_id: MachineId) -> Result<bool, MachineError>;
+
     fn has_work(&self, machine_id: MachineId) -> Result<bool, MachineError>;
 }
