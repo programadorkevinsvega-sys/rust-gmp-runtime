@@ -160,16 +160,26 @@ fn pop_owner_and_offer(
         let offered = local.offer_stealable();
         if offered > 0 || !local.is_stealable_empty() {
             let notified = notify_peer_stealers(state, wake_signals)?;
+            let mut idle_peer = false;
             if notified {
-                // Keep the remaining owner batch parked while peers have a
-                // visible stealable batch. The final successful steal wakes
-                // this owner to publish its next batch.
+                for (index, signal) in wake_signals.iter().enumerate() {
+                    if index != state.worker_id.index() && signal.control.is_idle()? {
+                        idle_peer = true;
+                        break;
+                    }
+                }
+            }
+            if notified && idle_peer {
+                // Yield the batch only when at least one peer can currently
+                // claim it. If every peer is executing a routine, keep making
+                // owner progress instead of waiting on workers blocked in user
+                // code (for example, a barrier).
                 state.retry_steal = false;
                 state.steal_retry_rounds = 0;
                 control.record_runqueue_depth(local.depth());
                 return Ok(None);
             }
-            state.retry_steal = true;
+            state.retry_steal = !notified;
         }
     }
     let Some(task) = local.pop_owner() else {
