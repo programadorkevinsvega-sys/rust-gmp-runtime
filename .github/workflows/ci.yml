@@ -537,7 +537,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Compile yield-resume benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure this uninstrumented latency shard
@@ -664,7 +663,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Initialize allocation byte counting evidence
         run: |
           {
@@ -821,7 +819,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Compile suspended-cardinality benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_suspension_scale --no-run
       - name: Raise and record runner VMA ceiling
@@ -880,7 +877,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Compile suspend/wake/resume benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_suspend_wake --no-run
       - name: Measure separate latency distributions
@@ -935,7 +931,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Measure local-queue steal attempts and outcomes
         run: |
           set -euo pipefail
@@ -974,7 +969,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Measure repeated worker migration and per-dispatch allocation costs
         env:
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
@@ -1011,7 +1005,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Record host and VMA limits
         run: |
           set -euo pipefail
@@ -1070,7 +1063,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
         run: python3 scripts/run-prepared.py bench --bench allocator_tournament --features allocator-benchmark --no-run
       - name: Compile the real VMA fragmentation benchmark
@@ -1147,7 +1139,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Record host and spin policy
         run: |
           {
