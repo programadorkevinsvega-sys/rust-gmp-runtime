@@ -16,28 +16,34 @@ pub(in crate::machine) struct WorkerInjector {
     shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>>,
     owned_shard: usize,
     next_shard: Arc<AtomicUsize>,
+    depth: Arc<AtomicUsize>,
+    capacity: usize,
 }
 
 impl WorkerInjector {
     pub(super) fn new() -> Self {
-        let shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>> = Arc::new(vec![Arc::new(
-            Mutex::new(VecDeque::with_capacity(SOURCE_BATCH_SIZE)),
-        )]);
-        Self {
-            shards,
-            owned_shard: 0,
-            next_shard: Arc::new(AtomicUsize::new(0)),
-        }
+        Self::for_workers(1, usize::MAX).remove(0)
     }
 
     /// Creates one independent publication shard and one consumer handle per worker.
-    pub(super) fn for_workers(worker_count: usize) -> Vec<Self> {
+    pub(super) fn for_workers(worker_count: usize, capacity: usize) -> Vec<Self> {
         assert!(
             worker_count > 0,
             "injector topology requires at least one worker"
         );
+        let capacity = capacity.max(1);
+        let depth = Arc::new(AtomicUsize::new(0));
         if worker_count == 1 {
-            return vec![Self::new()];
+            let shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>> = Arc::new(vec![Arc::new(
+                Mutex::new(VecDeque::with_capacity(capacity.min(SOURCE_BATCH_SIZE))),
+            )]);
+            return vec![Self {
+                shards,
+                owned_shard: 0,
+                next_shard: Arc::new(AtomicUsize::new(0)),
+                depth,
+                capacity,
+            }];
         }
         let shards: Arc<Vec<Arc<Mutex<VecDeque<WorkItem>>>>> = Arc::new(
             (0..worker_count)
@@ -49,16 +55,34 @@ impl WorkerInjector {
                 shards: Arc::clone(&shards),
                 owned_shard,
                 next_shard: Arc::new(AtomicUsize::new(owned_shard)),
+                depth: Arc::clone(&depth),
+                capacity,
             })
             .collect()
     }
 
     /// Publishes only to the shard assigned to this worker handle.
-    pub(super) fn push(&self, item: WorkItem) {
+    pub(super) fn push(&self, item: WorkItem) -> Result<(), WorkItem> {
+        let mut depth = self.depth.load(Ordering::Relaxed);
+        loop {
+            if depth >= self.capacity {
+                return Err(item);
+            }
+            match self.depth.compare_exchange_weak(
+                depth,
+                depth + 1,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                Err(actual) => depth = actual,
+            }
+        }
         let mut guard = self.shards[self.owned_shard]
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         guard.push_back(item);
+        Ok(())
     }
 
     /// Drains one non-empty shard, rotating the first probe to avoid shard affinity.
@@ -84,6 +108,7 @@ impl WorkerInjector {
                 local.push_owner(item);
                 drained += 1;
             }
+            self.depth.fetch_sub(drained, Ordering::AcqRel);
             return drained;
         }
         0
@@ -91,14 +116,7 @@ impl WorkerInjector {
 
     /// Returns the aggregate depth across all ingress shards.
     pub(super) fn len(&self) -> usize {
-        self.shards.iter().fold(0usize, |total, shard| {
-            total.saturating_add(
-                shard
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .len(),
-            )
-        })
+        self.depth.load(Ordering::Acquire)
     }
 
     /// Drains every ingress shard after admission has closed and workers are quiescent.
@@ -112,17 +130,13 @@ impl WorkerInjector {
                     .drain(..),
             );
         }
+        self.depth.store(0, Ordering::Release);
         pending
     }
 
     /// Reports whether every worker-owned ingress shard is empty.
     pub(super) fn is_empty(&self) -> bool {
-        self.shards.iter().all(|shard| {
-            shard
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .is_empty()
-        })
+        self.depth.load(Ordering::Acquire) == 0
     }
 
     /// Removes a failed publication only from the publishing worker's own shard.
@@ -133,7 +147,11 @@ impl WorkerInjector {
         let position = guard
             .iter()
             .position(|item| item.routine_id() == routine_id)?;
-        guard.remove(position)
+        let item = guard.remove(position);
+        if item.is_some() {
+            self.depth.fetch_sub(1, Ordering::AcqRel);
+        }
+        item
     }
 }
 
