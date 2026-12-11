@@ -56,4 +56,8 @@ pub struct MachineSnapshot {
     pub steal_failures: u64,
     /// Number of dispatches executed by this worker after publication to another worker.
     pub migrated_dispatches: u64,
+    /// Total time spent executing routine slices on this worker, in nanoseconds.
+    pub execution_time_ns: u64,
+    /// Migrated continuations grouped by their immediately previous worker index.
+    pub migrations_from_workers: Vec<u64>,
 }
