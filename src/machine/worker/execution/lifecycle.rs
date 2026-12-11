@@ -14,14 +14,17 @@ pub(in crate::machine) fn execute_task(
 ) -> Result<(), MachineError> {
     let mut task = DispatchTask::from_work_item(machine_id, item)?;
     if task.origin_machine_id() != machine_id {
-        control.record_migration();
+        control.record_migration(task.origin_machine_id());
     }
     #[cfg(feature = "allocation-instrumentation")]
     let _dispatch_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
         machine_id.index(),
         crate::metrics::allocation_instrumentation::AllocationStage::WorkerDispatch,
     );
+    let execution_started = std::time::Instant::now();
     let execution = execute_routine(&mut task, machine_id, control);
+    let execution_time_ns = execution_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+    control.record_execution_time(execution_time_ns);
     control.mark_idle(thread_id, tls_machine_id)?;
     #[cfg(feature = "allocation-instrumentation")]
     let _outcome_stage = crate::metrics::allocation_instrumentation::enter_worker_stage(
