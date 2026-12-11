@@ -99,6 +99,10 @@ impl WorkerControl {
         self.queue_metrics.record_steal_failure();
     }
 
+    pub(super) fn record_stolen_work_items(&self, count: u64) {
+        self.queue_metrics.record_stolen_work_items(count);
+    }
+
     pub(super) fn record_migration(&self, origin_worker: MachineId) {
         self.queue_metrics.record_migration(origin_worker.index());
     }
