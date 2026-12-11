@@ -12,6 +12,13 @@ use rust_gmp_runtime::stack::StackBackend;
 use super::reporting::{SampleMeasurement, report_sample, report_summary};
 use super::{SAMPLE_COUNT, TASK_COUNT, WORKERS};
 
+// Keep each dispatch busy long enough for awakened peers to enter their
+// selection loop and steal from the victim's published runqueue batch.
+// The previous one-increment closure let the owner drain all 256 tasks before
+// a peer was scheduled, so the "single_victim" scenario measured wake latency
+// rather than work-stealing.
+const TASK_WORK_ITERATIONS: u64 = 65_536;
+
 pub(super) fn run_scenario(
     name: &str,
     distribution: &[usize; WORKERS],
@@ -31,8 +38,14 @@ pub(super) fn run_scenario(
                 routine.publish()?;
                 let counter = Arc::clone(&executed);
                 let mut item = WorkItem::new(routine, move || {
+                    let mut checksum = 0_u64;
+                    for iteration in 0..TASK_WORK_ITERATIONS {
+                        checksum = checksum.wrapping_add(
+                            iteration.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+                        );
+                    }
+                    std::hint::black_box(checksum);
                     counter.fetch_add(1, Ordering::Relaxed);
-                    std::hint::black_box(1_usize);
                 });
                 completions.push(
                     item.take_completion_handle()
@@ -50,6 +63,9 @@ pub(super) fn run_scenario(
         let after = scheduler.metrics_snapshot()?;
         let after_workers = scheduler.worker_snapshots()?;
         let observed = executed.load(Ordering::Relaxed);
+        println!(
+            "work_stealing workload scenario={name} sample={sample} iterations_per_task={TASK_WORK_ITERATIONS}"
+        );
         samples.push(report_sample(SampleMeasurement {
             name,
             sample,
