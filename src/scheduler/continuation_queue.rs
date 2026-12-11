@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
 use crate::queue::WorkItem;
@@ -38,9 +38,7 @@ impl ContinuationQueue {
     /// This prevents a continuation from being pinned to its previous worker's
     /// shard and gives every worker a fair opportunity to claim published work.
     pub(super) fn next_publication_shard(&self) -> usize {
-        self.next_publication_shard
-            .fetch_add(1, Ordering::Relaxed)
-            % self.items.len().max(1)
+        self.next_publication_shard.fetch_add(1, Ordering::Relaxed) % self.items.len().max(1)
     }
 
     pub(super) fn len(&self) -> Result<usize, String> {
