@@ -122,9 +122,7 @@ pub(super) fn take_next_task(
     state.retry_steal = false;
     state.owner_retry_deferred = false;
     local.reclaim_stealable();
-    if let Some(task) =
-        pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
-    {
+    if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
         return Ok(Some(task));
     }
     Ok(None)
