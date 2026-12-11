@@ -14,7 +14,7 @@ args=sys.argv[2:]
 features=[]
 for i,a in enumerate(args):
  if a=="--features" and i+1<len(args): features=args[i+1].split(",")
-variant="all-features" if set(features)=={"allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"} else (features[0] if len(features)==1 else "default")
+variant="all-features" if "--all-features" in args or set(features)=={"allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"} else (features[0] if len(features)==1 else "default")
 if mode=="lint":
  print("Clippy was executed once in prepare-release against --all-targets --all-features --release")
  sys.exit(0)
