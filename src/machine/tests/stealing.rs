@@ -152,7 +152,7 @@ fn worker_pool_drains_a_published_peer_shard_without_machine_affinity()
 -> Result<(), Box<dyn Error>> {
     const QUEUED_TASKS: usize = 32;
     let stacks = Arc::new(StackBackend::production(StackConfig::new(32 * 1024)?)?);
-    let manager = MachineManager::start(2, Arc::new(NoopBootstrap))?;
+    let mut manager = MachineManager::start(2, Arc::new(NoopBootstrap))?;
     let target = MachineId::new(0);
 
     let blocker = Routine::new_production(&stacks, RoutineMetadata::new())?;
@@ -178,8 +178,8 @@ fn worker_pool_drains_a_published_peer_shard_without_machine_affinity()
             let snapshots = manager.machines()?;
             if let Some(snapshot) = snapshots.iter().find(|snapshot| {
                 matches!(
-                    snapshot.state,
-                    MachineState::Running { routine_id } if routine_id == blocker_id
+                    &snapshot.state,
+                    MachineState::Running { routine_id } if *routine_id == blocker_id
                 )
             }) {
                 break snapshot.id;
