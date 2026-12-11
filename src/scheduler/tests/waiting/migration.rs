@@ -37,7 +37,8 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         let stack_canary = [0x9e37_79b9_7f4a_7c15_u64; 16];
         observed_stack_address.store(address, Ordering::Release);
         for _ in 0..YIELDS {
-            let expected_fp = crate::context::abi_test_support::set_test_rounding_toward_zero();
+            let expected_fp =
+                crate::context::abi_test_support::set_test_rounding_toward_zero();
             let worker = std::thread::current().id();
             if observed_worker_sender.send(worker).is_err() {
                 match observed_channel_errors.lock() {
@@ -65,7 +66,10 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
                 expected_fp.1 & 0xffc0,
                 "MXCSR control bits must survive continuation migration"
             );
-            assert_eq!(std::hint::black_box(stack_canary), [0x9e37_79b9_7f4a_7c15_u64; 16]);
+            assert_eq!(
+                std::hint::black_box(stack_canary),
+                [0x9e37_79b9_7f4a_7c15_u64; 16]
+            );
         }
         let worker = std::thread::current().id();
         if observed_worker_sender.send(worker).is_err() {
@@ -78,7 +82,10 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         }
         observed.fetch_add(1, Ordering::Relaxed);
         assert_eq!((&stack_local as *const u8) as usize, address);
-        assert_eq!(std::hint::black_box(stack_canary), [0x9e37_79b9_7f4a_7c15_u64; 16]);
+        assert_eq!(
+            std::hint::black_box(stack_canary),
+            [0x9e37_79b9_7f4a_7c15_u64; 16]
+        );
     });
     let completion = item
         .take_completion_handle()
