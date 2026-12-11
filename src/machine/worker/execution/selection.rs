@@ -77,12 +77,7 @@ pub(super) fn take_next_task(
     if injector_quota > 0 {
         let drained = injector.drain(local, injector_quota);
         if let Some(source) = work_source.filter(|_| !state.stopping) {
-            source.finish_worker_batch(
-                state.worker_id,
-                injector_quota,
-                drained,
-                drained,
-            )?;
+            source.finish_worker_batch(state.worker_id, injector_quota, drained, drained)?;
         }
         if drained > 0 {
             control.record_injector_batch();
@@ -170,4 +165,3 @@ pub(super) fn take_next_task(
     }
     Ok(None)
 }
-
