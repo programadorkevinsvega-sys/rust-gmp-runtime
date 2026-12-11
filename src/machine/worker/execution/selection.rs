@@ -156,6 +156,7 @@ fn pop_owner_and_offer(
         if offered > 0 {
             let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
             state.retry_steal |= offered > 0 || !notified;
+            state.steal_retry_rounds = 0;
         }
     }
     control.record_runqueue_depth(local.depth());
