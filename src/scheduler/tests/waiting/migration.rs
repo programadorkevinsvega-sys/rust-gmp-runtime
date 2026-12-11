@@ -7,8 +7,7 @@ use std::error::Error;
 #[path = "migration/worker_balance.rs"]
 mod worker_balance;
 #[test]
-fn scheduler_migrates_continuations_under_sustained_four_worker_load(
-) -> Result<(), Box<dyn Error>> {
+fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result<(), Box<dyn Error>> {
     use crate::routine::ExecutionPermit;
     use std::collections::HashSet;
     use std::sync::{
