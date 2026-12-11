@@ -36,15 +36,10 @@ impl Scheduler {
             .read()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
         let worker_ingress = runtime.injected_work_len();
-        let local = runtime
-            .machines()
-            .map_err(SchedulerError::Machine)?
-            .iter()
-            .map(|worker| worker.runqueue_depth)
-            .sum::<usize>();
+        // Owner and stealable runqueue entries are already covered by
+        // RunState::reserved; queued_len counts only unreserved ingress sources.
         Ok(injection
             .saturating_add(worker_ingress)
-            .saturating_add(local)
             .saturating_add(global)
             .saturating_add(continuations))
     }
