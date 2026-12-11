@@ -17,6 +17,15 @@ impl Scheduler {
             }
         }
 
+        let injected = self
+            .runtime
+            .read()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .drain_injected_work();
+        for item in injected {
+            cancel_pending_item(item);
+        }
+
         loop {
             match self.admission.take_global() {
                 Ok(Some(item)) => cancel_pending_item(item),
