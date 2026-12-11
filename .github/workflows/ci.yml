@@ -88,7 +88,7 @@ jobs:
 
   prepare-release:
     name: Prepare and publish verified optimized Rust executables
-    needs: [changes, actionlint]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -100,7 +100,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: rustfmt, clippy
+          components: clippy
       - name: Validate preparation and consumer scripts
         run: python3 -m py_compile scripts/prepare-release.py scripts/run-prepared.py scripts/audit-ci-orchestration.py
       - name: Build all release variants and write manifest/checksums
@@ -126,29 +126,22 @@ jobs:
     steps:
       - run: echo "Only documentation changed; Rust builds, tests, lint, and benchmarks are intentionally skipped."
   format:
-    needs: [changes, prepare-release]
-    if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Formatting
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: rustfmt
-      - name: Check formatting
-        run: python3 scripts/run-prepared.py verify-format
+      - name: Verify formatting without modifying the candidate tree
+        run: cargo fmt --all -- --check
 
   forbidden:
     needs: [changes, prepare-release]
@@ -196,33 +189,22 @@ jobs:
         run: bash scripts/check-architecture-boundaries.sh
 
   clippy:
-    needs: [changes, prepare-release]
-    if: needs.changes.outputs.code == 'true'
-    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Clippy
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    env:
-      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Run library Clippy
-        run: python3 scripts/run-prepared.py lint
-      - name: Lint the F5 scheduler benchmark
-        run: python3 scripts/run-prepared.py lint
-      - name: Lint the stack backend integration benchmark
-        run: python3 scripts/run-prepared.py lint
+      - name: Run Clippy across all targets and feature combinations
+        run: cargo clippy --all-targets --all-features --release -- -D warnings
 
   tests:
     needs: [changes, prepare-release]
@@ -543,8 +525,6 @@ jobs:
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Lint yield-resume benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Compile yield-resume benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --no-run
       - name: Measure this uninstrumented latency shard
@@ -687,8 +667,6 @@ jobs:
             lscpu
             free -h
           } | tee stackful-allocation-bytes-environment.txt
-      - name: Lint instrumented yield-resume benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Compile instrumented yield-resume benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation --no-run
       - name: Measure one allocation-byte sample
@@ -831,8 +809,6 @@ jobs:
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Lint suspended-cardinality benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Compile suspended-cardinality benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_suspension_scale --no-run
       - name: Raise and record runner VMA ceiling
@@ -892,8 +868,6 @@ jobs:
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Lint suspend/wake/resume benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Compile suspend/wake/resume benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_suspend_wake --no-run
       - name: Measure separate latency distributions
@@ -949,8 +923,6 @@ jobs:
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Lint real local-queue work-stealing benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Measure local-queue steal attempts and outcomes
         run: |
           set -euo pipefail
@@ -990,8 +962,6 @@ jobs:
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Lint migration metrics benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Measure repeated worker migration and per-dispatch allocation costs
         env:
           RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
@@ -1045,7 +1015,6 @@ jobs:
           } >> memory-audit-environment.txt
       - name: Lint and compile the full memory lifecycle benchmark
         run: |
-          python3 scripts/run-prepared.py lint
           python3 scripts/run-prepared.py bench --bench stackful_memory_cycles --no-run
       - name: Run three one-million-routine stackful cycles with VMA inventories
         env:
@@ -1093,8 +1062,6 @@ jobs:
         run: python3 scripts/run-prepared.py bench --bench allocator_tournament --features allocator-benchmark --no-run
       - name: Compile the real VMA fragmentation benchmark
         run: python3 scripts/run-prepared.py bench --bench vma_fragmentation --features allocator-benchmark --no-run
-      - name: Lint the VMA fragmentation benchmark
-        run: python3 scripts/run-prepared.py lint
 
   vma-fragmentation-benchmark:
     needs: [changes, prepare-release]
@@ -1179,8 +1146,6 @@ jobs:
             uname -srmo
             lscpu
           } | tee worker-spin-ping-pong-environment.txt
-      - name: Lint ping-pong benchmark
-        run: python3 scripts/run-prepared.py lint
       - name: Compile ping-pong benchmark
         run: python3 scripts/run-prepared.py bench --bench stackful_ping_pong --no-run
       - name: Measure two-routine ping-pong
