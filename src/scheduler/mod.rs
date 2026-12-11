@@ -16,11 +16,11 @@ use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, Wo
 mod implementation;
 pub use implementation::{Scheduler, SchedulerError};
 
-/// Scheduler-owned shared admission queues. Capacity is explicit and bounded.
+/// Scheduler shared queues. Production external admission uses worker-owned Injectors.
 #[derive(Debug)]
 pub struct AdmissionQueues {
     global: GlobalQueue,
-    injection: InjectionQueue,
+    injection: Option<InjectionQueue>,
 }
 impl AdmissionQueues {
     /// Creates standalone global and external-injection queues with independent capacities.
@@ -103,9 +103,10 @@ impl AdmissionQueues {
         self.global.lock_metrics_snapshot()
     }
     pub(crate) fn injection_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
-        self.injection
-            .as_ref()
-            .map_or_else(crate::queue::QueueLockMetrics::default, InjectionQueue::lock_metrics_snapshot)
+        self.injection.as_ref().map_or_else(
+            crate::queue::QueueLockMetrics::default,
+            InjectionQueue::lock_metrics_snapshot,
+        )
     }
 }
 #[cfg(test)]
