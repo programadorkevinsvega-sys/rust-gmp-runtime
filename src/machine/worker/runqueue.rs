@@ -25,6 +25,7 @@ impl StealableQueue {
         self.depth.load(Ordering::Acquire)
     }
 
+    #[cfg(test)]
     pub(super) fn capacity(&self) -> usize {
         self.items
             .lock()
