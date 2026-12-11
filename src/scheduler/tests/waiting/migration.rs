@@ -18,7 +18,7 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
     };
 
     const YIELDS: usize = 256;
-    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(4, 64, 64, 64)?;
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
