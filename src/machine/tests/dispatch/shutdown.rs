@@ -28,10 +28,8 @@ fn shutdown_during_dispatch_does_not_deadlock_a_full_command_queue() -> Result<(
     let first = new_routine(&stack_manager)?;
     let first_executed = Arc::clone(&executed);
     let first_handle = dispatch_claimed(&machines, machine_id, first, move || {
-        first_started_tx
-            .send(())
-            .expect("first start receiver remains connected");
-        release_first_rx.recv().expect("first release arrives");
+        assert!(first_started_tx.send(()).is_ok(), "first start receiver remains connected");
+        assert!(release_first_rx.recv().is_ok(), "first release arrives");
         first_executed.fetch_add(1, Ordering::SeqCst);
     })?;
     first_started_rx.recv_timeout(Duration::from_secs(2))?;
@@ -39,10 +37,8 @@ fn shutdown_during_dispatch_does_not_deadlock_a_full_command_queue() -> Result<(
     let second = new_routine(&stack_manager)?;
     let second_executed = Arc::clone(&executed);
     let second_handle = dispatch_claimed(&machines, machine_id, second, move || {
-        second_started_tx
-            .send(())
-            .expect("second start receiver remains connected");
-        release_second_rx.recv().expect("second release arrives");
+        assert!(second_started_tx.send(()).is_ok(), "second start receiver remains connected");
+        assert!(release_second_rx.recv().is_ok(), "second release arrives");
         second_executed.fetch_add(1, Ordering::SeqCst);
     })?;
     let mut handles = vec![first_handle, second_handle];
@@ -62,16 +58,12 @@ fn shutdown_during_dispatch_does_not_deadlock_a_full_command_queue() -> Result<(
 
     let release_thread = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(10));
-        release_first_tx
-            .send(())
-            .expect("first task release receiver remains connected");
+        assert!(release_first_tx.send(()).is_ok(), "first task release receiver remains connected");
         second_started_rx
-            .recv_timeout(Duration::from_secs(2))
-            .expect("second task starts before the shutdown deadline");
+            .recv_timeout(Duration::from_secs(2));
+        assert!(second_started.is_ok(), "second task starts before the shutdown deadline");
         std::thread::sleep(Duration::from_millis(10));
-        release_second_tx
-            .send(())
-            .expect("second task release receiver remains connected");
+        assert!(release_second_tx.send(()).is_ok(), "second task release receiver remains connected");
     });
 
     machines.shutdown()?;
