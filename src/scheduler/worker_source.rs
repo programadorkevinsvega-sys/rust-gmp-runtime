@@ -102,6 +102,26 @@ impl MachineWorkerWorkSource for SchedulerShared {
         Ok(produced)
     }
 
+    fn reserve_worker_batch(
+        &self,
+        machine_id: MachineId,
+        limit: usize,
+    ) -> Result<usize, MachineError> {
+        self.reserve_batch(limit)
+            .map_err(|error| Self::worker_error(machine_id, error))
+    }
+
+    fn finish_worker_batch(
+        &self,
+        machine_id: MachineId,
+        requested: usize,
+        consumed: usize,
+        produced: usize,
+    ) -> Result<(), MachineError> {
+        self.finish_batch(requested, consumed, produced, None)
+            .map_err(|error| Self::worker_error(machine_id, error))
+    }
+
     fn prepare_dispatch(
         &self,
         machine_id: MachineId,
