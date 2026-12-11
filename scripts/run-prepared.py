@@ -87,7 +87,7 @@ else:
  target=None
  for i,a in enumerate(args):
   if a=="--test" and i+1<len(args): target=args[i+1]
- candidates=[e for e in m["executables"] if e["kind"]=="test" and e["variant"]==variant and ((lib and "lib" in e["target_kind"]) or (target and e["target_name"]==target) or (not lib and not target))]
+ candidates=[e for e in m["executables"] if e["kind"]=="test" and e["variant"]==variant and "example" not in e.get("target_kind", []) and ((lib and "lib" in e["target_kind"]) or (target and e["target_name"]==target) or (not lib and not target))]
 if not candidates: raise SystemExit(f"prepared {kind} executable missing for variant={variant}; no fallback compilation is allowed")
 expected_features = sorted(("allocator-benchmark", "allocation-instrumentation", "scheduler-instrumentation")) if "--all-features" in args else sorted(features)
 expected_flags = os.environ.get("RUSTFLAGS", "")
