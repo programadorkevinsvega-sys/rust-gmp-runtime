@@ -99,13 +99,19 @@ impl Scheduler {
             MachineProcessorManager::start_with_work_source(processors, shared.clone())
                 .map_err(SchedulerError::Machine)?,
         ));
-        let runtime_for_wake = Arc::clone(&runtime);
+        let runtime_for_wake = Arc::downgrade(&runtime);
         let shared_for_wake = Arc::downgrade(&shared);
         shared.worker_wake.set(Arc::new(move || {
             let result = runtime_for_wake
-                .read()
-                .map_err(|error| error.to_string())
-                .and_then(|runtime| runtime.wake_workers().map_err(|error| error.to_string()));
+                .upgrade()
+                .ok_or_else(|| "worker runtime is no longer available".to_owned())
+                .and_then(|runtime| {
+                    runtime
+                        .read()
+                        .map_err(|error| error.to_string())?
+                        .wake_workers()
+                        .map_err(|error| error.to_string())
+                });
             if let Err(message) = result {
                 if let Some(shared) = shared_for_wake.upgrade() {
                     if let Ok(mut state) = shared.run_state.lock() {
