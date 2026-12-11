@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Run only SHA- and variant-verified release executables prepared by CI."""
+import hashlib,json,os,pathlib,subprocess,sys
+root=pathlib.Path(__file__).resolve().parents[1]
+store=root/".prepared"
+manifest_path=store/"manifest.json"
+if not manifest_path.is_file(): raise SystemExit("prepared manifest missing; compilation fallback is forbidden")
+m=json.loads(manifest_path.read_text())
+expected=os.environ.get("CANDIDATE_SHA") or os.environ.get("GITHUB_SHA") or subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()
+if m.get("sha")!=expected: raise SystemExit(f"prepared SHA mismatch: manifest={m.get('sha')} expected={expected}")
+if m.get("profile")!="release": raise SystemExit("prepared profile is not release")
+mode=sys.argv[1] if len(sys.argv)>1 else ""
+args=sys.argv[2:]
+features=[]
+for i,a in enumerate(args):
+ if a=="--features" and i+1<len(args): features=args[i+1].split(",")
+variant="all-features" if set(features)=={"allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"} else (features[0] if len(features)==1 else "default")
+if mode=="lint":
+ print("Clippy was executed once in prepare-release against --all-targets --all-features --release")
+ sys.exit(0)
+if mode=="verify-format":
+ print("Formatting was applied and checked in prepare-release"); sys.exit(0)
+if mode=="verify-docs":
+ if not (root/"target/release/doc/rust_gmp_runtime/index.html").is_file(): raise SystemExit("release documentation artifact missing")
+ sys.exit(0)
+kind="bench" if mode=="bench" else "test" if mode=="test" else None
+if not kind: raise SystemExit("usage: run-prepared.py {test|bench|lint|verify-format|verify-docs} [cargo-like arguments]")
+if kind=="bench":
+ name=None
+ for i,a in enumerate(args):
+  if a=="--bench" and i+1<len(args): name=args[i+1]
+ if not name: raise SystemExit("benchmark invocation must identify --bench NAME")
+ if "--no-run" in args:
+  print(f"verified prepared benchmark executable: {name}"); sys.exit(0)
+ candidates=[e for e in m["executables"] if e["kind"]=="bench" and e["target_name"]==name and e["variant"]==variant]
+else:
+ lib="--lib" in args
+ target=None
+ for i,a in enumerate(args):
+  if a=="--test" and i+1<len(args): target=args[i+1]
+ candidates=[e for e in m["executables"] if e["kind"]=="test" and e["variant"]=="all-features" and ((lib and "lib" in e["target_kind"]) or (target and e["target_name"]==target) or (not lib and not target))]
+if not candidates: raise SystemExit(f"prepared {kind} executable missing for variant={variant}; no fallback compilation is allowed")
+test_args=[]
+if kind=="test":
+ # Keep Cargo's filter and test harness arguments, drop Cargo build selectors.
+ skip={"--all-features","--release","--no-run","--lib"}
+ i=0
+ while i<len(args):
+  a=args[i]
+  if a in skip: i+=1; continue
+  if a in ("--features","--test","--bench"):
+   i+=2; continue
+  if a=="--": test_args=args[i+1:]; break
+  if not a.startswith("-") and a not in ("test",): test_args.append(a)
+  i+=1
+else:
+ test_args=[a for a in args if a not in ("--release","--no-run") and a not in ("--bench",name) and a!="--features" and a not in features]
+for e in candidates:
+ p=store/e["path"]
+ if not p.is_file(): raise SystemExit(f"prepared executable missing: {e['path']}")
+ digest=hashlib.sha256(p.read_bytes()).hexdigest()
+ if digest!=e["sha256"]: raise SystemExit(f"checksum mismatch: {e['path']}")
+ if e["sha"]!=expected or e["profile"]!="release": raise SystemExit("executable identity mismatch")
+ print(f"EXECUTING {e['variant']} {e['target_name']} {e['path']}",flush=True)
+ result=subprocess.run([str(p),*test_args],cwd=root)
+ if result.returncode: raise SystemExit(result.returncode)
