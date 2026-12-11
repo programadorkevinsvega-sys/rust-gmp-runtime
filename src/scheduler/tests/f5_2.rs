@@ -70,14 +70,8 @@ fn worker_pool_executes_processor_local_work_exactly_once() -> Result<(), Box<dy
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     let workers = scheduler.worker_snapshots()?;
-    let completed = workers
-        .iter()
-        .map(|worker| worker.completed_dispatches)
-        .sum::<u64>();
-    assert_eq!(
-        completed, 1,
-        "processor-local work must complete exactly once, whether run by its owner or stolen by a peer"
-    );
+    let completed = workers.iter().map(|worker| worker.completed_dispatches).sum::<u64>();
+    assert_eq!(completed, 1);
     Ok(())
 }
 
