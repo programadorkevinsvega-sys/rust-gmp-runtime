@@ -31,6 +31,13 @@ impl WorkerRunQueue {
         self.local.is_empty()
     }
 
+    pub(super) fn is_stealable_empty(&self) -> bool {
+        self.stealable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
+
     pub(super) fn reclaim_stealable(&mut self) {
         let mut guard = self
             .stealable
