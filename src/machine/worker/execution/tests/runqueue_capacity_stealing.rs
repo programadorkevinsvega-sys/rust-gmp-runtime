@@ -9,11 +9,7 @@ fn worker_runqueues_reserve_one_selection_batch_before_dispatch()
         owner.local.capacity() >= SOURCE_BATCH_SIZE,
         "owner queue must reserve a selection batch before dispatch"
     );
-    let stealable_capacity = owner
-        .stealer()
-        .lock()
-        .map_err(|error| io::Error::other(error.to_string()))?
-        .capacity();
+    let stealable_capacity = owner.stealer().capacity();
     assert!(
         stealable_capacity >= SOURCE_BATCH_SIZE,
         "stealable queue must reserve a selection batch before dispatch"
@@ -34,11 +30,7 @@ fn worker_stealable_queue_keeps_backlog_within_reserved_capacity()
 
     assert_eq!(owner.offer_stealable(), SOURCE_BATCH_SIZE);
     assert_eq!(owner.offer_stealable(), 0);
-    let stealable_len = owner
-        .stealer()
-        .lock()
-        .map_err(|error| io::Error::other(error.to_string()))?
-        .len();
+    let stealable_len = owner.stealer().len();
     assert_eq!(stealable_len, SOURCE_BATCH_SIZE);
     assert_eq!(owner.local.len(), SOURCE_BATCH_SIZE);
     Ok(())
