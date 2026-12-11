@@ -5,8 +5,7 @@ fn owner_executes_single_ingress_item_when_peer_has_no_work()
 -> Result<(), Box<dyn std::error::Error>> {
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
     let controls = crate::machine::worker::Worker::create_controls(2);
-    let (channels, signals) =
-        crate::machine::worker::Worker::create_wake_channels(&controls);
+    let (channels, signals) = crate::machine::worker::Worker::create_wake_channels(&controls);
     let injectors = WorkerInjector::for_workers(2);
     let routine = Routine::new(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
