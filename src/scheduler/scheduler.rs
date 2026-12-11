@@ -138,13 +138,15 @@ impl std::ops::Deref for Scheduler {
 }
 
 impl Scheduler {
-    /// Selects one item, claims its Routine, and dispatches one execution slice.
-    /// A yielded continuation is republished before this method returns; the
-    /// original completion handle remains pending until terminal completion.
+    /// Requests one worker execution slice and waits for its completion.
+    /// Selection and Routine claiming happen on the worker after it removes an
+    /// item from its owner deque or steals it. A yielded continuation is
+    /// republished before this method returns; the original completion handle
+    /// remains pending until terminal completion.
     ///
-    /// Selection rotates its first-choice source across local, injection, global,
-    /// and stealing paths. Each steal inspects every other Processor at most once
-    /// and transfers no more than one item.
+    /// Workers prioritize their owner deque, then drain migratable worker-ingress
+    /// shards, then poll shared global and continuation queues. Stealing probes
+    /// peer workers and transfers batches without Processor affinity.
     /// Empty queues return false. A failed Routine claim is consumed and reported
     /// through the WorkItem completion channel without dispatch.
     ///
