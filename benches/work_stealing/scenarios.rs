@@ -111,6 +111,6 @@ pub(super) fn run_scenario(
             before_workers: &before_workers,
         })?);
     }
-    report_summary(name, &samples);
+    report_summary(name, &samples)?;
     Ok(())
 }
