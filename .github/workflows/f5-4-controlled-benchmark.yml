@@ -1,21 +1,7 @@
 name: F5.4 GitHub-hosted scheduler benchmark
 
 on:
-  push:
-    branches:
-      - phase/f5-4-acceptance-benchmarks
-    paths:
-      - "src/**"
-      - "benches/*.rs"
-      - "benches/**/*.rs"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/f5-4-controlled-benchmark.yml"
-  workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 permissions:
   contents: read
@@ -28,11 +14,18 @@ jobs:
     # to shared-host variance and are not a dedicated-hardware performance SLA.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout the exact candidate commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
 
       - name: Verify and record GitHub-hosted environment
         id: host
@@ -101,7 +94,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          taskset -c "${{ steps.host.outputs.cpus }}" cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-hosted-raw.txt
+          taskset -c "${{ steps.host.outputs.cpus }}" python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee scheduler-benchmark-hosted-raw.txt
 
           samples="$(grep -c '^scheduler sample ' scheduler-benchmark-hosted-raw.txt)"
           summaries="$(grep -c '^scheduler summary ' scheduler-benchmark-hosted-raw.txt)"
