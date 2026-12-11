@@ -150,4 +150,3 @@ pub(super) fn report_sample(
         dispatches_by_worker,
     })
 }
-
