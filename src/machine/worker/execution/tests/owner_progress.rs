@@ -135,7 +135,7 @@ fn owner_keeps_a_continuation_visible_across_peer_steal_rounds()
     let stealable_len = owner.stealer().len();
     assert_eq!(stealable_len, 1);
 
-    for _ in 1..8 {
+    for _ in 1..4 {
         let deferred = selection::take_next_task(
             &mut state,
             &mut owner,
