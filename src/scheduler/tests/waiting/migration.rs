@@ -3,6 +3,9 @@ use super::super::published;
 use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
 use std::error::Error;
+
+#[path = "migration/worker_balance.rs"]
+mod worker_balance;
 #[test]
 fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result<(), Box<dyn Error>>
 {
@@ -147,57 +150,7 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result
     assert_eq!(metrics.dispatches.attempted, TOTAL_DISPATCHES as u64);
     assert_eq!(metrics.queues.continuations, 0);
     let workers = scheduler.worker_snapshots()?;
-    let dispatches_by_worker = workers
-        .iter()
-        .zip(&initial_workers)
-        .map(|(after, before)| {
-            after
-                .completed_dispatches
-                .saturating_sub(before.completed_dispatches)
-        })
-        .collect::<Vec<_>>();
-    let execution_time_ns_by_worker = workers
-        .iter()
-        .zip(&initial_workers)
-        .map(|(after, before)| {
-            after
-                .execution_time_ns
-                .saturating_sub(before.execution_time_ns)
-        })
-        .collect::<Vec<_>>();
-    let total_worker_dispatches = dispatches_by_worker.iter().sum::<u64>();
-    let mean_dispatches = total_worker_dispatches as f64 / WORKERS as f64;
-    let dispatch_stddev = (dispatches_by_worker
-        .iter()
-        .map(|count| (*count as f64 - mean_dispatches).powi(2))
-        .sum::<f64>()
-        / WORKERS as f64)
-        .sqrt();
-    let dispatch_cv = dispatch_stddev / mean_dispatches.max(1.0);
-    let minimum_dispatches = dispatches_by_worker.iter().copied().min().unwrap_or(0);
-    let maximum_dispatches = dispatches_by_worker.iter().copied().max().unwrap_or(0);
-    let steal_attempts_by_worker = workers
-        .iter()
-        .zip(&initial_workers)
-        .map(|(after, before)| after.steal_attempts.saturating_sub(before.steal_attempts))
-        .collect::<Vec<_>>();
-    let steal_successes_by_worker = workers
-        .iter()
-        .zip(&initial_workers)
-        .map(|(after, before)| after.steal_successes.saturating_sub(before.steal_successes))
-        .collect::<Vec<_>>();
-    let stolen_items_by_worker = workers
-        .iter()
-        .zip(&initial_workers)
-        .map(|(after, before)| after.stolen_work_items.saturating_sub(before.stolen_work_items))
-        .collect::<Vec<_>>();
-    println!(
-        "stackful_migration_balance dispatches_by_worker={dispatches_by_worker:?} execution_time_ns_by_worker={execution_time_ns_by_worker:?} dispatch_stddev={dispatch_stddev:.3} dispatch_cv={dispatch_cv:.4} min_dispatches={minimum_dispatches} max_dispatches={maximum_dispatches} steal_attempts_by_worker={steal_attempts_by_worker:?} steal_successes_by_worker={steal_successes_by_worker:?} stolen_work_items_by_worker={stolen_items_by_worker:?}"
-    );
-    assert!(
-        minimum_dispatches > 0 && maximum_dispatches <= minimum_dispatches.saturating_mul(2),
-        "sustained four-worker continuation load is unbalanced: dispatches_by_worker={dispatches_by_worker:?}, stddev={dispatch_stddev:.3}, CV={dispatch_cv:.4}, min={minimum_dispatches}, max={maximum_dispatches}"
-    );
+    worker_balance::report_and_assert(&workers, &initial_workers);
     let recorded_migrations = workers
         .iter()
         .map(|worker| worker.migrated_dispatches)
@@ -206,28 +159,7 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result
         recorded_migrations, migrations as u64,
         "worker migration counters must match observed per-routine transitions"
     );
-    let mut expected_migration_matrix = vec![vec![0_u64; workers.len()]; workers.len()];
-    for sequence in &workers_by_routine {
-        for pair in sequence.windows(2).filter(|pair| pair[0] != pair[1]) {
-            let origin = workers
-                .iter()
-                .position(|worker| worker.thread_id == Some(pair[0]))
-                .ok_or("origin worker thread was absent from worker snapshots")?;
-            let destination = workers
-                .iter()
-                .position(|worker| worker.thread_id == Some(pair[1]))
-                .ok_or("destination worker thread was absent from worker snapshots")?;
-            expected_migration_matrix[destination][origin] += 1;
-        }
-    }
-    let recorded_migration_matrix = workers
-        .iter()
-        .map(|worker| worker.migrations_from_workers.clone())
-        .collect::<Vec<_>>();
-    assert_eq!(
-        recorded_migration_matrix, expected_migration_matrix,
-        "origin-to-destination counters must match observed continuation transitions"
-    );
+    worker_balance::assert_migration_matrix(&workers, &workers_by_routine)?;
     let steal_attempts = workers
         .iter()
         .map(|worker| worker.steal_attempts)
