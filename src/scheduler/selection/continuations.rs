@@ -6,7 +6,7 @@ use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
 impl SchedulerShared {
     pub(super) fn enqueue_continuation(
         &self,
-        worker_index: usize,
+        _worker_index: usize,
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
@@ -22,7 +22,10 @@ impl SchedulerShared {
         if _lifecycle.closed {
             return Err((item, sender, join));
         }
-        let Some(shard) = self.continuations.items.get(worker_index) else {
+        // Continuation placement is round-robin, not owner-affine. A yielded
+        // routine must not wait behind work accumulated on its previous worker.
+        let shard_index = self.continuations.next_publication_shard();
+        let Some(shard) = self.continuations.items.get(shard_index) else {
             return Err((item, sender, join));
         };
         let mut items = match shard.lock() {
