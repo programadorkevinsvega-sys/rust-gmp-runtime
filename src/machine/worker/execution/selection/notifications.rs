@@ -1,10 +1,10 @@
 use std::sync::atomic::Ordering;
 
-use super::WorkerSelectionState;
 use super::super::super::dispatch::{WorkerCommand, WorkerWakeSignal};
+use super::WorkerSelectionState;
 use crate::machine::{MachineError, identity::MachineId};
 
-pub(super) fn notify_peer_stealers(
+pub(in crate::machine) fn notify_peer_stealers(
     state: &mut WorkerSelectionState,
     signals: &[WorkerWakeSignal],
 ) -> Result<bool, MachineError> {
