@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
-use crate::machine::worker::MachineWorkerWorkSource;
 
 use super::control::WorkerControl;
 use super::dispatch::WorkerCommand;
@@ -12,6 +11,7 @@ use super::prepare::prepare_selected_task;
 use super::selection;
 use super::wake;
 use super::WorkerRunContext;
+use super::DISPATCH_QUANTUM;
 
 pub(super) fn run_worker(
     id: MachineId,
