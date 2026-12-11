@@ -1,8 +1,8 @@
-use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use super::{Worker, WorkerCommand};
 use crate::machine::{MachineError, identity::MachineId};
+use crate::routine::RoutineId;
 
 impl Worker {
     fn notify_worker(&self, index: usize) -> bool {
@@ -39,12 +39,16 @@ impl Worker {
         }
         let peer_offset = self.next_waker.fetch_add(1, Ordering::Relaxed) % (worker_count - 1);
         let peer = (self.id.index() + 1 + peer_offset) % worker_count;
-        if target_notified || self.notify_worker(peer) {
+        let peer_notified = self.notify_worker(peer);
+        if target_notified || peer_notified {
             return Ok(());
         }
         for offset in 1..worker_count {
             let fallback = (peer + offset) % worker_count;
-            if fallback != self.id.index() && self.notify_worker(fallback) {
+            if fallback != self.id.index()
+                && fallback != peer
+                && self.notify_worker(fallback)
+            {
                 return Ok(());
             }
         }
@@ -78,14 +82,7 @@ impl Worker {
         }
     }
 
-    pub(super) fn discard_injected_work(&self) {
-        let mut guard = self
-            .injector
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        while let Some(task) = guard.pop_front() {
-            drop(task);
-        }
+    pub(super) fn discard_injected_work(&self, routine_id: RoutineId) {
+        drop(self.injector.remove(routine_id));
     }
 }

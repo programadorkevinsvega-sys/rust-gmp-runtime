@@ -59,7 +59,7 @@ impl MachineManager {
         };
         let queues = Worker::create_runqueues(worker_count);
         let topology = Worker::create_topology(&queues);
-        let injector = Worker::create_injector();
+        let injectors = Worker::create_injectors(worker_count);
         let controls = Worker::create_controls(worker_count);
         let (wake_channels, wake_signals) = Worker::create_wake_channels(&controls);
         for (index, ((queue, channel), control)) in queues
@@ -76,7 +76,7 @@ impl MachineManager {
                     control,
                     queue,
                     topology: topology.clone(),
-                    injector: injector.clone(),
+                    injector: injectors[index].clone(),
                     channel,
                     wake_signals: Arc::clone(&wake_signals),
                     work_source: work_source.as_ref().map(Arc::clone),

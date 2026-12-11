@@ -161,3 +161,39 @@ fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dy
     }
     Ok(())
 }
+
+#[test]
+fn worker_injectors_use_independent_shards_and_allow_peer_drain()
+-> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let injectors = WorkerInjector::for_workers(2);
+    assert_eq!(injectors.len(), 2);
+
+    let first = Routine::new(&stacks, RoutineMetadata::new())?;
+    first.publish()?;
+    let first_id = first.id();
+    let second = Routine::new(&stacks, RoutineMetadata::new())?;
+    second.publish()?;
+    let second_id = second.id();
+
+    injectors[0].push(WorkItem::without_payload(first));
+    injectors[1].push(WorkItem::without_payload(second));
+    assert!(!injectors[0].is_empty());
+
+    let mut thief_queue = WorkerRunQueue::new();
+    // Worker 1 probes its own shard first, then rotates to worker 0's shard.
+    assert_eq!(injectors[1].drain(&mut thief_queue, 1), 1);
+    assert_eq!(
+        thief_queue.pop_owner().map(|item| item.routine_id()),
+        Some(second_id),
+        "the first item must come from worker 1's independent shard"
+    );
+    assert_eq!(injectors[1].drain(&mut thief_queue, 1), 1);
+    assert_eq!(
+        thief_queue.pop_owner().map(|item| item.routine_id()),
+        Some(first_id),
+        "worker 1 must be able to drain worker 0's shard without affinity"
+    );
+    assert!(injectors[0].is_empty());
+    Ok(())
+}

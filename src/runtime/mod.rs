@@ -107,10 +107,11 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Publishes a routine already claimed by Scheduler to the shared worker ingress.
+    /// Publishes a routine already claimed by Scheduler to the target worker's ingress shard.
     ///
-    /// The target selects the initial wake hint; any worker may drain ingress or
-    /// steal from a peer's local deque, so execution is migratable rather than pinned.
+    /// The target selects the publication shard and initial wake hint, not execution
+    /// affinity: every worker can drain any ingress shard or steal from a peer's
+    /// local deque, so the routine remains migratable across the pool.
     /// Runtime preserves the established M-P composition and forwards the
     /// execution capability without inspecting or changing Routine lifecycle.
     ///
@@ -135,7 +136,7 @@ impl MachineProcessorManager {
     ///
     /// Scheduler supplies the routine and its exclusive permit, but does not
     /// select a Processor or execution destination. The Machine pool chooses only
-    /// a rotating wake hint; workers perform ingress draining and stealing.
+    /// a rotating wake hint; workers drain the per-worker ingress shards and steal.
     ///
     /// # Errors
     /// Returns an error if the permit does not belong to the routine or no worker accepts it.

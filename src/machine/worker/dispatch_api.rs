@@ -30,7 +30,7 @@ impl Worker {
         let handle = crate::machine::RoutineJoinHandle::new(self.id, routine_id, receiver);
         self.injector.push(item);
         if let Err(error) = self.notify_target_and_peer() {
-            self.discard_injected_work();
+            self.discard_injected_work(routine_id);
             drop(handle);
             return Err(error);
         }
