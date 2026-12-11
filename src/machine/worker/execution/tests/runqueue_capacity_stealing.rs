@@ -111,11 +111,12 @@ fn worker_offers_a_single_pending_item_for_peer_stealing() -> Result<(), Box<dyn
     assert!(owner.is_owner_empty());
 
     let mut thief = WorkerRunQueue::new();
-    let (stolen, has_more) = thief
+    let (stolen, has_more, stolen_items) = thief
         .steal_batch(&owner.stealer())
         .ok_or_else(|| io::Error::other("peer could not steal the single pending item"))?;
     assert_eq!(stolen.routine_id(), routine_id);
     assert!(!has_more);
+    assert_eq!(stolen_items, 1);
     assert!(owner.is_owner_empty());
     assert!(thief.is_owner_empty());
     Ok(())
