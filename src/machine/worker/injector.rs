@@ -136,3 +136,13 @@ impl WorkerInjector {
         guard.remove(position)
     }
 }
+
+impl super::Worker {
+    pub(super) fn injected_work_len(&self) -> usize {
+        self.injector.len()
+    }
+
+    pub(super) fn drain_injected_work(&self) -> Vec<WorkItem> {
+        self.injector.drain_all()
+    }
+}
