@@ -37,7 +37,7 @@ for path in workflow_files:
             if "CANDIDATE_SHA:" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no candidate SHA binding")
         for line in body.splitlines():
-            match = re.search(r"scripts/run-prepared\\.py\\s+(test|bench)(.*)", line)
+            match = re.search(r"scripts/run-prepared\.py\s+(test|bench)(.*)", line)
             if match:
                 consumer_invocations.append((path.name, name, match.group(1), match.group(2).strip()))
         if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit", "format", "clippy"}:
@@ -76,9 +76,9 @@ else:
     # executable for the exact feature variant; this prevents silent fallbacks
     # and catches newly added benchmark targets omitted from preparation.
     for workflow_name, job_name, kind, arguments in consumer_invocations:
-        bench_match = re.search(r"--bench\\s+([A-Za-z0-9_-]+)", arguments)
-        test_match = re.search(r"--test\\s+([A-Za-z0-9_-]+)", arguments)
-        features_match = re.search(r"--features\\s+([A-Za-z0-9_,-]+)", arguments)
+        bench_match = re.search(r"--bench\s+([A-Za-z0-9_-]+)", arguments)
+        test_match = re.search(r"--test\s+([A-Za-z0-9_-]+)", arguments)
+        features_match = re.search(r"--features\s+([A-Za-z0-9_,-]+)", arguments)
         features = sorted(features_match.group(1).split(",")) if features_match else []
         all_features = "--all-features" in arguments
         variant = "all-features" if all_features else (features[0] if len(features) == 1 else "default")
