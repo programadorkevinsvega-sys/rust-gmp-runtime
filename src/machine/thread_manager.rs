@@ -155,14 +155,14 @@ impl MachineManager {
 
     /// Returns the aggregate worker-ingress depth without double-counting shared shards.
     pub(crate) fn injected_work_len(&self) -> usize {
-        self.workers.first().map_or(0, |worker| worker.injector.len())
+        self.workers.first().map_or(0, |worker| worker.injected_work_len())
     }
 
     /// Drains ingress shards after admission closes and workers are quiescent.
     pub(crate) fn drain_injected_work(&self) -> Vec<WorkItem> {
         self.workers
             .first()
-            .map_or_else(Vec::new, |worker| worker.injector.drain_all())
+            .map_or_else(Vec::new, |worker| worker.drain_injected_work())
     }
 
     pub(crate) fn wake_workers(&self) -> Result<(), MachineError> {
