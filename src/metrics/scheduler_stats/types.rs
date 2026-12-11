@@ -3,7 +3,7 @@ use crate::queue::QueueLockMetrics;
 /// Cumulative queue-source selections and worker peer-steal operations.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueSourceCounts {
-    /// Items selected from Processor-local queues.
+    /// Items selected from worker-owned local runqueues.
     pub local: u64,
     /// Items selected from external injection.
     pub injection: u64,
@@ -40,7 +40,7 @@ pub struct StealCounts {
 /// Immutable queue-depth snapshot.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct QueueDepths {
-    /// Local queue depths in Processor order.
+    /// Local runqueue depths in worker order.
     pub local: Vec<usize>,
     /// Global queue depth.
     pub global: usize,
