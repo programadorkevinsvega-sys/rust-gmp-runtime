@@ -19,7 +19,9 @@ def run_build(kind, variant, features=(), rustflags=""):
     env = os.environ.copy()
     env["RUSTFLAGS"] = rustflags
     cmd = ["cargo", kind, "--release"]
-    if features:
+    if variant == "all-features":
+        cmd += ["--all-features"]
+    elif features:
         cmd += ["--features", ",".join(features)]
     if kind == "test":
         cmd += ["--no-run"]
@@ -64,7 +66,9 @@ def run_production_build(variant, features=()):
     env = os.environ.copy()
     env["RUSTFLAGS"] = ""
     cmd = ["cargo", "build", "--release"]
-    if features:
+    if variant == "production-all-features":
+        cmd += ["--all-features"]
+    elif features:
         cmd += ["--features", ",".join(features)]
     cmd += ["--message-format=json"]
     log = OUT / f"build-{variant}.jsonl"
