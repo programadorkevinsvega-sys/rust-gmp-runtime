@@ -135,7 +135,7 @@ impl Scheduler {
                 shared.clone(),
                 injection_queue_capacity,
             )
-                .map_err(SchedulerError::Machine)?,
+            .map_err(SchedulerError::Machine)?,
         ));
         let runtime_for_wake = Arc::downgrade(&runtime);
         let shared_for_wake = Arc::downgrade(&shared);
