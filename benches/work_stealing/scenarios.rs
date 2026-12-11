@@ -58,11 +58,11 @@ pub(super) fn run_scenario(
         let sampler_stop = Arc::new(AtomicBool::new(false));
         let queue_depth_samples = Arc::new(Mutex::new(Vec::new()));
         let (dispatched, duration) = std::thread::scope(|scope| {
-            let sampler_stop = Arc::clone(&sampler_stop);
+            let sampler_stop_for_thread = Arc::clone(&sampler_stop);
             let queue_depth_samples = Arc::clone(&queue_depth_samples);
             let sampler_started = Instant::now();
             let sampler = scope.spawn(move || {
-                while !sampler_stop.load(Ordering::Acquire) {
+                while !sampler_stop_for_thread.load(Ordering::Acquire) {
                     if let Ok(workers) = scheduler.worker_snapshots() {
                         let depths = workers
                             .iter()
