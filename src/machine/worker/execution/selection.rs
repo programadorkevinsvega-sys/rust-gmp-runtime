@@ -91,8 +91,8 @@ pub(super) fn take_next_task(
                 {
                     let offered = local.offer_stealable();
                     if offered > 0 {
-                        notify_peer_stealers(state, wake_signals)?;
-                        state.retry_steal = true;
+                        let notified = notify_peer_stealers(state, wake_signals)?;
+                        state.retry_steal |= !notified;
                         state.steal_retry_rounds = 0;
                     }
                 }
@@ -161,7 +161,7 @@ fn pop_owner_and_offer(
         let offered = local.offer_stealable();
         if offered > 0 {
             let notified = notify_peer_stealers(state, wake_signals)?;
-            state.retry_steal |= offered > 0 || !notified;
+            state.retry_steal |= !notified;
             state.steal_retry_rounds = 0;
         }
     }
