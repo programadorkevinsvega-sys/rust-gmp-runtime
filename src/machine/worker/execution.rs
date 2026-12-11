@@ -91,11 +91,23 @@ fn worker_loop(
                     else {
                         break;
                     };
-                    let Some(task) =
-                        prepare_selected_task(id, context.work_source.as_deref(), task)?
-                    else {
-                        dispatched += 1;
-                        continue;
+                    let task = match prepare_selected_task(
+                        id,
+                        context.work_source.as_deref(),
+                        task,
+                    ) {
+                        Ok(Some(task)) => task,
+                        Ok(None) => {
+                            dispatched += 1;
+                            continue;
+                        }
+                        Err(error) => {
+                            if let Some(source) = context.work_source.as_ref() {
+                                source.record_failure(id, error.to_string())?;
+                            }
+                            dispatched += 1;
+                            continue;
+                        }
                     };
                     let routine_id = task.routine_id();
                     let execution =
@@ -149,10 +161,19 @@ fn worker_loop(
                     else {
                         break;
                     };
-                    let Some(task) =
-                        prepare_selected_task(id, context.work_source.as_deref(), task)?
-                    else {
-                        continue;
+                    let task = match prepare_selected_task(
+                        id,
+                        context.work_source.as_deref(),
+                        task,
+                    ) {
+                        Ok(Some(task)) => task,
+                        Ok(None) => continue,
+                        Err(error) => {
+                            if let Some(source) = context.work_source.as_ref() {
+                                source.record_failure(id, error.to_string())?;
+                            }
+                            continue;
+                        }
                     };
                     let routine_id = task.routine_id();
                     let execution =
