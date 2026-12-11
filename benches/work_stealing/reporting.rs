@@ -10,8 +10,8 @@ mod summary;
 mod validation;
 
 use super::TASK_COUNT;
-pub(super) use summary::{report_summary, WorkStealingSample};
 use super::metrics;
+pub(super) use summary::{WorkStealingSample, report_summary};
 
 pub(super) struct SampleMeasurement<'a> {
     pub(super) name: &'a str,
