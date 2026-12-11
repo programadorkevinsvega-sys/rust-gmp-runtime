@@ -6,7 +6,10 @@ use super::{WorkerWakeChannel, WorkerWakeSignal};
 use crate::machine::identity::MachineId;
 
 impl Worker {
-    pub(in crate::machine) fn create_injectors(count: usize, capacity: usize) -> Vec<WorkerInjector> {
+    pub(in crate::machine) fn create_injectors(
+        count: usize,
+        capacity: usize,
+    ) -> Vec<WorkerInjector> {
         WorkerInjector::for_workers_with_capacity(count, capacity)
     }
 
