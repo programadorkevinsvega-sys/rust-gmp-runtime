@@ -5,7 +5,9 @@ use std::time::Instant;
 
 use super::config::StackConfig;
 use super::vma::{parse_maps_count, read_vma_count, read_vma_snapshot};
-use super::{Stack, StackManager};
+use super::{
+    GoInspiredStackManager, StackBackend, StackLease, VmaSnapshot,
+};
 use crate::platform::procfs::read_process_maps_contents;
 
 const BASE_STACKS: usize = 400_000;
@@ -13,11 +15,25 @@ const SAMPLE_STACKS: usize = 100_000;
 const SAMPLES: usize = 10;
 
 #[test]
-#[ignore = "manual high-VMA parse and allocator comparison"]
+#[ignore = "manual high-VMA Go-inspired production backend comparison"]
 fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
-    let enabled = StackManager::new(StackConfig::new(8 * 1024)?)?;
-    let disabled = StackManager::new(StackConfig::new(8 * 1024)?.without_vma_preflight())?;
+    let enabled = StackBackend::production(StackConfig::new(8 * 1024)?)?;
+    let disabled =
+        StackBackend::production(StackConfig::new(8 * 1024)?.without_vma_preflight())?;
     let base = allocate(&enabled, BASE_STACKS)?;
+    let snapshot = vma_snapshot(&enabled)?;
+    let required = u64::try_from((BASE_STACKS + SAMPLE_STACKS) * 2 + 1_024)?;
+    if snapshot.remaining < required {
+        return Err(format!(
+            "Go-inspired high-VMA test needs {required} free VMAs; observed {} of {}",
+            snapshot.remaining, snapshot.limit
+        )
+        .into());
+    }
+    println!(
+        "backend=GoInspired vma_budget_required={required} vma_observed={} vma_limit={}",
+        snapshot.current, snapshot.limit
+    );
     let maps = read_process_maps_contents()?;
     println!(
         "vma_cost high_vma_observed={} lines_in_snapshot={}",
@@ -49,29 +65,66 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
         } else {
             [("disabled", &disabled), ("preflight", &enabled)]
         };
-        for (name, manager) in order {
+        for (name, backend) in order {
             let start = Instant::now();
-            let batch = allocate(manager, SAMPLE_STACKS)?;
+            let batch = allocate(backend, SAMPLE_STACKS)?;
             let elapsed = start.elapsed();
             println!(
-                "vma_cost high_vma_allocator mode={name} sample={sample} stacks={SAMPLE_STACKS} total_ns={} ns_per_stack={}",
+                "vma_cost high_vma_allocator backend=GoInspired mode={name} sample={sample} stacks={SAMPLE_STACKS} total_ns={} ns_per_stack={}",
                 elapsed.as_nanos(),
                 elapsed.as_nanos() / SAMPLE_STACKS as u128
             );
             drop(batch);
-            manager.vma_snapshot()?;
+            vma_snapshot(backend)?;
         }
     }
     drop(base);
+    enabled.flush_current_thread_cache()?;
+    disabled.flush_current_thread_cache()?;
+    report_final_backend_metrics(&enabled, "preflight")?;
+    report_final_backend_metrics(&disabled, "disabled")?;
     Ok(())
 }
 
-fn allocate(manager: &StackManager, count: usize) -> Result<Vec<Stack>, Box<dyn Error>> {
+fn go_inspired_manager(
+    backend: &StackBackend,
+) -> Result<&GoInspiredStackManager, Box<dyn Error>> {
+    match backend {
+        StackBackend::GoInspired(manager) => Ok(manager),
+        StackBackend::Fixed(_) => Err("test must use the Go-inspired production backend".into()),
+    }
+}
+
+fn vma_snapshot(backend: &StackBackend) -> Result<VmaSnapshot, Box<dyn Error>> {
+    Ok(go_inspired_manager(backend)?.vma_snapshot()?)
+}
+
+fn allocate(backend: &StackBackend, count: usize) -> Result<Vec<StackLease>, Box<dyn Error>> {
     let mut stacks = Vec::with_capacity(count);
     for _ in 0..count {
-        stacks.push(manager.allocate()?);
+        stacks.push(backend.allocate()?);
     }
     Ok(stacks)
+}
+
+fn report_final_backend_metrics(
+    backend: &StackBackend,
+    mode: &str,
+) -> Result<(), Box<dyn Error>> {
+    let metrics = go_inspired_manager(backend)?.metrics()?;
+    println!(
+        "vma_cost backend=GoInspired mode={mode} allocations={} releases={} cache_hits={} cache_misses={} cache_refills={} spans_created={} active_stacks={} reserved_virtual_bytes={} vma_current={}",
+        metrics.allocations,
+        metrics.releases,
+        metrics.cache_hits,
+        metrics.cache_misses,
+        metrics.cache_refills,
+        metrics.spans_created,
+        metrics.active_stacks,
+        metrics.reserved_virtual_bytes,
+        metrics.vma_snapshot.map_or(0, |snapshot| snapshot.current)
+    );
+    Ok(())
 }
 
 fn report(
@@ -91,36 +144,28 @@ fn report(
     Ok(())
 }
 
-fn report_allocation_during_snapshot(manager: &StackManager) -> Result<(), Box<dyn Error>> {
+fn report_allocation_during_snapshot(backend: &StackBackend) -> Result<(), Box<dyn Error>> {
+    let manager = go_inspired_manager(backend)?.clone();
     for sample in 0..SAMPLES {
-        manager.lock_admission()?.expire_snapshot();
         let barrier = Arc::new(Barrier::new(2));
-        let contender = manager.clone();
-        let contender_barrier = Arc::clone(&barrier);
+        let observed_barrier = Arc::clone(&barrier);
         let worker = thread::spawn(move || {
+            observed_barrier.wait();
             let started = Instant::now();
-            let result = contender.admission_with_snapshot_using(false, || {
-                contender_barrier.wait();
-                read_vma_snapshot()
-            });
-            let elapsed = started.elapsed().as_nanos();
-            result.map(|(admission, snapshot)| {
-                drop(admission);
-                (elapsed, snapshot)
-            })
+            manager
+                .vma_snapshot()
+                .map(|snapshot| (started.elapsed().as_nanos(), snapshot.current))
         });
         barrier.wait();
         let started = Instant::now();
-        let stack = manager.allocate()?;
+        let allocation = backend.allocate();
         let allocation_ns = started.elapsed().as_nanos();
-        drop(stack);
-        let (snapshot_ns, _) = match worker.join() {
-            Ok(Ok(result)) => result,
-            Ok(Err(error)) => return Err(error.into()),
-            Err(payload) => return Err(format!("snapshot worker panicked: {payload:?}").into()),
-        };
+        let (snapshot_ns, snapshot_vmas) = worker
+            .join()
+            .map_err(|payload| format!("snapshot worker panicked: {payload:?}"))??;
+        drop(allocation?);
         println!(
-            "vma_cost operation=allocation_during_snapshot sample={sample} snapshot_ns={snapshot_ns} allocation_ns={allocation_ns}"
+            "vma_cost operation=go_inspired_allocation_during_snapshot sample={sample} snapshot_ns={snapshot_ns} allocation_ns={allocation_ns} snapshot_vmas={snapshot_vmas}"
         );
     }
     Ok(())
