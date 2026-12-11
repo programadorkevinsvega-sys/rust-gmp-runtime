@@ -113,11 +113,10 @@ fn worker_loop(
                 if source_has_work {
                     selection::notify_peer_stealers(id, &context.wake_signals)?;
                 }
-                let work_pending = dispatched == DISPATCH_QUANTUM
-                    && (!context.local.is_owner_empty()
-                        || !context.injector.is_empty()
-                        || source_has_work
-                        || selection_state.retry_steal);
+                let work_pending = !context.local.is_owner_empty()
+                    || !context.injector.is_empty()
+                    || source_has_work
+                    || selection_state.retry_steal;
                 wake::schedule_self_wake(id, context, control, work_pending)?;
             }
             WorkerCommand::Stop => {
