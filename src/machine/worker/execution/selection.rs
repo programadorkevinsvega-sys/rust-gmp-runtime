@@ -104,8 +104,9 @@ pub(super) fn take_next_task(
             continue;
         }
         control.record_steal_attempt();
-        if let Some((task, has_more)) = local.steal_batch(&stealers[victim]) {
+        if let Some((task, has_more, stolen_items)) = local.steal_batch(&stealers[victim]) {
             control.record_steal_success();
+            control.record_stolen_work_items(stolen_items as u64);
             state.steal_cursor = (victim + 1) % count;
             state.retry_steal |= has_more;
             return Ok(Some(task));
