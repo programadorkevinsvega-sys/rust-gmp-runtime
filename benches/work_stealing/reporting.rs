@@ -4,19 +4,14 @@ use std::time::Duration;
 use rust_gmp_runtime::metrics::SchedulerMetricsSnapshot;
 use rust_gmp_runtime::runtime::MachineProcessorSnapshot;
 
+#[path = "reporting/summary.rs"]
+mod summary;
 #[path = "reporting/validation.rs"]
 mod validation;
 
 use super::TASK_COUNT;
+pub(super) use summary::{report_summary, WorkStealingSample};
 use super::metrics;
-
-pub(super) struct WorkStealingSample {
-    elapsed: Duration,
-    steals: u64,
-    steal_attempts: u64,
-    steal_failures: u64,
-    dispatches_by_worker: Vec<u64>,
-}
 
 pub(super) struct SampleMeasurement<'a> {
     pub(super) name: &'a str,
@@ -156,53 +151,3 @@ pub(super) fn report_sample(
     })
 }
 
-pub(super) fn report_summary(
-    name: &str,
-    samples: &[WorkStealingSample],
-) -> Result<(), Box<dyn Error>> {
-    let mut elapsed = samples
-        .iter()
-        .map(|sample| sample.elapsed)
-        .collect::<Vec<_>>();
-    elapsed.sort_unstable();
-    let p95 = (elapsed.len() * 95).div_ceil(100).saturating_sub(1);
-    let p99 = (elapsed.len() * 99).div_ceil(100).saturating_sub(1);
-    let total_steals = samples.iter().map(|sample| sample.steals).sum::<u64>();
-    let total_attempts = samples
-        .iter()
-        .map(|sample| sample.steal_attempts)
-        .sum::<u64>();
-    let total_failures = samples
-        .iter()
-        .map(|sample| sample.steal_failures)
-        .sum::<u64>();
-    let worker_count = samples
-        .first()
-        .map(|sample| sample.dispatches_by_worker.len())
-        .ok_or("work-stealing scenario produced no samples")?;
-    let mut dispatches_by_worker_total = vec![0_u64; worker_count];
-    for sample in samples {
-        for (total, dispatches) in dispatches_by_worker_total
-            .iter_mut()
-            .zip(&sample.dispatches_by_worker)
-        {
-            *total = total.saturating_add(*dispatches);
-        }
-    }
-    if dispatches_by_worker_total.iter().any(|count| *count == 0) {
-        return Err(format!(
-            "{name}: at least one worker made no progress across {} repetitions; aggregate dispatches_by_worker={dispatches_by_worker_total:?}",
-            samples.len()
-        )
-        .into());
-    }
-    println!(
-        "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures} dispatches_by_worker_across_repeats={dispatches_by_worker_total:?}",
-        elapsed.len(),
-        elapsed[elapsed.len() / 2].as_nanos(),
-        elapsed[p95].as_nanos(),
-        elapsed[p99].as_nanos(),
-        elapsed[elapsed.len() - 1].as_nanos()
-    );
-    Ok(())
-}
