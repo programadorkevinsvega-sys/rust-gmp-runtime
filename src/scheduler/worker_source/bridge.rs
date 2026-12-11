@@ -3,6 +3,7 @@ use std::sync::PoisonError;
 
 use crate::machine::{MachineError, MachineId, MachineWorkerWorkSource, WorkerQueueSource};
 use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
+use crate::metrics::QueueSource;
 use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
 use super::{SchedulerError, SchedulerShared};
@@ -66,7 +67,11 @@ impl MachineWorkerWorkSource for SchedulerShared {
         produced: usize,
     ) -> Result<(), MachineError> {
         self.finish_batch(requested, consumed, produced, None)
-            .map_err(|error| Self::worker_error(machine_id, error))
+            .map_err(|error| Self::worker_error(machine_id, error))?;
+        for _ in 0..consumed {
+            self.stats.selected(QueueSource::Injection);
+        }
+        Ok(())
     }
 
     fn prepare_dispatch(
