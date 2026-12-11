@@ -195,12 +195,26 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3; do
             echo "migration_stress_attempt=$attempt"
-            cargo test --all-features scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stack
+            cargo test --all-features scheduler::tests::waiting::migration::scheduler_migrates_continuations_under_sustained_four_worker_load -- --exact --nocapture 2>&1 | tee "migration-stress-$attempt.txt"
+            grep -F "1 passed; 0 failed" "migration-stress-$attempt.txt"
             echo "worker_runqueue_steal_attempt=$attempt"
-            cargo test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue
+            cargo test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue -- --nocapture 2>&1 | tee "stealing-stress-$attempt.txt"
+            grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "stealing-stress-$attempt.txt"
             echo "wake_race_attempt=$attempt"
-            cargo test --all-features wake_racing_with_wait_registration_is_published_once
+            cargo test --all-features wake_racing_with_wait_registration_is_published_once -- --nocapture 2>&1 | tee "wake-race-stress-$attempt.txt"
+            grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "wake-race-stress-$attempt.txt"
           done
+      - name: Preserve worker fairness stress evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: worker-fairness-stress-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            migration-stress-*.txt
+            stealing-stress-*.txt
+            wake-race-stress-*.txt
+          if-no-files-found: warn
+          retention-days: 90
 
 
   vma-preflight-ignored-tests:
