@@ -39,14 +39,7 @@ impl WorkItem {
         permit: ExecutionPermit,
         completion: ReusableSender<DispatchEvent>,
     ) -> Self {
-        Self::for_machine_dispatch_from(
-            machine_id,
-            machine_id,
-            routine,
-            entry,
-            permit,
-            completion,
-        )
+        Self::for_machine_dispatch_from(machine_id, machine_id, routine, entry, permit, completion)
     }
 
     /// Creates a dispatch item while preserving the worker that last ran a continuation.
