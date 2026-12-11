@@ -197,6 +197,5 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
             > 0,
         "worker snapshots must report routine execution time"
     );
-    scheduler.shutdown()?;
-    Ok(())
+    Ok(scheduler.shutdown()?)
 }
