@@ -98,7 +98,8 @@ fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn 
     Ok(())
 }
 #[test]
-fn worker_offers_a_single_pending_item_for_peer_stealing() -> Result<(), Box<dyn std::error::Error>> {
+fn worker_offers_a_single_pending_item_for_peer_stealing() -> Result<(), Box<dyn std::error::Error>>
+{
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
     let routine = Routine::new(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
