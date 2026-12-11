@@ -1,6 +1,4 @@
 use crate::machine::ReusableSender;
-use crate::queue::WorkItem;
-use std::collections::VecDeque;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
@@ -9,45 +7,6 @@ use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
 use super::representation::MachineSnapshot;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum WorkerQueueSource {
-    ProcessorLocal,
-    Injection,
-    Global,
-    Continuation,
-}
-
-impl WorkerQueueSource {
-    pub(crate) const ALL: [Self; 4] = [
-        Self::ProcessorLocal,
-        Self::Injection,
-        Self::Global,
-        Self::Continuation,
-    ];
-}
-
-pub(crate) trait MachineWorkerWorkSource: Send + Sync + 'static {
-    fn prepare_selection(&self, machine_id: MachineId) -> Result<(), MachineError>;
-
-    fn fill_runqueue(
-        &self,
-        machine_id: MachineId,
-        source: WorkerQueueSource,
-        output: &mut VecDeque<WorkItem>,
-        limit: usize,
-    ) -> Result<usize, MachineError>;
-
-    fn dispatch_completed(
-        &self,
-        machine_id: MachineId,
-        routine_id: crate::routine::RoutineId,
-    ) -> Result<(), MachineError>;
-
-    fn record_failure(&self, machine_id: MachineId, message: String) -> Result<(), MachineError>;
-
-    fn has_work(&self, machine_id: MachineId) -> Result<bool, MachineError>;
-}
 
 #[path = "worker/control.rs"]
 mod control;
@@ -65,12 +24,15 @@ mod factory;
 mod injector;
 #[path = "worker/notifications.rs"]
 mod notifications;
+#[path = "worker/work_source.rs"]
+mod work_source;
 #[path = "worker/runqueue.rs"]
 mod runqueue;
 
 pub(super) use control::WorkerControl;
 use dispatch::WorkerCommand;
 pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
+pub(crate) use work_source::{MachineWorkerWorkSource, WorkerQueueSource};
 pub(super) use injector::WorkerInjector;
 pub(super) use runqueue::{WorkerRunQueue, WorkerTopology};
 
