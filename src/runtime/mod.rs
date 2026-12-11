@@ -74,19 +74,21 @@ impl MachineProcessorManager {
     ///
     /// Returns the Machine startup or rollback failure.
     pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
-        Self::start_with_optional_work_source(processors, None)
+        Self::start_with_optional_work_source(processors, None, usize::MAX)
     }
 
     pub(crate) fn start_with_work_source(
         processors: Arc<ProcessorPool>,
         work_source: Arc<dyn MachineWorkerWorkSource>,
+        injector_capacity: usize,
     ) -> Result<Self, MachineError> {
-        Self::start_with_optional_work_source(processors, Some(work_source))
+        Self::start_with_optional_work_source(processors, Some(work_source), injector_capacity)
     }
 
     fn start_with_optional_work_source(
         processors: Arc<ProcessorPool>,
         work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
+        injector_capacity: usize,
     ) -> Result<Self, MachineError> {
         let worker_count = processors.len();
         let bootstrap = Arc::new(ProcessorBootstrap {
@@ -94,7 +96,7 @@ impl MachineProcessorManager {
         });
         let machines = match work_source {
             Some(work_source) => {
-                MachineManager::start_with_work_source(worker_count, bootstrap, work_source)?
+                MachineManager::start_with_work_source(worker_count, bootstrap, work_source, injector_capacity)?
             }
             None => MachineManager::start(worker_count, bootstrap)?,
         };
