@@ -77,13 +77,6 @@ impl MachineProcessorManager {
         Self::start_with_optional_work_source(processors, None, usize::MAX)
     }
 
-    pub(crate) fn start_with_work_source(
-        processors: Arc<ProcessorPool>,
-        work_source: Arc<dyn MachineWorkerWorkSource>,
-    ) -> Result<Self, MachineError> {
-        Self::start_with_bounded_work_source(processors, work_source, usize::MAX)
-    }
-
     pub(crate) fn start_with_bounded_work_source(
         processors: Arc<ProcessorPool>,
         work_source: Arc<dyn MachineWorkerWorkSource>,
