@@ -51,8 +51,31 @@ if mode=="verify-format":
 if mode=="verify-docs":
  if not (store/"docs/rust_gmp_runtime/index.html").is_file(): raise SystemExit("release documentation artifact missing")
  sys.exit(0)
+if mode=="tool":
+ name=None
+ for i,a in enumerate(args):
+  if a=="--tool" and i+1<len(args): name=args[i+1]
+ if not name: raise SystemExit("prepared tool invocation must identify --tool NAME")
+ candidates=[e for e in m["executables"] if e.get("kind")=="tool" and e.get("target_name")==name]
+ if not candidates: raise SystemExit(f"prepared tool missing: {name}; compilation fallback is forbidden")
+ for e in candidates:
+  p=store/e["path"]
+  if e.get("sha")!=expected or e.get("profile")!="release" or e.get("variant")!=name: raise SystemExit("prepared tool identity mismatch")
+  if e.get("features")!=[] or e.get("rustflags")!="": raise SystemExit("prepared tool has unexpected build options")
+  if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest()!=e.get("sha256"): raise SystemExit(f"prepared tool checksum mismatch: {e['path']}")
+  os.chmod(p,p.stat().st_mode|0o111)
+  tool_args=[]
+  for i,a in enumerate(args):
+   if a=="--": tool_args=args[i+1:];break
+   if a=="--tool": continue
+   if i>0 and args[i-1]=="--tool": continue
+   if a.startswith("-"): continue
+  print(f"EXECUTING prepared tool {name} {e['path']}",flush=True)
+  result=subprocess.run([str(p),*tool_args],cwd=root)
+  if result.returncode: raise SystemExit(result.returncode)
+ sys.exit(0)
 kind="bench" if mode=="bench" else "test" if mode=="test" else None
-if not kind: raise SystemExit("usage: run-prepared.py {test|bench|verify-format|verify-docs} [cargo-like arguments]")
+if not kind: raise SystemExit("usage: run-prepared.py {test|bench|tool|verify-format|verify-docs} [arguments]")
 if kind=="bench":
  name=None
  for i,a in enumerate(args):
