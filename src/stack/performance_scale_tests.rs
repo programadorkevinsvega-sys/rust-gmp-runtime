@@ -5,9 +5,7 @@ use std::time::Instant;
 
 use super::config::StackConfig;
 use super::vma::{parse_maps_count, read_vma_count, read_vma_snapshot};
-use super::{
-    GoInspiredStackManager, StackBackend, StackLease, VmaSnapshot,
-};
+use super::{GoInspiredStackManager, StackBackend, StackLease, VmaSnapshot};
 use crate::platform::procfs::read_process_maps_contents;
 
 const BASE_STACKS: usize = 400_000;
@@ -18,8 +16,7 @@ const SAMPLES: usize = 10;
 #[ignore = "manual high-VMA Go-inspired production backend comparison"]
 fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
     let enabled = StackBackend::production(StackConfig::new(8 * 1024)?)?;
-    let disabled =
-        StackBackend::production(StackConfig::new(8 * 1024)?.without_vma_preflight())?;
+    let disabled = StackBackend::production(StackConfig::new(8 * 1024)?.without_vma_preflight())?;
     let base = allocate(&enabled, BASE_STACKS)?;
     let snapshot = vma_snapshot(&enabled)?;
     let required = u64::try_from((BASE_STACKS + SAMPLE_STACKS) * 2 + 1_024)?;
@@ -86,9 +83,7 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn go_inspired_manager(
-    backend: &StackBackend,
-) -> Result<&GoInspiredStackManager, Box<dyn Error>> {
+fn go_inspired_manager(backend: &StackBackend) -> Result<&GoInspiredStackManager, Box<dyn Error>> {
     match backend {
         StackBackend::GoInspired(manager) => Ok(manager),
         StackBackend::Fixed(_) => Err("test must use the Go-inspired production backend".into()),
@@ -107,10 +102,7 @@ fn allocate(backend: &StackBackend, count: usize) -> Result<Vec<StackLease>, Box
     Ok(stacks)
 }
 
-fn report_final_backend_metrics(
-    backend: &StackBackend,
-    mode: &str,
-) -> Result<(), Box<dyn Error>> {
+fn report_final_backend_metrics(backend: &StackBackend, mode: &str) -> Result<(), Box<dyn Error>> {
     let metrics = go_inspired_manager(backend)?.metrics()?;
     println!(
         "vma_cost backend=GoInspired mode={mode} allocations={} releases={} cache_hits={} cache_misses={} cache_refills={} spans_created={} active_stacks={} reserved_virtual_bytes={} vma_current={}",
@@ -145,14 +137,15 @@ fn report(
 }
 
 fn report_allocation_during_snapshot(backend: &StackBackend) -> Result<(), Box<dyn Error>> {
-    let manager = go_inspired_manager(backend)?.clone();
+    let manager = go_inspired_manager(backend)?;
     for sample in 0..SAMPLES {
+        let observer = manager.clone();
         let barrier = Arc::new(Barrier::new(2));
         let observed_barrier = Arc::clone(&barrier);
         let worker = thread::spawn(move || {
             observed_barrier.wait();
             let started = Instant::now();
-            manager
+            observer
                 .vma_snapshot()
                 .map(|snapshot| (started.elapsed().as_nanos(), snapshot.current))
         });
