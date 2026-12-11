@@ -181,3 +181,6 @@ mod stack_backend;
 
 #[path = "tests/waiting.rs"]
 mod waiting;
+
+#[path = "tests/worker_ingress.rs"]
+mod worker_ingress;
