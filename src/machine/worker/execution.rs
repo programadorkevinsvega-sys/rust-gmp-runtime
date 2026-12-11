@@ -112,6 +112,10 @@ fn worker_loop(
                     completion?;
                     dispatched += 1;
                 }
+                let can_dispatch = match context.work_source.as_ref() {
+                    Some(source) => source.can_dispatch(id)?,
+                    None => true,
+                };
                 let source_has_work = match context.work_source.as_ref() {
                     Some(source) => source.has_work(id)?,
                     None => false,
@@ -125,7 +129,7 @@ fn worker_loop(
                 // reclaim its own continuations before peers get scheduled.
                 let work_pending = (!context.local.is_owner_empty()
                     && context.local.is_stealable_empty())
-                    || !context.injector.is_empty()
+                    || (can_dispatch && !context.injector.is_empty())
                     || (source_has_work && context.wake_signals.len() <= 1)
                     || selection_state.retry_steal;
                 wake::schedule_self_wake(id, context, control, work_pending)?;
