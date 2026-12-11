@@ -61,6 +61,8 @@ mod dispatch_api;
 mod execution;
 #[path = "worker/factory.rs"]
 mod factory;
+#[path = "worker/injector.rs"]
+mod injector;
 #[path = "worker/notifications.rs"]
 mod notifications;
 #[path = "worker/runqueue.rs"]
@@ -69,7 +71,8 @@ mod runqueue;
 pub(super) use control::WorkerControl;
 use dispatch::WorkerCommand;
 pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
-pub(super) use runqueue::{WorkerInjector, WorkerRunQueue, WorkerTopology};
+pub(super) use injector::WorkerInjector;
+pub(super) use runqueue::{WorkerRunQueue, WorkerTopology};
 
 pub(super) struct Worker {
     pub(super) id: MachineId,

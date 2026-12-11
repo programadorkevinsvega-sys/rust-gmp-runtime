@@ -45,10 +45,7 @@ impl Worker {
         }
         for offset in 1..worker_count {
             let fallback = (peer + offset) % worker_count;
-            if fallback != self.id.index()
-                && fallback != peer
-                && self.notify_worker(fallback)
-            {
+            if fallback != self.id.index() && fallback != peer && self.notify_worker(fallback) {
                 return Ok(());
             }
         }
