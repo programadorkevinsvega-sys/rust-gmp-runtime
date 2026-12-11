@@ -104,7 +104,9 @@ pub(super) fn take_next_task(
     // An idle owner must not park waiting for a peer that may be busy.
     state.retry_steal = false;
     local.reclaim_stealable();
-    if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, true)? {
+    if let Some(task) =
+        pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
+    {
         return Ok(Some(task));
     }
     Ok(None)
