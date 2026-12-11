@@ -55,10 +55,15 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
                 }
             }
             assert_eq!((&stack_local as *const u8) as usize, address);
+            let actual_fp = crate::context::abi_test_support::read_test_control_words();
             assert_eq!(
-                crate::context::abi_test_support::read_test_control_words(),
-                expected_fp,
-                "x87/MXCSR control state must survive continuation migration"
+                actual_fp.0, expected_fp.0,
+                "x87 control word must survive continuation migration"
+            );
+            assert_eq!(
+                actual_fp.1 & 0xffc0,
+                expected_fp.1 & 0xffc0,
+                "MXCSR control bits must survive continuation migration"
             );
             assert_eq!(std::hint::black_box(stack_canary), [0x9e37_79b9_7f4a_7c15_u64; 16]);
         }
