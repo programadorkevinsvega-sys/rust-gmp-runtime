@@ -19,7 +19,12 @@ pub(crate) enum WorkerQueueSource {
 impl WorkerQueueSource {
     /// Production workers poll only shared scheduler sources here. Processor-local
     /// and injection work are handled by worker-owned runqueues and injectors.
-    pub(crate) const ALL: [Self; 2] = [Self::Global, Self::Continuation];
+    pub(crate) const ALL: [Self; 4] = [
+        Self::ProcessorLocal,
+        Self::Injection,
+        Self::Global,
+        Self::Continuation,
+    ];
 }
 
 /// Scheduler-owned admission/lifecycle bridge. Selection order, claiming and
