@@ -15,7 +15,11 @@ features=[]
 for i,a in enumerate(args):
  if a=="--features" and i+1<len(args): features=args[i+1].split(",")
 variant="all-features" if "--all-features" in args or set(features)=={"allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"} else (features[0] if len(features)==1 else "default")
-if "force-frame-pointers=yes" in os.environ.get("RUSTFLAGS",""): variant="frame-pointers"
+if "force-frame-pointers=yes" in os.environ.get("RUSTFLAGS",""):
+ flags=os.environ["RUSTFLAGS"]
+ if "-C debuginfo=1" in flags: variant="debuginfo1-frame-pointers"
+ elif variant=="allocation-instrumentation": variant="allocation-instrumentation-frame-pointers"
+ else: variant="frame-pointers"
 if mode=="lint":
  print("Clippy was executed once in prepare-release against --all-targets --all-features --release");sys.exit(0)
 if mode=="verify-format":
