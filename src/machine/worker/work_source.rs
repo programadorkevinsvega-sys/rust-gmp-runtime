@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
+use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem, WorkItemError};
 use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
 use super::super::error::MachineError;
