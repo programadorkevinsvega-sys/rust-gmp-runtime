@@ -213,6 +213,7 @@ fn prepare_selected_task(
                 machine_id,
                 format!("worker received malformed WorkItem for routine {}", routine_id.get()),
             )?;
+            source.dispatch_completed(machine_id, routine_id)?;
             return Ok(None);
         }
     };
