@@ -2,11 +2,8 @@ name: Rust GMP Runtime CI
 
 on:
   push:
-    needs: prepare-release
   pull_request:
-    needs: prepare-release
   workflow_dispatch:
-    needs: prepare-release
 
 permissions:
   contents: read
@@ -75,7 +72,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -1203,7 +1199,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Inspect workflow definitions and reject compilation bypasses
