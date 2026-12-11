@@ -108,6 +108,8 @@ impl WorkerControl {
             migrated_dispatches: queue_metrics.migrated_dispatches,
             execution_time_ns: queue_metrics.execution_time_ns,
             migrations_from_workers: queue_metrics.migrations_from_workers,
+            runqueue_depth: queue_metrics.runqueue_depth,
+            runqueue_high_watermark: queue_metrics.runqueue_high_watermark,
         })
     }
 
