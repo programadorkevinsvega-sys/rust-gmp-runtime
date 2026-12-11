@@ -41,10 +41,7 @@ impl SchedulerShared {
         };
         match entries.get_mut(&id) {
             Some(entry) if !entry.queued && entry.join.is_none() => {
-                // A yielded continuation keeps its registry node across dispatches.
-                // Replacing the sender and restoring the join handle reuses the
-                // existing HashMap allocation rather than freeing/reallocating it
-                // on every yield/resume cycle.
+                // Reuse the registry node and its HashMap allocation across resumes.
                 entry.sender = sender;
                 entry.join = Some(join);
                 entry.queued = true;
@@ -76,11 +73,8 @@ impl SchedulerShared {
             ));
         }
 
-        // Continuation shards are publication shards, not execution-affinity
-        // queues. Start with the next worker's shard so a yielded stack is not
-        // preferentially resumed by the worker that happened to process its
-        // wake notification. Every worker scans every shard and the shard lock
-        // plus registry claim preserve exactly-once removal.
+        // Shards are publication partitions, not execution-affinity queues.
+        // Every worker scans all shards, starting with its next peer's shard.
         let start = (worker_index + 1) % shard_count;
         for offset in 0..shard_count {
             let shard_index = (start + offset) % shard_count;
