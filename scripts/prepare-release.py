@@ -121,7 +121,7 @@ def main():
     doc_env = os.environ.copy()
     doc_env["RUSTDOCFLAGS"] = "-D warnings"
     subprocess.run(["cargo", "doc", "--no-deps", "--release"], cwd=ROOT, env=doc_env, check=True)
-    shutil.copytree(ROOT / "target" / "release" / "doc", OUT / "docs", dirs_exist_ok=True)
+    shutil.copytree(ROOT / "target" / "doc", OUT / "docs", dirs_exist_ok=True)
     run_build("test","default")
     run_build("test","all-features",("allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"))
     for feature in ("allocation-instrumentation","scheduler-instrumentation","allocator-benchmark"):
