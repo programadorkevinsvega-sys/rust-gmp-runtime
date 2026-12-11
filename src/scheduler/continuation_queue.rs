@@ -1,4 +1,5 @@
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
@@ -16,6 +17,7 @@ pub(super) struct ContinuationEntry {
 pub(super) struct ContinuationQueue {
     pub(super) items: Vec<Mutex<VecDeque<WorkItem>>>,
     pub(super) entries: Mutex<HashMap<RoutineId, ContinuationEntry>>,
+    next_publication_shard: AtomicUsize,
 }
 
 impl ContinuationQueue {
@@ -28,7 +30,17 @@ impl ContinuationQueue {
                 .map(|_| Mutex::new(VecDeque::with_capacity(per_worker_capacity)))
                 .collect(),
             entries: Mutex::new(HashMap::with_capacity(worker_count.max(1))),
+            next_publication_shard: AtomicUsize::new(0),
         }
+    }
+
+    /// Selects a publication shard independently of the worker that yielded.
+    /// This prevents a continuation from being pinned to its previous worker's
+    /// shard and gives every worker a fair opportunity to claim published work.
+    pub(super) fn next_publication_shard(&self) -> usize {
+        self.next_publication_shard
+            .fetch_add(1, Ordering::Relaxed)
+            % self.items.len().max(1)
     }
 
     pub(super) fn len(&self) -> Result<usize, String> {
