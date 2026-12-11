@@ -34,6 +34,8 @@ pub struct WorkItem {
     execution_permit: Option<ExecutionPermit>,
     dispatch_completion: Option<ReusableSender<DispatchEvent>>,
     dispatch_machine: Option<MachineId>,
+    /// Worker that last executed this continuation; independent of its next target.
+    dispatch_origin_machine: Option<MachineId>,
     legacy_routine_only: bool,
 }
 impl WorkItem {
@@ -51,6 +53,7 @@ impl WorkItem {
             execution_permit: None,
             dispatch_completion: None,
             dispatch_machine: None,
+            dispatch_origin_machine: None,
             legacy_routine_only: false,
         }
     }
@@ -119,9 +122,14 @@ impl WorkItem {
         }
     }
 
-    /// Creates a queue item for a suspended continuation. The original FnOnce
-    /// has already been consumed; its stack and instruction pointer live in Routine.
-    pub(crate) fn from_continuation(routine: Routine, completion: WorkCompletionSender) -> Self {
+    /// Creates a queue item for a suspended continuation and preserves its last
+    /// execution worker for accurate migration accounting on the next resume.
+    /// The stack and instruction pointer remain owned by Routine.
+    pub(crate) fn from_continuation(
+        routine: Routine,
+        completion: WorkCompletionSender,
+        last_machine_id: MachineId,
+    ) -> Self {
         Self {
             routine,
             entry: None,
@@ -130,13 +138,38 @@ impl WorkItem {
             execution_permit: None,
             dispatch_completion: None,
             dispatch_machine: None,
+            dispatch_origin_machine: Some(last_machine_id),
             legacy_routine_only: false,
         }
+    }
+
+    /// Returns the worker that last executed this item, if it is a continuation.
+    pub(crate) fn dispatch_origin_machine(&self) -> Option<MachineId> {
+        self.dispatch_origin_machine
     }
 
     /// Creates a machine-queue item with an exclusive permit and dispatch channel.
     pub(crate) fn for_machine_dispatch(
         machine_id: MachineId,
+        routine: Routine,
+        entry: Option<WorkEntry>,
+        permit: ExecutionPermit,
+        completion: ReusableSender<DispatchEvent>,
+    ) -> Self {
+        Self::for_machine_dispatch_from(
+            machine_id,
+            machine_id,
+            routine,
+            entry,
+            permit,
+            completion,
+        )
+    }
+
+    /// Creates a dispatch item while preserving the worker that last ran a continuation.
+    pub(crate) fn for_machine_dispatch_from(
+        machine_id: MachineId,
+        origin_machine_id: MachineId,
         routine: Routine,
         entry: Option<WorkEntry>,
         permit: ExecutionPermit,
@@ -150,6 +183,7 @@ impl WorkItem {
             execution_permit: Some(permit),
             dispatch_completion: Some(completion),
             dispatch_machine: Some(machine_id),
+            dispatch_origin_machine: Some(origin_machine_id),
             legacy_routine_only: false,
         }
     }
@@ -161,7 +195,10 @@ impl WorkItem {
             entry: self.entry.take(),
             permit: self.execution_permit.take(),
             completion: self.dispatch_completion.take(),
-            machine_id: self.dispatch_machine.take(),
+            machine_id: self
+                .dispatch_origin_machine
+                .take()
+                .or_else(|| self.dispatch_machine.take()),
         }
     }
 
