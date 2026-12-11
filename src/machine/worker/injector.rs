@@ -21,11 +21,13 @@ pub(in crate::machine) struct WorkerInjector {
 }
 
 impl WorkerInjector {
+    #[cfg(test)]
     pub(super) fn new() -> Self {
         Self::for_workers_with_capacity(1, usize::MAX).remove(0)
     }
 
     /// Creates one independent publication shard and one consumer handle per worker.
+    #[cfg(test)]
     pub(super) fn for_workers(worker_count: usize) -> Vec<Self> {
         Self::for_workers_with_capacity(worker_count, usize::MAX)
     }
@@ -66,6 +68,7 @@ impl WorkerInjector {
     }
 
     /// Publishes only to the shard assigned to this worker handle.
+    #[cfg(test)]
     pub(super) fn push(&self, item: WorkItem) {
         drop(self.try_push(item));
     }
