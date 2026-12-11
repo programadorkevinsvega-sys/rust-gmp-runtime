@@ -118,7 +118,9 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load() -> Result
         Err(poison) => poison.into_inner().clone(),
     };
     assert_eq!(events.len(), TOTAL_DISPATCHES);
-    let mut workers_by_routine = vec![Vec::with_capacity(YIELDS_PER_ROUTINE + 1); ROUTINES];
+    let mut workers_by_routine = (0..ROUTINES)
+        .map(|_| Vec::with_capacity(YIELDS_PER_ROUTINE + 1))
+        .collect::<Vec<_>>();
     for (routine_index, worker) in events {
         workers_by_routine[routine_index].push(worker);
     }
