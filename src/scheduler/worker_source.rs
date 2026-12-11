@@ -2,8 +2,8 @@ use std::collections::VecDeque;
 use std::sync::PoisonError;
 
 use crate::machine::{MachineError, MachineId, MachineWorkerWorkSource, WorkerQueueSource};
-use crate::queue::WorkItem;
-use crate::routine::RoutineId;
+use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
+use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
 use super::{SchedulerError, SchedulerShared};
 
@@ -92,21 +92,46 @@ impl MachineWorkerWorkSource for SchedulerShared {
                 }
             };
             consumed += 1;
-            match self.prepare_worker_dispatch(machine_id, item) {
-                Ok(Some(task)) => {
-                    output.push_back(task);
-                    produced += 1;
-                }
-                Ok(None) => {}
-                Err(error) => {
-                    failure = Some(error.to_string());
-                    break;
-                }
-            }
+            // Queue ownership transfers to the worker before any lifecycle claim.
+            // The worker performs try_start() only after its owner-pop/steal.
+            output.push_back(item);
+            produced += 1;
         }
         self.finish_batch(quota, consumed, produced, failure.clone())
             .map_err(|error| Self::worker_error(machine_id, error))?;
         Ok(produced)
+    }
+
+    fn prepare_dispatch(
+        &self,
+        machine_id: MachineId,
+        routine: Routine,
+        entry: Option<WorkEntry>,
+        completion: WorkCompletionSender,
+        permit: ExecutionPermit,
+        origin_machine_id: MachineId,
+    ) -> Result<Option<WorkItem>, MachineError> {
+        self.prepare_worker_dispatch(
+            machine_id,
+            routine,
+            entry,
+            completion,
+            permit,
+            origin_machine_id,
+        )
+        .map_err(|error| Self::worker_error(machine_id, error))
+    }
+
+    fn dispatch_claim_failed(
+        &self,
+        _machine_id: MachineId,
+        routine_id: RoutineId,
+        is_continuation: bool,
+        completion: WorkCompletionSender,
+        message: String,
+    ) -> Result<(), MachineError> {
+        self.worker_claim_failed(routine_id, is_continuation, completion, message);
+        Ok(())
     }
 
     fn dispatch_completed(
