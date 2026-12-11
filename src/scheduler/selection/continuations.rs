@@ -69,34 +69,50 @@ impl SchedulerShared {
         &self,
         worker_index: usize,
     ) -> Result<Option<WorkItem>, SchedulerError> {
-        let shard = self.continuations.items.get(worker_index).ok_or_else(|| {
-            SchedulerError::Synchronization("worker continuation shard is missing".into())
-        })?;
-        let mut items = shard
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        let mut entries = self
-            .continuations
-            .entries
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        let Some(item) = items.front() else {
-            return Ok(None);
-        };
-        let id = item.routine_id();
-        let Some(entry) = entries.get_mut(&id) else {
+        let shard_count = self.continuations.items.len();
+        if shard_count == 0 {
             return Err(SchedulerError::Synchronization(
-                "queued continuation has no registry entry".into(),
-            ));
-        };
-        if !entry.queued || entry.join.is_none() {
-            return Err(SchedulerError::Synchronization(
-                "queued continuation registry state is inconsistent".into(),
+                "worker continuation shards are missing".into(),
             ));
         }
-        entry.queued = false;
-        Ok(items.pop_front())
+
+        // Continuation shards are publication shards, not execution-affinity
+        // queues. Start with the next worker's shard so a yielded stack is not
+        // preferentially resumed by the worker that happened to process its
+        // wake notification. Every worker scans every shard and the shard lock
+        // plus registry claim preserve exactly-once removal.
+        let start = (worker_index + 1) % shard_count;
+        for offset in 0..shard_count {
+            let shard_index = (start + offset) % shard_count;
+            let shard = &self.continuations.items[shard_index];
+            let mut items = shard
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            let Some(item) = items.front() else {
+                continue;
+            };
+            let id = item.routine_id();
+            let mut entries = self
+                .continuations
+                .entries
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            let Some(entry) = entries.get_mut(&id) else {
+                return Err(SchedulerError::Synchronization(
+                    "queued continuation has no registry entry".into(),
+                ));
+            };
+            if !entry.queued || entry.join.is_none() {
+                return Err(SchedulerError::Synchronization(
+                    "queued continuation registry state is inconsistent".into(),
+                ));
+            }
+            entry.queued = false;
+            return Ok(items.pop_front());
+        }
+        Ok(None)
     }
+
     pub(in crate::scheduler) fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
         if let Ok(mut entries) = self.continuations.entries.lock() {
             entries.remove(&id);
