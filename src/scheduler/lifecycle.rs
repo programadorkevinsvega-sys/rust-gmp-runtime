@@ -118,7 +118,8 @@ impl Scheduler {
             }
         }
         let (mut selected, dispatches, _, dispatches_by_machine) = self.stats.snapshot();
-        selected.local = workers.local_queue_pops;
+        // Source counts record admission paths. Owner-deque pops are reported
+        // separately in WorkerActivity and must not be counted as a second source.
         selected.stealing = workers.steal_successes;
         let steals = crate::metrics::StealCounts {
             attempted: workers.steal_attempts,
