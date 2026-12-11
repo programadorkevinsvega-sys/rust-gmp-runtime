@@ -105,6 +105,8 @@ impl WorkerControl {
             steal_successes: queue_metrics.steal_successes,
             steal_failures: queue_metrics.steal_failures,
             migrated_dispatches: queue_metrics.migrated_dispatches,
+            execution_time_ns: queue_metrics.execution_time_ns,
+            migrations_from_workers: queue_metrics.migrations_from_workers,
         })
     }
 
