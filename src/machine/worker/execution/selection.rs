@@ -9,6 +9,7 @@ use crate::machine::identity::MachineId;
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
 
+#[path = "selection/owner.rs"]
 mod owner;
 use owner::pop_owner_and_offer;
 
