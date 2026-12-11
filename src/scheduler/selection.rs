@@ -17,25 +17,6 @@ impl SchedulerShared {
         source: WorkerQueueSource,
     ) -> Result<Option<WorkItem>, SchedulerError> {
         let item = match source {
-            WorkerQueueSource::ProcessorLocal => {
-                let processor =
-                    self.processors
-                        .iter()
-                        .nth(machine_id.index())
-                        .ok_or_else(|| {
-                            SchedulerError::Synchronization(format!(
-                                "Machine {} has no matching Processor queue",
-                                machine_id.index()
-                            ))
-                        })?;
-                processor
-                    .take_scheduled_work_item()
-                    .map_err(SchedulerError::Processor)?
-            }
-            WorkerQueueSource::Injection => self
-                .admission
-                .take_injection()
-                .map_err(SchedulerError::Queue)?,
             WorkerQueueSource::Global => self
                 .admission
                 .take_global()
@@ -44,8 +25,6 @@ impl SchedulerShared {
         };
         if item.is_some() {
             self.stats.selected(match source {
-                WorkerQueueSource::ProcessorLocal => QueueSource::Local,
-                WorkerQueueSource::Injection => QueueSource::Injection,
                 WorkerQueueSource::Global => QueueSource::Global,
                 WorkerQueueSource::Continuation => QueueSource::Continuation,
             });
