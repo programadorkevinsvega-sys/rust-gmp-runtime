@@ -31,6 +31,8 @@ def run_build(kind, variant, features=(), rustflags=""):
         proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in proc.stdout:
             stream.write(line)
+            sys.stdout.write(line)
+            sys.stdout.flush()
             try:
                 msg = json.loads(line)
             except json.JSONDecodeError:
