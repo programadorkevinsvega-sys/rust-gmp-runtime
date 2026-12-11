@@ -146,6 +146,17 @@ impl MachineWorkerWorkSource for SchedulerShared {
         Ok(())
     }
 
+    fn can_dispatch(&self, machine_id: MachineId) -> Result<bool, MachineError> {
+        let state = self
+            .run_state
+            .lock()
+            .map_err(|error| MachineError::WorkerFailed {
+                machine_id,
+                message: format!("scheduler run-state lock poisoned: {error}"),
+            })?;
+        Ok(state.active && state.remaining > 0)
+    }
+
     fn has_work(&self, machine_id: MachineId) -> Result<bool, MachineError> {
         let can_select = {
             let state = self
