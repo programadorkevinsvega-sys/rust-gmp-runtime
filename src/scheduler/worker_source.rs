@@ -166,17 +166,20 @@ impl MachineWorkerWorkSource for SchedulerShared {
             .remove(&routine_id);
         if let Some((completion, join)) = pending {
             self.complete_dispatch(machine_id, completion, join);
-            let mut state = self
-                .run_state
-                .lock()
-                .map_err(|error| MachineError::WorkerFailed {
-                    machine_id,
-                    message: format!("scheduler run-state lock poisoned: {error}"),
-                })?;
-            state.reserved = state.reserved.saturating_sub(1);
-            drop(state);
-            self.notify_work_available();
         }
+        // Every WorkItem selected by a Scheduler-backed worker was reserved
+        // before entering its owner deque, including direct machine-dispatch
+        // items that do not need a Scheduler completion-map entry.
+        let mut state = self
+            .run_state
+            .lock()
+            .map_err(|error| MachineError::WorkerFailed {
+                machine_id,
+                message: format!("scheduler run-state lock poisoned: {error}"),
+            })?;
+        state.reserved = state.reserved.saturating_sub(1);
+        drop(state);
+        self.notify_work_available();
         Ok(())
     }
 
