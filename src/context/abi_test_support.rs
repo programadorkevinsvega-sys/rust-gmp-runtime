@@ -101,5 +101,5 @@ pub(super) fn context_bootstrap_address() -> usize {
 #[path = "abi_test_support/fp.rs"]
 mod fp;
 
-pub(crate) use fp::{read_test_control_words, set_test_rounding_toward_zero};
 pub(crate) use fp::FpControlGuard;
+pub(crate) use fp::{read_test_control_words, set_test_rounding_toward_zero};
