@@ -5,10 +5,10 @@ use std::fmt;
 use std::panic::UnwindSafe;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-#[path = "work_item/drop.rs"]
-mod drop_handler;
 #[path = "work_item/dispatch.rs"]
 mod dispatch;
+#[path = "work_item/drop.rs"]
+mod drop_handler;
 
 use super::completion::{
     WorkCompletionSender, WorkItemCompletionHandle, WorkItemError, WorkItemResult,
