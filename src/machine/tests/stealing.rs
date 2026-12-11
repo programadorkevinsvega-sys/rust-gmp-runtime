@@ -49,7 +49,10 @@ fn workers_steal_dispatches_from_a_loaded_peer_runqueue() -> Result<(), Box<dyn 
         };
         let entry: WorkEntry = Box::new(move || {
             if let Some(release) = blocker_release {
-                assert!(task_started_sender.send(()).is_ok(), "stealing test receiver remains connected");
+                assert!(
+                    task_started_sender.send(()).is_ok(),
+                    "stealing test receiver remains connected"
+                );
                 assert!(release.recv().is_ok(), "stealing test blocker is released");
             }
             task_executed.fetch_add(1, Ordering::Relaxed);
