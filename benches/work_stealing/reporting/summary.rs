@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::time::Duration;
 
-pub(super) struct WorkStealingSample {
+pub(crate) struct WorkStealingSample {
     pub(super) elapsed: Duration,
     pub(super) steals: u64,
     pub(super) steal_attempts: u64,
@@ -9,7 +9,7 @@ pub(super) struct WorkStealingSample {
     pub(super) dispatches_by_worker: Vec<u64>,
 }
 
-pub(super) fn report_summary(
+pub(crate) fn report_summary(
     name: &str,
     samples: &[WorkStealingSample],
 ) -> Result<(), Box<dyn Error>> {
