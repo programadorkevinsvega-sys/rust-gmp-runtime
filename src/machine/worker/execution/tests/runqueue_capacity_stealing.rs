@@ -94,6 +94,7 @@ fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn 
     assert_eq!(control.snapshot()?.steal_attempts, 1);
     assert_eq!(control.snapshot()?.steal_successes, 1);
     assert_eq!(control.snapshot()?.steal_failures, 0);
+    assert_eq!(control.snapshot()?.stolen_work_items, offered_count as u64);
     drop(stolen);
     Ok(())
 }
