@@ -45,9 +45,10 @@ pub(super) fn report_sample(
     } = measurement;
     let dispatches_by_worker = validation::worker_dispatches(before_workers, after_workers);
     let worker_total = dispatches_by_worker.iter().sum::<u64>();
-    let migrated_dispatches = validation::sum_worker_metric(before_workers, after_workers, |worker| {
-        worker.migrated_dispatches
-    });
+    let migrated_dispatches =
+        validation::sum_worker_metric(before_workers, after_workers, |worker| {
+            worker.migrated_dispatches
+        });
     let workers_served = dispatches_by_worker
         .iter()
         .filter(|count| **count > 0)
@@ -69,10 +70,10 @@ pub(super) fn report_sample(
         .sum::<f64>()
         / dispatches_by_worker.len() as f64;
     let dispatch_stddev = dispatch_variance.sqrt();
-    let dispatch_coefficient_of_variation =
-        dispatch_stddev / mean_worker_dispatches.max(1.0);
+    let dispatch_coefficient_of_variation = dispatch_stddev / mean_worker_dispatches.max(1.0);
     let (steals, attempted, successful, failed) = validation::steal_counts(before, after);
-    let execution_time_ns_by_worker = validation::worker_execution_time_ns(before_workers, after_workers);
+    let execution_time_ns_by_worker =
+        validation::worker_execution_time_ns(before_workers, after_workers);
     let migrations_by_destination_and_origin =
         validation::worker_migration_matrix(before_workers, after_workers);
     let migration_matrix_total = migrations_by_destination_and_origin
@@ -97,9 +98,11 @@ pub(super) fn report_sample(
             worker_total,
             migrated_dispatches,
             migration_matrix_total,
-            stolen_work_items: validation::sum_worker_metric(before_workers, after_workers, |worker| {
-                worker.stolen_work_items
-            }),
+            stolen_work_items: validation::sum_worker_metric(
+                before_workers,
+                after_workers,
+                |worker| worker.stolen_work_items,
+            ),
             workers_served,
             dispatches_by_worker: &dispatches_by_worker,
             steals,
