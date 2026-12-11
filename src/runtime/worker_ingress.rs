@@ -5,10 +5,7 @@ use super::MachineProcessorManager;
 
 impl MachineProcessorManager {
     /// Publishes unclaimed work to a rotating worker-owned ingress shard.
-    pub(crate) fn publish_work_item(
-        &self,
-        item: WorkItem,
-    ) -> Result<(), (MachineError, WorkItem)> {
+    pub(crate) fn publish_work_item(&self, item: WorkItem) -> Result<(), (MachineError, WorkItem)> {
         self.machines.publish_work_item(item)
     }
 
