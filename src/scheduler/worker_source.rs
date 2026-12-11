@@ -120,7 +120,7 @@ impl MachineWorkerWorkSource for SchedulerShared {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&routine_id);
         if let Some((completion, join)) = pending {
-            self.complete_dispatch(machine_id.index(), completion, join);
+            self.complete_dispatch(machine_id, completion, join);
             let mut state = self
                 .run_state
                 .lock()
