@@ -110,7 +110,7 @@ fn worker_loop(
                     None => false,
                 };
                 if source_has_work {
-                    selection::notify_peer_stealers(id, &context.wake_signals)?;
+                    selection::notify_peer_stealers(&mut selection_state, &context.wake_signals)?;
                 }
                 let work_pending = !context.local.is_owner_empty()
                     || !context.injector.is_empty()
