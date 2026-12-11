@@ -1,5 +1,6 @@
 //! Scheduler admission and Processor queue publication API.
 use super::Scheduler;
+use crate::machine::MachineId;
 use crate::processor::ProcessorId;
 use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
 
@@ -32,10 +33,21 @@ impl Scheduler {
             Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
-        let result = self.admission.admit_injection(item);
+        let result = self
+            .runtime
+            .read()
+            .map_err(|error| {
+                RejectedWorkItem::new(
+                    QueueError::WorkerUnavailable(error.to_string()),
+                    item,
+                )
+            })?
+            .publish_work_item(item)
+            .map_err(|(error, item)| {
+                RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
+            });
         if result.is_ok() {
             self.notify_work_available();
-            self.wake_workers_if_active();
         }
         result
     }
@@ -114,20 +126,31 @@ impl Scheduler {
             Ok(false) => {}
             Err(error) => return Err(RejectedWorkItem::new(error, item)),
         }
-        let result = match self
+        let processor_exists = self
             .processors
             .iter()
-            .find(|processor| processor.id() == processor_id)
-        {
-            Some(processor) => processor.enqueue_work_item(item),
-            None => Err(RejectedWorkItem::new(
+            .any(|processor| processor.id() == processor_id);
+        if !processor_exists {
+            return Err(RejectedWorkItem::new(
                 QueueError::UnknownProcessor(processor_id.index()),
                 item,
-            )),
-        };
+            ));
+        }
+        let result = self
+            .runtime
+            .read()
+            .map_err(|error| {
+                RejectedWorkItem::new(
+                    QueueError::WorkerUnavailable(error.to_string()),
+                    item,
+                )
+            })?
+            .publish_work_item_to(MachineId::new(processor_id.index()), item)
+            .map_err(|(error, item)| {
+                RejectedWorkItem::new(QueueError::WorkerUnavailable(error.to_string()), item)
+            });
         if result.is_ok() {
             self.notify_work_available();
-            self.wake_workers_if_active();
         }
         result
     }
