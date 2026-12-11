@@ -19,14 +19,14 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Download SHA-bound prepared release executables
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: .prepared
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -54,14 +54,13 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
       - name: Download SHA-bound prepared release executables
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: .prepared
-
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
@@ -140,6 +139,11 @@ jobs:
           retention-days: 90
 
   paired-comparison-gate:
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
     name: Verify all paired comparison cells
     needs: paired-comparison
     if: always()
@@ -148,11 +152,6 @@ jobs:
     env:
       CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Download SHA-bound prepared release executables
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
-          path: .prepared
       - name: Require all 27 isolated pairs to pass
         env:
           MATRIX_RESULT: ${{ needs.paired-comparison.result }}
@@ -189,12 +188,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
       - name: Download SHA-bound prepared release executables
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: .prepared
-
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
@@ -301,12 +300,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
       - name: Download SHA-bound prepared release executables
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
           path: .prepared
-
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
