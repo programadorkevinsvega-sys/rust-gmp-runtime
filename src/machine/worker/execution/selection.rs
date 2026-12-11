@@ -17,6 +17,7 @@ pub(super) struct WorkerSelectionState {
     source_cursor: usize,
     stopping: bool,
     pub(super) retry_steal: bool,
+    owner_retry_deferred: bool,
 }
 
 impl WorkerSelectionState {
@@ -27,6 +28,7 @@ impl WorkerSelectionState {
             source_cursor: 0,
             stopping: false,
             retry_steal: false,
+            owner_retry_deferred: false,
         }
     }
 
@@ -66,13 +68,24 @@ pub(super) fn take_next_task(
             let source_index = (source_start + offset) % source_count;
             let queue_source = WorkerQueueSource::ALL[source_index];
             state.source_cursor = (source_index + 1) % source_count;
-            if source.fill_runqueue(
+            let filled = source.fill_runqueue(
                 state.worker_id,
                 queue_source,
                 &mut local.local,
                 SOURCE_BATCH_SIZE,
-            )? > 0
-            {
+            )?;
+            if filled > 0 {
+                if queue_source == WorkerQueueSource::Continuation
+                    && !state.stopping
+                    && wake_signals.len() > 1
+                {
+                    let offered = local.offer_stealable();
+                    if offered > 0 {
+                        notify_peer_stealers(state.worker_id, wake_signals)?;
+                        state.retry_steal = true;
+                        state.owner_retry_deferred = false;
+                    }
+                }
                 if let Some(task) =
                     pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
                 {
@@ -100,9 +113,14 @@ pub(super) fn take_next_task(
         control.record_steal_failure();
     }
     state.steal_cursor = (state.steal_cursor + 1) % count;
-    // Give peers one stealing pass, then reclaim work still queued locally.
-    // An idle owner must not park waiting for a peer that may be busy.
+    if !local.is_stealable_empty() && state.retry_steal && !state.owner_retry_deferred {
+        // Give awakened peers one worker cycle to claim a continuation. A self-wake
+        // below provides one bounded retry before the owner reclaims its item.
+        state.owner_retry_deferred = true;
+        return Ok(None);
+    }
     state.retry_steal = false;
+    state.owner_retry_deferred = false;
     local.reclaim_stealable();
     if let Some(task) =
         pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
