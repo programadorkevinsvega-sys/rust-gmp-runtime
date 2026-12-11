@@ -1,7 +1,11 @@
 name: Rust GMP Runtime CI
 
 on:
+  # Feature-branch commits are validated by pull_request, avoiding a duplicate
+  # full CI run for every push to an open PR. Keep push CI for mainline updates.
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -11,8 +15,8 @@ permissions:
 # Cancel only superseded workflow runs for this branch. Do not use job-level
 # concurrency: sibling jobs and matrix shards in the same run must all execute.
 concurrency:
-  # Keep push and pull_request runs independent for the same branch/PR.
-  # Superseded runs are still cancelled within each event's own group.
+  # PR-head pushes are handled only by pull_request; push runs are mainline-only.
+  # Keep superseded runs isolated while preserving all sibling jobs and matrix shards.
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
