@@ -70,7 +70,9 @@ fn worker_pool_executes_processor_local_work_exactly_once() -> Result<(), Box<dy
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     let workers = scheduler.worker_snapshots()?;
-    let completed = workers.iter().map(|worker| worker.completed_dispatches).sum::<u64>();
+    let completed = workers
+        .iter()
+        .fold(0_u64, |total, worker| total + worker.completed_dispatches);
     assert_eq!(completed, 1);
     Ok(())
 }
