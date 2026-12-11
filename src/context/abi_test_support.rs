@@ -1,4 +1,4 @@
-use std::arch::{asm, global_asm};
+use std::arch::global_asm;
 
 global_asm!(
     r#"
@@ -102,4 +102,4 @@ pub(super) fn context_bootstrap_address() -> usize {
 mod fp;
 
 pub(crate) use fp::{read_test_control_words, set_test_rounding_toward_zero};
-pub(super) use fp::FpControlGuard;
+pub(crate) use fp::FpControlGuard;
