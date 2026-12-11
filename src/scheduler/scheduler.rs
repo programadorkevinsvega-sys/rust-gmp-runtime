@@ -15,6 +15,7 @@ use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
 
 use super::AdmissionQueues;
+use worker_wake::WorkerWakeCallback;
 use continuation_queue::{ContinuationEntry, ContinuationQueue};
 
 mod admission;
@@ -26,6 +27,7 @@ mod lifecycle;
 mod pump;
 mod selection;
 mod worker_source;
+mod worker_wake;
 
 /// Errors returned by scheduler construction or a dispatch operation.
 #[derive(Debug)]
@@ -109,33 +111,6 @@ pub struct SchedulerShared {
     run_state: Mutex<RunState>,
     run_gate: Mutex<()>,
     worker_wake: WorkerWakeCallback,
-}
-
-#[derive(Clone, Default)]
-struct WorkerWakeCallback(Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>);
-
-impl fmt::Debug for WorkerWakeCallback {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("WorkerWakeCallback").finish()
-    }
-}
-
-impl WorkerWakeCallback {
-    fn set(&self, callback: Arc<dyn Fn() + Send + Sync>) {
-        let mut slot = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        *slot = Some(callback);
-    }
-
-    fn wake(&self) {
-        let callback = self
-            .0
-            .lock()
-            .ok()
-            .and_then(|callback| callback.as_ref().map(Arc::clone));
-        if let Some(callback) = callback {
-            callback();
-        }
-    }
 }
 
 #[derive(Debug, Default)]
