@@ -37,7 +37,7 @@ for path in workflow_files:
             if "CANDIDATE_SHA:" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no candidate SHA binding")
         for line in body.splitlines():
-            match = re.search(r"scripts/run-prepared\.py\s+(test|bench)(.*)", line)
+            match = re.search(r"scripts/run-prepared\.py\s+(test|bench|tool)(.*)", line)
             if match:
                 consumer_invocations.append((path.name, name, match.group(1), match.group(2).strip()))
         if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit", "format", "clippy"}:
@@ -78,6 +78,11 @@ else:
     for workflow_name, job_name, kind, arguments in consumer_invocations:
         bench_match = re.search(r"--bench\s+([A-Za-z0-9_-]+)", arguments)
         test_match = re.search(r"--test\s+([A-Za-z0-9_-]+)", arguments)
+        tool_match = re.search(r"--tool\s+([A-Za-z0-9_-]+)", arguments)
+        if kind == "tool":
+            if not tool_match or not any(entry.get("kind") == "tool" and entry.get("target_name") == tool_match.group(1) and entry.get("variant") == tool_match.group(1) for entry in manifest_entries):
+                errors.append(f"{workflow_name}:{job_name}: no prepared tool for args={arguments}")
+            continue
         features_match = re.search(r"--features\s+([A-Za-z0-9_,-]+)", arguments)
         features = sorted(features_match.group(1).split(",")) if features_match else []
         all_features = "--all-features" in arguments
@@ -106,7 +111,7 @@ else:
     variants = {entry.get("variant") for entry in manifest.get("executables", [])}
     required = {"default", "all-features", "allocation-instrumentation", "scheduler-instrumentation",
                 "allocator-benchmark", "frame-pointers", "allocation-instrumentation-frame-pointers",
-                "debuginfo1-frame-pointers", "production-default", "production-all-features"}
+                "debuginfo1-frame-pointers", "production-default", "production-all-features", "go-runtime-comparison"}
     missing = required - variants
     if missing:
         errors.append(f"prepared manifest missing variants: {sorted(missing)}")
