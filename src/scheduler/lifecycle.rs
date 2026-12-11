@@ -117,6 +117,7 @@ impl Scheduler {
             }
         }
         let (mut selected, dispatches, _, dispatches_by_machine) = self.stats.snapshot();
+        selected.local = workers.local_queue_pops;
         selected.stealing = workers.steal_successes;
         let steals = crate::metrics::StealCounts {
             attempted: workers.steal_attempts,
