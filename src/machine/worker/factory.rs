@@ -20,7 +20,12 @@ impl Worker {
 
     pub(in crate::machine) fn create_controls(count: usize) -> Vec<Arc<WorkerControl>> {
         (0..count)
-            .map(|index| Arc::new(WorkerControl::new_with_worker_count(MachineId::new(index), count)))
+            .map(|index| {
+                Arc::new(WorkerControl::new_with_worker_count(
+                    MachineId::new(index),
+                    count,
+                ))
+            })
             .collect()
     }
 
