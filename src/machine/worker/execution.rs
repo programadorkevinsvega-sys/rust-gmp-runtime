@@ -4,11 +4,9 @@ use std::sync::atomic::AtomicBool;
 use crate::machine::ReusableReceiver;
 
 use super::WorkerInjector;
-use super::control::WorkerControl;
 use super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::runqueue::StealableQueue;
 use crate::machine::worker::MachineWorkerWorkSource;
-use crate::machine::MachineId;
 
 mod prepare;
 
