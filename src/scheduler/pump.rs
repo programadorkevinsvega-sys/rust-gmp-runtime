@@ -99,43 +99,67 @@ impl Scheduler {
             .map_err(SchedulerError::Machine)
     }
 
-    /// Blocks the caller while idle and resumes worker scheduling as producers
-    /// publish work. Returns after coordinated shutdown closes admission.
+    /// Runs the worker pool continuously until coordinated shutdown closes
+    /// admission. Producers and routine wake notifications wake workers directly;
+    /// this method does not pump queues or dispatch work itself.
     ///
     /// # Errors
-    /// Returns an error if worker coordination, queue inspection, or synchronization fails.
+    /// Returns an error if worker coordination or synchronization fails.
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
-        loop {
-            self.process_wakeups(0)?;
-            if self.wake_closed.load(Ordering::Acquire) {
-                return Ok(());
-            }
-            let wake_guard = self
-                .work_lock
+        let _run_guard = self
+            .run_gate
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let _active = self.begin_dispatch()?;
+        {
+            let mut state = self
+                .run_state
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            if self.wake_closed.load(Ordering::Acquire) {
-                drop(wake_guard);
-                return Ok(());
-            }
-            if self.wake_pending.load(Ordering::Acquire) {
-                drop(wake_guard);
-                continue;
-            }
-            if self.queued_len()? == 0 {
-                let wake_guard = self
-                    .work_available
-                    .wait(wake_guard)
-                    .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-                drop(wake_guard);
-                continue;
-            }
-            drop(wake_guard);
-            match self.run_until_idle(usize::MAX) {
-                Ok(_) => {}
-                Err(SchedulerError::Shutdown) => return Ok(()),
-                Err(error) => return Err(error),
-            }
+            *state = RunState {
+                active: true,
+                remaining: usize::MAX,
+                ..RunState::default()
+            };
         }
+        if let Err(error) = self.wake_workers() {
+            let _finished = self.finish_worker_run()?;
+            return Err(error);
+        }
+
+        let mut wake_guard = self
+            .work_lock
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        loop {
+            if self.wake_closed.load(Ordering::Acquire) {
+                break;
+            }
+            let state = self
+                .run_state
+                .lock()
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+            let failure = state.failure.clone();
+            drop(state);
+            if let Some(error) = failure {
+                drop(wake_guard);
+                let _finished = self.finish_worker_run()?;
+                return Err(SchedulerError::Synchronization(format!(
+                    "worker-side scheduling failed: {error}"
+                )));
+            }
+            wake_guard = self
+                .work_available
+                .wait(wake_guard)
+                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        }
+        drop(wake_guard);
+        let (_, failure) = self.finish_worker_run()?;
+        if let Some(error) = failure {
+            return Err(SchedulerError::Synchronization(format!(
+                "worker-side scheduling failed: {error}"
+            )));
+        }
+        Ok(())
     }
 }
