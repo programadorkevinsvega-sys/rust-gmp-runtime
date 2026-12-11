@@ -116,7 +116,8 @@ fn worker_loop(
                 // received wake notifications above. Do not immediately wake the
                 // current owner as well: that lets a fast producer repeatedly
                 // reclaim its own continuations before peers get scheduled.
-                let work_pending = !context.local.is_owner_empty()
+                let work_pending = (!context.local.is_owner_empty()
+                    && context.local.is_stealable_empty())
                     || !context.injector.is_empty()
                     || (source_has_work && context.wake_signals.len() <= 1)
                     || selection_state.retry_steal;
