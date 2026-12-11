@@ -114,7 +114,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
       - name: Validate preparation and consumer scripts
         run: python3 -m py_compile scripts/prepare-release.py scripts/run-prepared.py scripts/audit-ci-orchestration.py
       - name: Build all release variants and write manifest/checksums
@@ -1268,7 +1267,6 @@ jobs:
           set -euo pipefail
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
-          command -v go >/dev/null
           command -v taskset >/dev/null
           allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
           selected="$(python3 -c '
@@ -1285,7 +1283,7 @@ jobs:
             echo "head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
             echo "runner_os=$RUNNER_OS"
             echo "runner_arch=$RUNNER_ARCH"
-            echo "go_version=$(go version)"
+            echo "go_comparator=prepared SHA-verified executable"
             echo "rust_toolchain=1.85.0"
             echo "kernel=$(uname -srmo)"
             echo "allowed_cpu_set=$allowed"
@@ -1309,7 +1307,7 @@ jobs:
           test "$(grep -c '^scheduler sample ' "$rust_output")" -eq 10
           test "$(grep -c '^scheduler summary ' "$rust_output")" -eq 1
           grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$rust_output"
-          taskset -c "$CPU_SET" go run benchmarks/go-runtime-comparison/main.go 2>&1 | tee "$go_output"
+          taskset -c "$CPU_SET" python3 scripts/run-prepared.py tool --tool go-runtime-comparison 2>&1 | tee "$go_output"
           test "$(grep -c '^go comparison sample ' "$go_output")" -eq 10
           test "$(grep -c '^go comparison summary ' "$go_output")" -eq 1
           grep -q "^go comparison sample workers=${RUST_GMP_BENCH_WORKERS} tasks=${RUST_GMP_BENCH_TASKS} " "$go_output"
