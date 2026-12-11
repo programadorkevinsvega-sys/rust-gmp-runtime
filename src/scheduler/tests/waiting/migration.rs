@@ -110,6 +110,15 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
     );
     let metrics = scheduler.metrics_snapshot()?;
     assert_eq!(metrics.dispatches.attempted, (YIELDS + 1) as u64);
+    let workers = scheduler.worker_snapshots()?;
+    let recorded_migrations = workers
+        .iter()
+        .map(|worker| worker.migrated_dispatches)
+        .sum::<u64>();
+    assert_eq!(
+        recorded_migrations, migrations as u64,
+        "worker migration counters must match the observed continuation origin-to-destination transitions"
+    );
     assert_eq!(metrics.queues.continuations, 0);
     scheduler.shutdown()?;
     Ok(())
