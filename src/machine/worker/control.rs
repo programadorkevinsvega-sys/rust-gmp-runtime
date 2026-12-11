@@ -33,7 +33,11 @@ pub(in crate::machine) struct WorkerControl {
 }
 
 impl WorkerControl {
-    pub(super) fn new(id: MachineId, worker_count: usize) -> Self {
+    pub(super) fn new(id: MachineId) -> Self {
+        Self::new_with_worker_count(id, 0)
+    }
+
+    pub(super) fn new_with_worker_count(id: MachineId, worker_count: usize) -> Self {
         Self {
             id,
             status: Mutex::new(WorkerStatus {
