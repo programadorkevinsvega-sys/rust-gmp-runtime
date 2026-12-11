@@ -132,11 +132,7 @@ fn owner_reclaims_a_continuation_after_one_peer_steal_round()
         "continuation must be offered before owner fallback"
     );
     assert!(state.retry_steal);
-    let stealable_len = owner
-        .stealer()
-        .lock()
-        .map_err(|error| io::Error::other(error.to_string()))?
-        .len();
+    let stealable_len = owner.stealer().len();
     assert_eq!(stealable_len, 1);
 
     let second = selection::take_next_task(
