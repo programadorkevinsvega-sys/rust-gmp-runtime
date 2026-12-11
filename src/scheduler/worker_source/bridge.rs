@@ -6,7 +6,7 @@ use crate::queue::{WorkCompletionSender, WorkEntry, WorkItem};
 use crate::metrics::QueueSource;
 use crate::routine::{ExecutionPermit, Routine, RoutineId};
 
-use super::{SchedulerError, SchedulerShared};
+use super::SchedulerShared;
 
 impl MachineWorkerWorkSource for SchedulerShared {
     fn prepare_selection(&self, machine_id: MachineId) -> Result<(), MachineError> {
