@@ -144,8 +144,20 @@ pub(crate) fn read_test_control_words() -> (u16, u32) {
     let mut x87 = 0_u16;
     let mut mxcsr = 0_u32;
     // SAFETY: Writes one fixed-size value to a valid local.
-    unsafe { asm!("fnstcw [{pointer}]", pointer = in(reg) &mut x87, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "fnstcw [{pointer}]",
+            pointer = in(reg) &mut x87,
+            options(nostack, preserves_flags)
+        );
+    }
     // SAFETY: Writes one fixed-size value to a valid local.
-    unsafe { asm!("stmxcsr [{pointer}]", pointer = in(reg) &mut mxcsr, options(nostack, preserves_flags)); }
+    unsafe {
+        asm!(
+            "stmxcsr [{pointer}]",
+            pointer = in(reg) &mut mxcsr,
+            options(nostack, preserves_flags)
+        );
+    }
     (x87, mxcsr)
 }
