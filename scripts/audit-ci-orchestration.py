@@ -51,8 +51,20 @@ else:
         errors.append(f"manifest SHA mismatch: {manifest.get('sha')} != {expected_sha}")
     if manifest.get("profile") != "release":
         errors.append("manifest profile is not release")
-    if not (root / ".prepared" / "SHA256SUMS").is_file():
+    checksum_file = root / ".prepared" / "SHA256SUMS"
+    checksum_entries = {}
+    if not checksum_file.is_file():
         errors.append("SHA256SUMS is missing")
+    else:
+        for line_number, line in enumerate(checksum_file.read_text().splitlines(), 1):
+            parts = line.split("  ", 1)
+            if len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{64}", parts[0]):
+                errors.append(f"invalid SHA256SUMS line {line_number}: {line!r}")
+                continue
+            digest, relative = parts
+            if relative in checksum_entries:
+                errors.append(f"duplicate SHA256SUMS entry: {relative}")
+            checksum_entries[relative] = digest
     if not (root / ".prepared" / "candidate.sha").is_file() or (root / ".prepared" / "candidate.sha").read_text().strip() != expected_sha:
         errors.append("candidate SHA marker is missing or mismatched")
     variants = {entry.get("variant") for entry in manifest.get("executables", [])}
@@ -62,8 +74,18 @@ else:
     missing = required - variants
     if missing:
         errors.append(f"prepared manifest missing variants: {sorted(missing)}")
-    for entry in manifest.get("executables", []):
-        path = root / ".prepared" / entry["path"]
+    manifest_entries = manifest.get("executables", [])
+    manifest_paths = [entry.get("path") for entry in manifest_entries]
+    if len(manifest_paths) != len(set(manifest_paths)):
+        errors.append("manifest contains duplicate executable paths")
+    if set(checksum_entries) != set(manifest_paths):
+        errors.append("SHA256SUMS paths do not exactly match manifest executable paths")
+    for entry in manifest_entries:
+        relative = pathlib.PurePosixPath(entry.get("path", ""))
+        path = (root / ".prepared" / entry.get("path", "")).resolve()
+        if relative.is_absolute() or ".." in relative.parts or not path.is_relative_to((root / ".prepared").resolve()):
+            errors.append(f"unsafe prepared artifact path: {entry.get('path')}")
+            continue
         if entry.get("sha") != expected_sha or entry.get("profile") != ("bench" if entry.get("kind") == "bench" else "release"):
             errors.append(f"wrong SHA/profile in manifest entry: {entry.get('path')}")
             continue
@@ -71,8 +93,8 @@ else:
             errors.append(f"prepared artifact missing: {entry.get('path')}")
             continue
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest != entry.get("sha256"):
-            errors.append(f"prepared artifact checksum mismatch: {entry.get('path')}")
+        if digest != entry.get("sha256") or digest != checksum_entries.get(entry.get("path")):
+            errors.append(f"prepared artifact checksum/index mismatch: {entry.get('path')}")
         # Artifact ZIP extraction may clear Unix executable bits; restore after digest verification.
         path.chmod(path.stat().st_mode | 0o111)
         if not os.access(path, os.X_OK):
