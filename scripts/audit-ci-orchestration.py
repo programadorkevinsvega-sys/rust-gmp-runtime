@@ -59,7 +59,7 @@ else:
         errors.append(f"prepared manifest missing variants: {sorted(missing)}")
     for entry in manifest.get("executables", []):
         path = root / ".prepared" / entry["path"]
-        if entry.get("sha") != expected_sha or entry.get("profile") != "release":
+        if entry.get("sha") != expected_sha or entry.get("profile") != ("bench" if entry.get("kind") == "bench" else "release"):
             errors.append(f"wrong SHA/profile in manifest entry: {entry.get('path')}")
             continue
         if not path.is_file():
