@@ -72,11 +72,10 @@ fn scheduler_migrates_continuations_under_sustained_four_worker_load()
                     [0x9e37_79b9_7f4a_7c15_u64; 16]
                 );
             }
-            let worker = std::thread::current().id();
-            match observed_events.lock() {
-                Ok(mut events) => events.push((routine_index, worker)),
-                Err(poison) => poison.into_inner().push((routine_index, worker)),
-            }
+            observed_events
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .push((routine_index, std::thread::current().id()));
             observed_executions.fetch_add(1, Ordering::Relaxed);
             assert_eq!((&stack_local as *const u8) as usize, stack_address);
             assert_eq!(
