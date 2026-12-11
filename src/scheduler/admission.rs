@@ -134,8 +134,9 @@ impl Scheduler {
     fn continuation_is_queued(&self, id: crate::routine::RoutineId) -> Result<bool, QueueError> {
         let queued = self
             .continuations
+            .entries
             .lock()
-            .map(|queue| queue.entries.get(&id).is_some_and(|entry| entry.queued))
+            .map(|entries| entries.get(&id).is_some_and(|entry| entry.queued))
             .map_err(|error| QueueError::LockPoisoned(error.to_string()))?;
         if queued {
             return Ok(true);

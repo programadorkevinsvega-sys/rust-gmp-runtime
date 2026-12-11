@@ -1,5 +1,7 @@
 use std::sync::atomic::Ordering;
 
+use crate::machine::MachineId;
+
 use super::{RunState, Scheduler, SchedulerError};
 
 impl Scheduler {
@@ -106,7 +108,7 @@ impl Scheduler {
     /// Returns an error if worker coordination, queue inspection, or synchronization fails.
     pub fn run_until_shutdown(&self) -> Result<(), SchedulerError> {
         loop {
-            self.process_wakeups()?;
+            self.process_wakeups(MachineId::new(0))?;
             if self.wake_closed.load(Ordering::Acquire) {
                 return Ok(());
             }
