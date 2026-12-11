@@ -33,6 +33,11 @@ pub(in crate::machine) struct WorkerControl {
 }
 
 impl WorkerControl {
+    #[cfg(test)]
+    pub(super) fn new(id: MachineId) -> Self {
+        Self::new_with_worker_count(id, 1)
+    }
+
     pub(super) fn new_with_worker_count(id: MachineId, worker_count: usize) -> Self {
         Self {
             id,
