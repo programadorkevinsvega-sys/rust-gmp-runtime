@@ -42,6 +42,8 @@ impl Scheduler {
         let notifier_publishers = Arc::clone(&wake_publishers);
         let notifier_closed = Arc::clone(&wake_closed);
         let notifier_sender = wake_sender.clone();
+        let worker_wake = super::WorkerWakeCallback::default();
+        let notifier_worker_wake = worker_wake.clone();
         // The callback must not take Scheduler::lifecycle: queue admission
         // takes that lock before checking Routine state, while Routine::wake
         // holds the Routine lifecycle lock before invoking this callback.
@@ -67,6 +69,9 @@ impl Scheduler {
                 notifier_condition.notify_one();
             }
             drop(work_guard);
+            if published.is_ok() {
+                notifier_worker_wake.wake();
+            }
             notifier_publishers.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
             published.map_err(|error| format!("scheduler wake channel is closed: {error}"))
         }));
@@ -88,13 +93,38 @@ impl Scheduler {
             pending_dispatches: Mutex::new(HashMap::new()),
             run_state: Mutex::new(RunState::default()),
             run_gate: Mutex::new(()),
+            worker_wake,
         });
-        let runtime = MachineProcessorManager::start_with_work_source(processors, shared.clone())
-            .map_err(SchedulerError::Machine)?;
-        let machine_ids = runtime.machine_ids().collect();
+        let runtime = Arc::new(RwLock::new(
+            MachineProcessorManager::start_with_work_source(processors, shared.clone())
+                .map_err(SchedulerError::Machine)?,
+        ));
+        let runtime_for_wake = Arc::clone(&runtime);
+        let shared_for_wake = Arc::downgrade(&shared);
+        shared.worker_wake.set(Arc::new(move || {
+            let result = runtime_for_wake
+                .read()
+                .map_err(|error| error.to_string())
+                .and_then(|runtime| runtime.wake_workers().map_err(|error| error.to_string()));
+            if let Err(message) = result {
+                if let Some(shared) = shared_for_wake.upgrade() {
+                    if let Ok(mut state) = shared.run_state.lock() {
+                        if state.failure.is_none() {
+                            state.failure = Some(message);
+                        }
+                    }
+                    shared.notify_work_available();
+                }
+            }
+        }));
+        let machine_ids = runtime
+            .read()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
+            .machine_ids()
+            .collect();
         Ok(Self {
             shared,
-            runtime: RwLock::new(runtime),
+            runtime,
             machine_ids,
         })
     }
