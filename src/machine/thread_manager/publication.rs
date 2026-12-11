@@ -1,5 +1,4 @@
 use crate::queue::WorkItem;
-use std::sync::atomic::Ordering;
 
 use super::super::error::MachineError;
 use super::super::identity::MachineId;
