@@ -58,6 +58,7 @@ jobs:
   changes:
     name: Detect documentation-only changes
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     outputs:
       code: ${{ steps.classify.outputs.code }}
     steps:
@@ -105,6 +106,7 @@ jobs:
   documentation-only:
     name: Documentation-only change (Rust checks skipped)
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     needs: changes
     if: needs.changes.outputs.code == 'false'
     steps:
@@ -115,6 +117,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Formatting
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -130,6 +133,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Forbidden patterns
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -145,6 +149,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Architectural boundaries
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Check architectural boundaries
@@ -156,6 +161,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -175,6 +181,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -201,6 +208,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Documentation
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -217,6 +225,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Scheduler benchmark build
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -231,6 +240,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -256,6 +266,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stack backend integration benchmark build
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -270,6 +281,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stack backend integration benchmark execution
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -296,7 +308,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       max-parallel: 11
@@ -381,7 +393,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -437,7 +449,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -496,7 +508,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful allocation tracing (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -556,7 +568,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       # Million-continuation runs are memory intensive; serialize enough to avoid
@@ -629,7 +641,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: Stackful suspend/wake/resume latency distributions
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -673,7 +685,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Work-stealing metrics (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
@@ -705,7 +717,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful migration metrics (Go-inspired production)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       matrix:
@@ -739,7 +751,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stackful memory audit · cycle matrix
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -786,6 +798,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Allocator tournament build
     runs-on: ubuntu-latest
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -805,6 +818,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: VMA fragmentation measurements
     runs-on: ubuntu-24.04
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
@@ -839,7 +853,7 @@ jobs:
     # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 9
     strategy:
       fail-fast: false
       max-parallel: 9
