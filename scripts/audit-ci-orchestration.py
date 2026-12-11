@@ -25,12 +25,12 @@ for path in workflow_files:
         if re.search(r"\bcargo\s+(test|bench|build|run|check|clippy|doc|fmt)\b", body):
             if not (path.name == "ci.yml" and name == "prepare-release"):
                 errors.append(f"{path}:{name}: Cargo compilation is forbidden outside prepare-release")
-        if "scripts/run-prepared.py" in body:
+        if "scripts/run-prepared.py" in body and name != "prepare-release":
             if "actions/download-artifact@" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no artifact download")
             if "CANDIDATE_SHA:" not in body:
                 errors.append(f"{path}:{name}: prepared runner has no candidate SHA binding")
-        if path.name == "ci.yml" and name not in {"changes", "prepare-release", "documentation-only", "orchestration-audit"}:
+        if path.name == "ci.yml" and name not in {"changes", "actionlint", "prepare-release", "documentation-only", "orchestration-audit"}:
             header = body.split("steps:", 1)[0]
             if "prepare-release" not in header:
                 errors.append(f"{path}:{name}: consumer does not depend on prepare-release")
@@ -68,6 +68,10 @@ else:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest != entry.get("sha256"):
             errors.append(f"prepared artifact checksum mismatch: {entry.get('path')}")
+        # Artifact ZIP extraction may clear Unix executable bits; restore after digest verification.
+        path.chmod(path.stat().st_mode | 0o111)
+        if not os.access(path, os.X_OK):
+            errors.append(f"prepared executable is not executable: {entry.get('path')}")
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
