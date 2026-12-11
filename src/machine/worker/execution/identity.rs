@@ -6,7 +6,7 @@ thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
 }
 
-fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
+pub(super) fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
     CURRENT_MACHINE_ID.with(|current| match current.get() {
         Some(previous) => Err(MachineError::WorkerFailed {
             machine_id: id,
@@ -22,7 +22,7 @@ fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
     })
 }
 
-fn current_machine_id() -> Option<MachineId> {
+pub(super) fn current_machine_id() -> Option<MachineId> {
     CURRENT_MACHINE_ID.with(Cell::get)
 }
 
