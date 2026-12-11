@@ -15,6 +15,7 @@ const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
     steal_cursor: usize,
+    notification_cursor: usize,
     source_cursor: usize,
     stopping: bool,
     pub(super) retry_steal: bool,
@@ -26,6 +27,7 @@ impl WorkerSelectionState {
         Self {
             worker_id,
             steal_cursor: (worker_id.index() + 1) % worker_count.max(1),
+            notification_cursor: 0,
             source_cursor: 0,
             stopping: false,
             retry_steal: false,
@@ -85,7 +87,7 @@ pub(super) fn take_next_task(
                 {
                     let offered = local.offer_stealable();
                     if offered > 0 {
-                        notify_peer_stealers(state.worker_id, wake_signals)?;
+                        notify_peer_stealers(state, wake_signals)?;
                         state.retry_steal = true;
                         state.steal_retry_rounds = 0;
                     }
@@ -154,7 +156,7 @@ fn pop_owner_and_offer(
     if allow_steal_offer && wake_signals.len() > 1 {
         let offered = local.offer_stealable();
         if offered > 0 {
-            let notified = notify_peer_stealers(state.worker_id, wake_signals)?;
+            let notified = notify_peer_stealers(state, wake_signals)?;
             state.retry_steal |= offered > 0 || !notified;
             state.steal_retry_rounds = 0;
         }
@@ -164,13 +166,24 @@ fn pop_owner_and_offer(
 }
 
 pub(super) fn notify_peer_stealers(
-    id: MachineId,
+    state: &mut WorkerSelectionState,
     signals: &[WorkerWakeSignal],
 ) -> Result<bool, MachineError> {
-    let mut notified = false;
     let worker_count = signals.len();
-    for offset in 1..worker_count {
-        let index = (id.index() + offset) % worker_count;
+    if worker_count <= 1 {
+        return Ok(false);
+    }
+
+    // Rotate notification priority so the first peer after the producer does
+    // not receive the first scheduling opportunity on every publication.
+    let peer_count = worker_count - 1;
+    let start = state.notification_cursor % peer_count;
+    state.notification_cursor = (state.notification_cursor + 1) % peer_count;
+
+    let mut notified = false;
+    for step in 0..peer_count {
+        let peer_offset = 1 + ((start + step) % peer_count);
+        let index = (state.worker_id.index() + peer_offset) % worker_count;
         let signal = &signals[index];
         if signal.control.is_stopping()? {
             signal.pending.store(false, Ordering::Release);
