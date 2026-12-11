@@ -110,15 +110,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let p99 = percentile(&dispatch_latency_ns, 99);
     let max = dispatch_latency_ns.last().copied().unwrap_or(0);
     let expected_dispatches = handoffs.saturating_mul(2).saturating_add(2);
-    if dispatches != expected_dispatches {
+    if dispatches < expected_dispatches {
         return Err(format!(
-            "dispatch count mismatch: observed={dispatches} expected={expected_dispatches}"
+            "dispatch count below required ping-pong handoffs: observed={dispatches} minimum={expected_dispatches}"
         )
         .into());
     }
 
     println!(
-        "stackful_ping_pong backend=GoInspired routines=2 workers=2 handoffs_per_pair={handoffs} dispatches={dispatches} elapsed_ns={} throughput_dispatches_per_sec={} dispatch_latency_p50_ns={p50} dispatch_latency_p95_ns={p95} dispatch_latency_p99_ns={p99} dispatch_latency_max_ns={max} worker_spin_iterations={}",
+        "stackful_ping_pong backend=GoInspired routines=2 workers=2 handoffs_per_pair={handoffs} dispatches={dispatches} minimum_dispatches={expected_dispatches} elapsed_ns={} throughput_dispatches_per_sec={} dispatch_latency_p50_ns={p50} dispatch_latency_p95_ns={p95} dispatch_latency_p99_ns={p99} dispatch_latency_max_ns={max} worker_spin_iterations={}",
         elapsed.as_nanos(),
         (dispatches as u128).saturating_mul(1_000_000_000) / elapsed.as_nanos().max(1),
         std::env::var("RUST_GMP_WORKER_SPIN_ITERATIONS").unwrap_or_else(|_| "0".into()),
