@@ -32,7 +32,6 @@ impl StealableQueue {
             .unwrap_or_else(PoisonError::into_inner)
             .capacity()
     }
-
 }
 
 /// A FIFO deque owned exclusively by its native worker.
@@ -88,10 +87,7 @@ impl WorkerRunQueue {
         &mut self,
         victim: &Arc<StealableQueue>,
     ) -> Option<(WorkItem, bool, usize)> {
-        let mut guard = victim
-            .items
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut guard = victim.items.lock().unwrap_or_else(PoisonError::into_inner);
         let available = guard.len();
         if available == 0 {
             return None;
