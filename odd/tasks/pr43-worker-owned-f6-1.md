@@ -382,3 +382,28 @@ Al terminar, informa:
 - L44 (2026-12-11): Se confirmó que el fallo de yield/resume no demuestra una asignación real en el camino no terminal: el contador global total no cambió y una llamada se desplazó entre las categorías inicial y resume mientras 1.024 rutinas corrían concurrentemente, por lo que la atribución por dispatch no es fiable. Se mantiene la carga concurrente para latencia, y los gates de llamadas/bytes/tracing ahora ejecutan el mismo total de resumes sobre una sola continuación mediante `RUST_GMP_YIELD_RESUME_SERIAL=1`, con cero calls/bytes/reallocations aún exigidos y syscalls de memoria comprobados sin cambios. La revisión independiente no encontró bloqueos; formato, Clippy del benchmark, compilación del bench, `scripts/check-forbidden.sh`, tests focalizados de worker (12/12) y `git diff --check` pasan. Falta CI de GitHub para un SHA nuevo; F6.1 y los gates T4/T5 siguen abiertos. Riesgo: item 5 (workflow y validación de CI).
 
 - L45 (2026-12-11): Se implementa la corrección del contrato de ingreso de ADR 014 en PR #43: un shard independiente de Injector por worker, publicación exclusiva en el shard propio y drenaje rotativo de cualquier shard por cualquier worker. La señal de una publicación despierta al worker de referencia y a un peer; el fallo de notificación elimina solo el WorkItem correspondiente del shard publicador. Se añaden pruebas unitarias de shards independientes/drenaje cruzado y una prueba de integración con el worker inicial bloqueado y ejecución por un peer. La validación CI del nuevo SHA queda pendiente; no se declara T6 cerrado hasta inspeccionar sus resultados.
+
+
+## Gate obligatorio — distribución real, stealing y migración sin afinidad artificial
+
+Esta sección es un criterio de aceptación de F6.1, no una descripción aspiracional. Todas las mediciones funcionales y de rendimiento de producción deben ejecutarse con el backend Go-inspired. Fixed Stack solo puede aparecer como comparación explícita.
+
+| Área | Evidencia y métricas obligatorias |
+|---|---|
+| **Distribución** | Dispatches completados y tiempo efectivo de ejecución por worker; reportar también trabajo recibido/publicado y utilización por worker. No basta con el total global. |
+| **Work stealing** | Steals exitosos, fallidos y número/cantidad de WorkItem obtenidos por operación; separar intentos de resultados y medir tiempo/coste de steal. No contar drenaje de Injector como steal. |
+| **Migración** | Para cada continuación stackful, registrar worker de origen y worker de destino en cada reanudación; derivar migraciones reales, tasa y distribución origen→destino. No inferir migración a partir de wakeups o notificaciones. |
+| **Balanceo** | Desviación de dispatches y tiempo de ejecución entre workers, más evolución temporal de la profundidad/backlog de cada runqueue e Injector. Publicar máximos, mínimos y dispersión, no solo promedios. |
+| **Equidad** | Demostrar que ningún worker queda sistemáticamente sin trabajo mientras exista backlog robable; medir tiempo ocioso, espera hasta obtener trabajo, progreso por worker y starvation bajo carga sostenida. |
+| **Saturación** | Ejecutar y conservar resultados independientes para carga equilibrada, skew **90/10** y ráfagas **100/0**. Identificar productor/origen, workers activos, distribución, steals y migraciones para cada escenario. |
+| **Afinidad** | No introducir round-robin forzado de destinos, alternancia artificial, pinning de continuaciones ni thresholds manipulados para fabricar migraciones. El destino de publicación/notificación es solo un wake hint; cualquier worker disponible puede consumir y reanudar. La distribución y migración deben surgir del scheduler real. |
+| **Integridad** | Verificar en cada migración que stack, punteros, contexto de CPU, estado de la rutina, lease/ownership y permiso de ejecución siguen válidos; no mover ni reconstruir el stack al migrar y nunca permitir ejecución simultánea en dos workers. Incluir estrés de yield/wake/resume, panic y shutdown. |
+
+### Reglas de interpretación y aceptación
+
+- Una tasa mínima de migración aislada (incluido el gate del 12,5 %) **no demuestra** distribución, balanceo, equidad ni work-stealing correcto. Debe acompañarse de trazas origen→destino y métricas por worker.
+- Una rutina que alterna entre dos workers no demuestra balanceo si el resto permanece inactivo. Del mismo modo, un contador de steals no prueba migración stackful; deben registrarse los WorkItem realmente robados y las continuaciones que efectivamente se reanudaron en otro worker.
+- Los resultados deben permitir distinguir trabajo local, trabajo drenado desde Injector y trabajo obtenido por stealing. No mezclar esas categorías.
+- No reducir umbrales, relajar escenarios, forzar destinos ni cambiar la carga para convertir un fallo en verde. Si la distribución natural no alcanza los criterios, corregir la implementación y repetir la matriz completa.
+- Cada reporte debe incluir SHA, configuración, número de workers, carga ofrecida, muestras crudas, métricas por worker y resultados de cada repetición. Los tests deben fallar ante falta de progreso, starvation, pérdida/duplicación de trabajo o corrupción del contexto.
+- Estos gates permanecen abiertos hasta que CI produzca y se auditen los artefactos de todos los escenarios; compilación o CI parcialmente verde no es evidencia suficiente.
