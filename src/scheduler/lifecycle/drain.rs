@@ -86,19 +86,6 @@ impl Scheduler {
             cancel_pending_item(item);
         }
 
-        for processor in self.processors.iter() {
-            loop {
-                match processor.take_scheduled_work_item() {
-                    Ok(Some(item)) => cancel_pending_item(item),
-                    Ok(None) => break,
-                    Err(error) => {
-                        first_error.get_or_insert(SchedulerError::Processor(error));
-                        break;
-                    }
-                }
-            }
-        }
-
         match first_error {
             Some(error) => Err(error),
             None => Ok(()),
