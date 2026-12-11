@@ -69,12 +69,14 @@ impl WorkerQueueMetrics {
     }
 
     pub(super) fn record_execution_time(&self, elapsed_ns: u64) {
-        self.execution_time_ns.fetch_add(elapsed_ns, Ordering::Relaxed);
+        self.execution_time_ns
+            .fetch_add(elapsed_ns, Ordering::Relaxed);
     }
 
     pub(super) fn record_runqueue_depth(&self, depth: usize) {
         self.runqueue_depth.store(depth, Ordering::Release);
-        self.runqueue_high_watermark.fetch_max(depth, Ordering::Relaxed);
+        self.runqueue_high_watermark
+            .fetch_max(depth, Ordering::Relaxed);
     }
 
     pub(super) fn snapshot(&self) -> WorkerQueueSnapshot {
