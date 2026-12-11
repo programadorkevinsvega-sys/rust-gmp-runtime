@@ -6,6 +6,9 @@ import hashlib, json, os, pathlib, shutil, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / ".prepared"
 SHA = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+EXPECTED_SHA = os.environ.get("CANDIDATE_SHA")
+if EXPECTED_SHA and SHA != EXPECTED_SHA:
+    raise SystemExit(f"checkout SHA mismatch: HEAD={SHA} expected={EXPECTED_SHA}")
 TARGET = subprocess.check_output(["rustc", "-vV"], text=True)
 TARGET = next(x.split(": ", 1)[1] for x in TARGET.splitlines() if x.startswith("host: "))
 RUSTFLAGS = os.environ.get("RUSTFLAGS", "")
