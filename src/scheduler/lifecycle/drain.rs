@@ -69,14 +69,10 @@ impl Scheduler {
             drop(completion.send(Err(WorkItemError::Cancelled(message))));
         }
 
-        let pending_continuations = {
-            let mut queue = self
-                .continuations
-                .lock()
-                .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            queue.entries.clear();
-            queue.items.drain(..).collect::<Vec<_>>()
-        };
+        let pending_continuations = self
+            .continuations
+            .drain()
+            .map_err(SchedulerError::Synchronization)?;
         for item in pending_continuations {
             cancel_pending_item(item);
         }

@@ -7,6 +7,7 @@ use crate::routine::RoutineState;
 impl SchedulerShared {
     pub(in crate::scheduler) fn complete_dispatch(
         &self,
+        machine_id: crate::machine::MachineId,
         completion: WorkCompletionSender,
         join: RoutineJoinHandle,
     ) {
@@ -19,7 +20,7 @@ impl SchedulerShared {
             Ok(DispatchEvent::Yielded(routine, sender)) => {
                 let continuation = WorkItem::from_continuation(routine, completion);
                 if let Err((item, sender, join)) =
-                    self.enqueue_continuation(continuation, sender, join)
+                    self.enqueue_continuation(machine_id, continuation, sender, join)
                 {
                     let (routine, entry, completion) = match item.into_dispatch_parts() {
                         Ok(parts) => parts,
@@ -61,7 +62,7 @@ impl SchedulerShared {
                 let item = WorkItem::from_continuation(routine.clone(), completion);
                 match routine.state() {
                     Ok(RoutineState::Runnable) => {
-                        self.publish_awakened(item, sender, join);
+                        self.publish_awakened(machine_id, item, sender, join);
                     }
                     Ok(RoutineState::Waiting) => {
                         let mut waiting = match self.waiting.lock() {
@@ -103,6 +104,7 @@ impl SchedulerShared {
                                     Ok(RoutineState::Runnable) => {
                                         if let Some(suspended) = self.take_waiting_suspended(id) {
                                             self.publish_awakened(
+                                                machine_id,
                                                 suspended.item,
                                                 suspended.sender,
                                                 suspended.join,

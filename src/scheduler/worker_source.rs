@@ -8,6 +8,7 @@ use crate::routine::RoutineId;
 use super::{SchedulerError, SchedulerShared};
 
 mod dispatch;
+mod availability;
 
 impl SchedulerShared {
     fn reserve_batch(&self, limit: usize) -> Result<usize, SchedulerError> {
@@ -51,36 +52,6 @@ impl SchedulerShared {
         Ok(())
     }
 
-    fn queue_has_work(&self) -> Result<bool, SchedulerError> {
-        let injection = self
-            .admission
-            .injection_len()
-            .map_err(SchedulerError::Queue)?;
-        let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        if injection > 0 || global > 0 {
-            return Ok(true);
-        }
-        if !self
-            .continuations
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .items
-            .is_empty()
-        {
-            return Ok(true);
-        }
-        for processor in self.processors.iter() {
-            if processor
-                .local_queue_len()
-                .map_err(SchedulerError::Processor)?
-                > 0
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
     fn worker_error(machine_id: MachineId, error: SchedulerError) -> MachineError {
         MachineError::WorkerFailed {
             machine_id,
@@ -91,7 +62,7 @@ impl SchedulerShared {
 
 impl MachineWorkerWorkSource for SchedulerShared {
     fn prepare_selection(&self, machine_id: MachineId) -> Result<(), MachineError> {
-        self.process_wakeups()
+        self.process_wakeups(machine_id)
             .map_err(|error| Self::worker_error(machine_id, error))
     }
 
@@ -149,7 +120,7 @@ impl MachineWorkerWorkSource for SchedulerShared {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&routine_id);
         if let Some((completion, join)) = pending {
-            self.complete_dispatch(completion, join);
+            self.complete_dispatch(machine_id, completion, join);
             let mut state = self
                 .run_state
                 .lock()

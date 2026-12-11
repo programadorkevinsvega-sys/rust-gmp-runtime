@@ -1,4 +1,4 @@
-use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, MachineId, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
 use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
@@ -6,6 +6,7 @@ use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
 impl SchedulerShared {
     pub(super) fn enqueue_continuation(
         &self,
+        machine_id: MachineId,
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
@@ -21,14 +22,24 @@ impl SchedulerShared {
         if _lifecycle.closed {
             return Err((item, sender, join));
         }
-        let mut queue = match self.continuations.lock() {
-            Ok(queue) => queue,
+        let Some(shard) = self.continuations.items.get(machine_id.index()) else {
+            return Err((item, sender, join));
+        };
+        let mut items = match shard.lock() {
+            Ok(items) => items,
             Err(error) => {
                 drop(error.into_inner());
                 return Err((item, sender, join));
             }
         };
-        match queue.entries.get_mut(&id) {
+        let mut entries = match self.continuations.entries.lock() {
+            Ok(entries) => entries,
+            Err(error) => {
+                drop(error.into_inner());
+                return Err((item, sender, join));
+            }
+        };
+        match entries.get_mut(&id) {
             Some(entry) if !entry.queued && entry.join.is_none() => {
                 // A yielded continuation keeps its registry node across dispatches.
                 // Replacing the sender and restoring the join handle reuses the
@@ -40,7 +51,7 @@ impl SchedulerShared {
             }
             Some(_) => return Err((item, sender, join)),
             None => {
-                queue.entries.insert(
+                entries.insert(
                     id,
                     super::super::ContinuationEntry {
                         sender,
@@ -50,20 +61,32 @@ impl SchedulerShared {
                 );
             }
         }
-        queue.items.push_back(item);
+        items.push_back(item);
         Ok(())
     }
 
-    pub(super) fn take_continuation(&self) -> Result<Option<WorkItem>, SchedulerError> {
-        let mut queue = self
+    pub(super) fn take_continuation(
+        &self,
+        machine_id: MachineId,
+    ) -> Result<Option<WorkItem>, SchedulerError> {
+        let shard = self
             .continuations
+            .items
+            .get(machine_id.index())
+            .ok_or_else(|| SchedulerError::Synchronization("worker continuation shard is missing".into()))?;
+        let mut items = shard
             .lock()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        let Some(item) = queue.items.pop_front() else {
+        let mut entries = self
+            .continuations
+            .entries
+            .lock()
+            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
+        let Some(item) = items.front() else {
             return Ok(None);
         };
         let id = item.routine_id();
-        let Some(entry) = queue.entries.get_mut(&id) else {
+        let Some(entry) = entries.get_mut(&id) else {
             return Err(SchedulerError::Synchronization(
                 "queued continuation has no registry entry".into(),
             ));
@@ -74,11 +97,11 @@ impl SchedulerShared {
             ));
         }
         entry.queued = false;
-        Ok(Some(item))
+        Ok(items.pop_front())
     }
     pub(in crate::scheduler) fn release_continuation_claim(&self, id: crate::routine::RoutineId) {
-        if let Ok(mut queue) = self.continuations.lock() {
-            queue.entries.remove(&id);
+        if let Ok(mut entries) = self.continuations.entries.lock() {
+            entries.remove(&id);
         }
     }
 
@@ -86,8 +109,8 @@ impl SchedulerShared {
         &self,
         id: crate::routine::RoutineId,
     ) -> Option<(ReusableSender<DispatchEvent>, RoutineJoinHandle)> {
-        let mut queue = self.continuations.lock().ok()?;
-        let entry = queue.entries.get_mut(&id)?;
+        let mut entries = self.continuations.entries.lock().ok()?;
+        let entry = entries.get_mut(&id)?;
         let join = entry.join.take()?;
         Some((entry.sender.clone(), join))
     }
@@ -146,11 +169,14 @@ impl SchedulerShared {
 
     pub(super) fn publish_awakened(
         &self,
+        machine_id: MachineId,
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) {
-        if let Err((item, sender, join)) = self.enqueue_continuation(item, sender, join) {
+        if let Err((item, sender, join)) =
+            self.enqueue_continuation(machine_id, item, sender, join)
+        {
             self.fail_suspended(
                 item,
                 sender,

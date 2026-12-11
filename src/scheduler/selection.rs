@@ -40,7 +40,7 @@ impl SchedulerShared {
                 .admission
                 .take_global()
                 .map_err(SchedulerError::Queue)?,
-            WorkerQueueSource::Continuation => self.take_continuation()?,
+            WorkerQueueSource::Continuation => self.take_continuation(machine_id)?,
         };
         if item.is_some() {
             self.stats.selected(match source {

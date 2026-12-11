@@ -1,12 +1,13 @@
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::TryRecvError;
 
+use crate::machine::MachineId;
 use crate::routine::RoutineId;
 
 use super::super::{SchedulerError, SchedulerShared};
 
 impl SchedulerShared {
-    pub(in crate::scheduler) fn process_wakeups(&self) -> Result<(), SchedulerError> {
+    pub(in crate::scheduler) fn process_wakeups(&self, machine_id: MachineId) -> Result<(), SchedulerError> {
         let receiver = self
             .wake_receiver
             .lock()
@@ -41,16 +42,16 @@ impl SchedulerShared {
                     }
                 }
             };
-            self.publish_wakeup(id);
+            self.publish_wakeup(machine_id, id);
         }
     }
 
-    fn publish_wakeup(&self, id: RoutineId) {
+    fn publish_wakeup(&self, machine_id: MachineId, id: RoutineId) {
         let Some(suspended) = self.take_waiting_suspended(id) else {
             return;
         };
         if let Err((item, sender, join)) =
-            self.enqueue_continuation(suspended.item, suspended.sender, suspended.join)
+            self.enqueue_continuation(machine_id, suspended.item, suspended.sender, suspended.join)
         {
             self.fail_suspended(
                 item,

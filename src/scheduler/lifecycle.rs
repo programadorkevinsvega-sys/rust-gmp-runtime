@@ -28,10 +28,8 @@ impl Scheduler {
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
         let continuations = self
             .continuations
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .items
-            .len();
+            .len()
+            .map_err(SchedulerError::Synchronization)?;
         self.processors.iter().try_fold(
             injection
                 .saturating_add(global)
@@ -60,10 +58,8 @@ impl Scheduler {
         let mut local = Vec::with_capacity(self.processors.len());
         let continuations = self
             .continuations
-            .lock()
-            .map_err(|error| SchedulerError::Synchronization(error.to_string()))?
-            .items
-            .len();
+            .len()
+            .map_err(SchedulerError::Synchronization)?;
         let mut total = injection
             .saturating_add(global)
             .saturating_add(continuations);

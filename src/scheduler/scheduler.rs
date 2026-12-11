@@ -2,13 +2,17 @@
 
 use crate::queue::WorkItem;
 use crate::routine::RoutineId;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::error::Error;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Condvar, Mutex, RwLock, mpsc::Receiver};
 
 use crate::machine::{DispatchEvent, MachineError, MachineId, ReusableSender, RoutineJoinHandle};
+
+#[path = "continuation_queue.rs"]
+mod continuation_queue;
+use continuation_queue::{ContinuationEntry, ContinuationQueue};
 use crate::metrics::SchedulerStats;
 use crate::processor::{ProcessorError, ProcessorPool};
 use crate::queue::QueueError;
@@ -94,7 +98,7 @@ pub struct SchedulerShared {
     work_available: Arc<Condvar>,
     work_lock: Arc<Mutex<()>>,
     stats: SchedulerStats,
-    continuations: Mutex<ContinuationQueue>,
+    continuations: ContinuationQueue,
     wake_receiver: Mutex<Receiver<RoutineId>>,
     wake_pending: Arc<AtomicBool>,
     wake_publishers: Arc<AtomicUsize>,
@@ -122,19 +126,6 @@ struct SuspendedContinuation {
     item: WorkItem,
     sender: ReusableSender<DispatchEvent>,
     join: RoutineJoinHandle,
-}
-
-#[derive(Debug)]
-struct ContinuationEntry {
-    sender: ReusableSender<DispatchEvent>,
-    join: Option<RoutineJoinHandle>,
-    queued: bool,
-}
-
-#[derive(Debug, Default)]
-struct ContinuationQueue {
-    items: VecDeque<WorkItem>,
-    entries: HashMap<RoutineId, ContinuationEntry>,
 }
 
 impl std::ops::Deref for Scheduler {
