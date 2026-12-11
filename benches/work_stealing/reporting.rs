@@ -61,6 +61,9 @@ pub(super) fn report_sample(
         .max()
         .ok_or("work-stealing benchmark has no workers")?;
     let (steals, attempted, successful, failed) = validation::steal_counts(before, after);
+    let execution_time_ns_by_worker = validation::worker_execution_time_ns(before_workers, after_workers);
+    let migrations_by_destination_and_origin =
+        validation::worker_migration_matrix(before_workers, after_workers);
 
     validation::validate_sample(
         name,
@@ -98,7 +101,7 @@ pub(super) fn report_sample(
             worker.steal_successes
         });
     println!(
-        "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} worker_steals={steals} worker_steal_attempted={attempted} worker_steal_successful={successful} worker_steal_failed={failed} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} workers_served={workers_served} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+        "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} worker_steals={steals} worker_steal_attempted={attempted} worker_steal_successful={successful} worker_steal_failed={failed} worker_local_pops={worker_local_pops} worker_injector_batches={worker_injector_batches} worker_steal_attempts={worker_steal_attempts} worker_steal_successes={worker_steal_successes} workers_served={workers_served} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} execution_time_ns_by_worker={execution_time_ns_by_worker:?} migration_matrix_destination_by_origin={migrations_by_destination_and_origin:?} migrated_dispatches={migrated_dispatches}",
         duration.as_nanos(),
         duration.as_nanos() / TASK_COUNT as u128,
         TASK_COUNT as f64 / duration.as_secs_f64(),
