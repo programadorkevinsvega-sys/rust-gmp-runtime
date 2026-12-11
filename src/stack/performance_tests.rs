@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::admission::VmaAdmission;
 use super::protection::dispatch;
 use super::vma::{VmaSnapshot, parse_maps_count, read_vma_count, read_vma_snapshot};
-use super::{GoInspiredStackManager, StackBackend, StackConfig};
+use super::{StackBackend, StackConfig};
 use crate::platform::procfs::read_process_maps_contents;
 
 const SAMPLES: usize = 10;
