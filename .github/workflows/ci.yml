@@ -11,7 +11,9 @@ permissions:
 # Cancel only superseded workflow runs for this branch. Do not use job-level
 # concurrency: sibling jobs and matrix shards in the same run must all execute.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep push and pull_request runs independent for the same branch/PR.
+  # Superseded runs are still cancelled within each event's own group.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
