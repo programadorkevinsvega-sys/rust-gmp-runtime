@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,9 +20,8 @@ mod selection;
 #[path = "execution/wake.rs"]
 mod wake;
 
-thread_local! {
-    static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
-}
+mod identity;
+use identity::{current_machine_id, register_current_machine};
 
 const DISPATCH_QUANTUM: usize = 1;
 
@@ -188,26 +186,5 @@ fn worker_loop(
 }
 
 
-fn register_current_machine(id: MachineId) -> Result<(), MachineError> {
-    CURRENT_MACHINE_ID.with(|current| match current.get() {
-        Some(previous) => Err(MachineError::WorkerFailed {
-            machine_id: id,
-            message: format!(
-                "worker thread already registered as Machine {}",
-                previous.index()
-            ),
-        }),
-        None => {
-            current.set(Some(id));
-            Ok(())
-        }
-    })
-}
-
-fn current_machine_id() -> Option<MachineId> {
-    CURRENT_MACHINE_ID.with(Cell::get)
-}
-
-#[cfg(test)]
-#[path = "execution/tests.rs"]
+cution/tests.rs"]
 mod tests;
