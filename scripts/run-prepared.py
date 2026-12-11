@@ -15,11 +15,11 @@ features=[]
 for i,a in enumerate(args):
  if a=="--features" and i+1<len(args): features=args[i+1].split(",")
 variant="all-features" if "--all-features" in args or set(features)=={"allocator-benchmark","allocation-instrumentation","scheduler-instrumentation"} else (features[0] if len(features)==1 else "default")
+if "force-frame-pointers=yes" in os.environ.get("RUSTFLAGS",""): variant="frame-pointers"
 if mode=="lint":
- print("Clippy was executed once in prepare-release against --all-targets --all-features --release")
- sys.exit(0)
+ print("Clippy was executed once in prepare-release against --all-targets --all-features --release");sys.exit(0)
 if mode=="verify-format":
- print("Formatting was applied and checked in prepare-release"); sys.exit(0)
+ print("Formatting was applied and checked in prepare-release");sys.exit(0)
 if mode=="verify-docs":
  if not (root/"target/release/doc/rust_gmp_runtime/index.html").is_file(): raise SystemExit("release documentation artifact missing")
  sys.exit(0)
@@ -30,8 +30,6 @@ if kind=="bench":
  for i,a in enumerate(args):
   if a=="--bench" and i+1<len(args): name=args[i+1]
  if not name: raise SystemExit("benchmark invocation must identify --bench NAME")
- if "--no-run" in args:
-  print(f"verified prepared benchmark executable: {name}"); sys.exit(0)
  candidates=[e for e in m["executables"] if e["kind"]=="bench" and e["target_name"]==name and e["variant"]==variant]
 else:
  lib="--lib" in args
@@ -42,25 +40,25 @@ else:
 if not candidates: raise SystemExit(f"prepared {kind} executable missing for variant={variant}; no fallback compilation is allowed")
 test_args=[]
 if kind=="test":
- # Keep Cargo's filter and test harness arguments, drop Cargo build selectors.
  skip={"--all-features","--release","--no-run","--lib"}
  i=0
  while i<len(args):
   a=args[i]
-  if a in skip: i+=1; continue
-  if a in ("--features","--test","--bench"):
-   i+=2; continue
-  if a=="--": test_args=args[i+1:]; break
-  if not a.startswith("-") and a not in ("test",): test_args.append(a)
+  if a in skip: i+=1;continue
+  if a in ("--features","--test","--bench"): i+=2;continue
+  if a=="--": test_args=args[i+1:];break
+  if not a.startswith("-"): test_args.append(a)
   i+=1
 else:
- test_args=[a for a in args if a not in ("--release","--no-run") and a not in ("--bench",name) and a!="--features" and a not in features]
+ test_args=[a for a in args if a not in ("--release","--no-run","--all-features","--bench",name,"--features",*features)]
 for e in candidates:
  p=store/e["path"]
  if not p.is_file(): raise SystemExit(f"prepared executable missing: {e['path']}")
- digest=hashlib.sha256(p.read_bytes()).hexdigest()
- if digest!=e["sha256"]: raise SystemExit(f"checksum mismatch: {e['path']}")
- if e["sha"]!=expected or e["profile"]!="release": raise SystemExit("executable identity mismatch")
+ if hashlib.sha256(p.read_bytes()).hexdigest()!=e["sha256"]: raise SystemExit(f"checksum mismatch: {e['path']}")
+ if e["sha"]!=expected or e["profile"]!="release" or e["variant"]!=variant: raise SystemExit("executable identity mismatch")
+ if kind=="bench" and "--no-run" in args:
+  print(f"VERIFIED prepared benchmark executable: {e['variant']} {e['target_name']} {e['path']}")
+  continue
  print(f"EXECUTING {e['variant']} {e['target_name']} {e['path']}",flush=True)
  result=subprocess.run([str(p),*test_args],cwd=root)
  if result.returncode: raise SystemExit(result.returncode)
