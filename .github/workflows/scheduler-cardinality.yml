@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
-      fail-fast: true
+      fail-fast: false
       max-parallel: 5
       matrix:
         cardinality: [1000, 10000, 100000, 500000, 1000000]
