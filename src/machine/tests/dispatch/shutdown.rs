@@ -62,7 +62,10 @@ fn shutdown_during_dispatch_does_not_deadlock_a_full_command_queue() -> Result<(
         let second_started = second_started_rx.recv_timeout(Duration::from_secs(2));
         assert!(second_started.is_ok(), "second task starts before the shutdown deadline");
         std::thread::sleep(Duration::from_millis(10));
-        assert!(release_second_tx.send(()).is_ok(), "second task release receiver remains connected");
+        assert!(
+            release_second_tx.send(()).is_ok(),
+            "second task release receiver remains connected"
+        );
     });
 
     machines.shutdown()?;
