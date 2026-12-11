@@ -16,12 +16,8 @@ fn worker_pool_drains_a_published_peer_shard_without_machine_affinity() -> Resul
     let (release_sender, release_receiver) = mpsc::channel();
     let blocker_handle =
         manager.dispatch_claimed_to(target, blocker, blocker_permit, move || {
-            started_sender
-                .send(())
-                .expect("blocker start receiver remains connected");
-            release_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("blocked worker is released before timeout");
+            assert!(started_sender.send(()).is_ok(), "blocker start receiver remains connected");
+            assert!(release_receiver.recv_timeout(Duration::from_secs(5)).is_ok(), "blocked worker is released before timeout");
         })?;
     started_receiver.recv_timeout(Duration::from_secs(2))?;
 
