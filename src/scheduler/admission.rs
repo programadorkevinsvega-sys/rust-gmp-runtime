@@ -5,7 +5,7 @@ use crate::processor::ProcessorId;
 use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
 
 impl Scheduler {
-    /// Publishes externally submitted work into the bounded injection queue.
+    /// Publishes external work into a rotating, bounded worker-owned Injector shard.
     ///
     /// # Errors
     /// Returns the exact WorkItem on capacity/queue errors, or Shutdown after closure.
@@ -94,11 +94,12 @@ impl Scheduler {
         self.processors.ids()
     }
 
-    /// Publishes work to a selected Processor's bounded local queue.
+    /// Publishes work to the ingress shard associated with a Processor's worker.
     ///
     /// # Errors
-    /// Returns the original item if the Processor is unknown, queue admission fails,
-    /// or scheduler admission has closed.
+    /// Returns the original item if the Processor is unknown, worker ingress is full,
+    /// or scheduler admission has closed. The destination is only a publication hint;
+    /// any worker may drain the shard or steal the resulting runqueue work.
     pub fn enqueue_local(
         &self,
         processor_id: ProcessorId,
