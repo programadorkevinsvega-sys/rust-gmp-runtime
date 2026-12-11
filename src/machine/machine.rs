@@ -54,6 +54,8 @@ pub struct MachineSnapshot {
     pub steal_successes: u64,
     /// Number of unsuccessful peer-steal operations.
     pub steal_failures: u64,
+    /// Number of individual work items transferred to this worker by peer steals.
+    pub stolen_work_items: u64,
     /// Number of dispatches executed by this worker after publication to another worker.
     pub migrated_dispatches: u64,
     /// Total time spent executing routine slices on this worker, in nanoseconds.
