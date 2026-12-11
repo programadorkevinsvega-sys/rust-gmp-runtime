@@ -85,17 +85,6 @@ pub(super) fn take_next_task(
             )?;
             if filled > 0 {
                 control.record_runqueue_depth(local.depth());
-                if queue_source == WorkerQueueSource::Continuation
-                    && !state.stopping
-                    && wake_signals.len() > 1
-                {
-                    let offered = local.offer_stealable();
-                    if offered > 0 {
-                        let notified = notify_peer_stealers(state, wake_signals)?;
-                        state.retry_steal |= !notified;
-                        state.steal_retry_rounds = 0;
-                    }
-                }
                 if let Some(task) =
                     pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
                 {
@@ -120,6 +109,11 @@ pub(super) fn take_next_task(
             control.record_runqueue_depth(local.depth());
             state.steal_cursor = (victim + 1) % count;
             state.retry_steal |= has_more;
+            if !has_more {
+                // Wake the owner when its published batch has been fully
+                // claimed so it can expose the next local batch to peers.
+                notifications::notify_worker(victim, wake_signals)?;
+            }
             state.steal_retry_rounds = 0;
             return Ok(Some(task));
         }
@@ -153,18 +147,26 @@ fn pop_owner_and_offer(
     wake_signals: &[WorkerWakeSignal],
     allow_steal_offer: bool,
 ) -> Result<Option<WorkItem>, MachineError> {
+    if allow_steal_offer && wake_signals.len() > 1 {
+        let offered = local.offer_stealable();
+        if offered > 0 || !local.is_stealable_empty() {
+            let notified = notify_peer_stealers(state, wake_signals)?;
+            if notified {
+                // Keep the remaining owner batch parked while peers have a
+                // visible stealable batch. The final successful steal wakes
+                // this owner to publish its next batch.
+                state.retry_steal = false;
+                state.steal_retry_rounds = 0;
+                control.record_runqueue_depth(local.depth());
+                return Ok(None);
+            }
+            state.retry_steal = true;
+        }
+    }
     let Some(task) = local.pop_owner() else {
         return Ok(None);
     };
     control.record_local_pop();
-    if allow_steal_offer && wake_signals.len() > 1 {
-        let offered = local.offer_stealable();
-        if offered > 0 {
-            let notified = notify_peer_stealers(state, wake_signals)?;
-            state.retry_steal |= !notified;
-            state.steal_retry_rounds = 0;
-        }
-    }
     control.record_runqueue_depth(local.depth());
     Ok(Some(task))
 }
