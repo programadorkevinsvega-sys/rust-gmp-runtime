@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex, PoisonError};
 use std::thread;
 
+#[path = "tests/owner_progress.rs"]
+mod owner_progress;
 #[path = "tests/runqueue.rs"]
 mod runqueue;
 #[path = "tests/runqueue_capacity_stealing.rs"]
