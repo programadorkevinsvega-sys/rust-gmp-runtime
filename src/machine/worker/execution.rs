@@ -10,7 +10,6 @@ use super::dispatch::{WorkerCommand, WorkerWakeSignal};
 use super::runqueue::StealableQueue;
 use crate::machine::worker::MachineWorkerWorkSource;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
-use crate::queue::WorkItem;
 
 #[path = "execution/lifecycle.rs"]
 mod lifecycle;
