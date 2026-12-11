@@ -119,13 +119,25 @@ fn scheduler_repeatedly_migrates_a_stackful_continuation_without_moving_its_stac
         recorded_migrations, migrations as u64,
         "worker migration counters must match the observed continuation origin-to-destination transitions"
     );
-    let migration_matrix_total = workers
+    let mut expected_migration_matrix = vec![vec![0_u64; workers.len()]; workers.len()];
+    for pair in sequence.windows(2).filter(|pair| pair[0] != pair[1]) {
+        let origin = workers
+            .iter()
+            .position(|worker| worker.thread_id == Some(pair[0]))
+            .ok_or("origin worker thread was absent from the worker snapshot")?;
+        let destination = workers
+            .iter()
+            .position(|worker| worker.thread_id == Some(pair[1]))
+            .ok_or("destination worker thread was absent from the worker snapshot")?;
+        expected_migration_matrix[destination][origin] += 1;
+    }
+    let recorded_migration_matrix = workers
         .iter()
-        .map(|worker| worker.migrations_from_workers.iter().sum::<u64>())
-        .sum::<u64>();
+        .map(|worker| worker.migrations_from_workers.clone())
+        .collect::<Vec<_>>();
     assert_eq!(
-        migration_matrix_total, migrations as u64,
-        "origin-to-destination migration matrix must account for every observed continuation migration"
+        recorded_migration_matrix, expected_migration_matrix,
+        "origin-to-destination counters must match every observed continuation transition"
     );
     assert!(
         workers.iter().map(|worker| worker.execution_time_ns).sum::<u64>() > 0,
