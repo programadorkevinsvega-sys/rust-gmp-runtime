@@ -78,7 +78,7 @@ impl Scheduler {
             work_available,
             work_lock,
             stats: SchedulerStats::new(worker_count),
-            continuations: ContinuationQueue::new(worker_count),
+            continuations: ContinuationQueue::new(worker_count, local_queue_capacity),
             wake_receiver: Mutex::new(wake_receiver),
             wake_pending,
             wake_publishers,
