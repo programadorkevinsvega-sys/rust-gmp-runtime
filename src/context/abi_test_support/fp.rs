@@ -1,12 +1,12 @@
 use std::arch::asm;
 
-pub(super) struct FpControlGuard {
+pub(crate) struct FpControlGuard {
     original_x87: u16,
     original_mxcsr: u32,
 }
 
 impl FpControlGuard {
-    pub(super) fn with_rounding_toward_zero() -> Self {
+    pub(crate) fn with_rounding_toward_zero() -> Self {
         let mut original_x87 = 0_u16;
         let mut original_mxcsr = 0_u32;
         // SAFETY: The instruction writes one fixed-size value to a valid local.
@@ -51,7 +51,7 @@ impl FpControlGuard {
         }
     }
 
-    pub(super) fn current_control_words() -> (u16, u32) {
+    pub(crate) fn current_control_words() -> (u16, u32) {
         let mut x87 = 0_u16;
         let mut mxcsr = 0_u32;
         // SAFETY: The instruction writes one fixed-size value to a valid local.
@@ -94,7 +94,6 @@ impl Drop for FpControlGuard {
         }
     }
 }
-
 
 /// Set non-default x87 and MXCSR rounding controls on the current worker.
 ///
