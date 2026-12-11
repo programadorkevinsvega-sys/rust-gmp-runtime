@@ -33,9 +33,6 @@ impl StealableQueue {
             .capacity()
     }
 
-    pub(super) fn lock(&self) -> Result<MutexGuard<'_, VecDeque<WorkItem>>, std::sync::PoisonError<MutexGuard<'_, VecDeque<WorkItem>>>> {
-        self.items.lock()
-    }
 }
 
 /// A FIFO deque owned exclusively by its native worker.
