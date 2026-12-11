@@ -84,7 +84,7 @@ pub(super) fn run_scenario(
                 .map_err(|error| format!("worker runqueue sampler panicked: {error:?}"))?;
             result
                 .map(|dispatched| (dispatched, duration))
-                .map_err(Into::into)
+                .map_err(|error| Box::new(error) as Box<dyn Error>)
         })?;
         for completion in completions {
             completion.join()?;
