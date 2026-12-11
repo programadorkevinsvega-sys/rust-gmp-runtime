@@ -15,7 +15,7 @@ use crate::queue::QueueError;
 use crate::runtime::MachineProcessorManager;
 
 use super::AdmissionQueues;
-use worker_wake::WorkerWakeCallback;
+use construction::WorkerWakeCallback;
 use continuation_queue::{ContinuationEntry, ContinuationQueue};
 
 mod admission;
@@ -27,7 +27,6 @@ mod lifecycle;
 mod pump;
 mod selection;
 mod worker_source;
-mod worker_wake;
 
 /// Errors returned by scheduler construction or a dispatch operation.
 #[derive(Debug)]
