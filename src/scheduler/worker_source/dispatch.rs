@@ -11,6 +11,7 @@ impl SchedulerShared {
         machine_id: MachineId,
         item: WorkItem,
     ) -> Result<Option<WorkItem>, SchedulerError> {
+        let origin_machine_id = item.dispatch_origin_machine().unwrap_or(machine_id);
         let (routine, entry, completion) = match item.into_dispatch_parts() {
             Ok(parts) => parts,
             Err(item) => {
@@ -89,8 +90,13 @@ impl SchedulerShared {
         }
         drop(pending);
         self.stats.attempted(machine_id.index());
-        Ok(Some(WorkItem::for_machine_dispatch(
-            machine_id, routine, entry, permit, sender,
+        Ok(Some(WorkItem::for_machine_dispatch_from(
+            machine_id,
+            origin_machine_id,
+            routine,
+            entry,
+            permit,
+            sender,
         )))
     }
 }
