@@ -66,7 +66,7 @@ impl WorkerControl {
 
     pub(in crate::machine::worker) fn is_idle(&self) -> Result<bool, MachineError> {
         let status = self.lock()?;
-        Ok(matches!(status.state, MachineState::Idle))
+        Ok(matches!(&status.state, MachineState::Idle))
     }
 
     pub(in crate::machine::worker) fn request_stop(&self) -> Result<bool, MachineError> {
