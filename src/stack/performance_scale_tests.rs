@@ -139,7 +139,7 @@ fn report(
 fn report_allocation_during_snapshot(backend: &StackBackend) -> Result<(), Box<dyn Error>> {
     let manager = go_inspired_manager(backend)?;
     for sample in 0..SAMPLES {
-        let observer = manager.clone();
+        let observer = (*manager).clone();
         let barrier = Arc::new(Barrier::new(2));
         let observed_barrier = Arc::clone(&barrier);
         let worker = thread::spawn(move || {
