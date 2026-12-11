@@ -16,6 +16,7 @@ pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
     steal_cursor: usize,
     source_cursor: usize,
+    stopping: bool,
     pub(super) retry_steal: bool,
 }
 
@@ -25,8 +26,13 @@ impl WorkerSelectionState {
             worker_id,
             steal_cursor: (worker_id.index() + 1) % worker_count.max(1),
             source_cursor: 0,
+            stopping: false,
             retry_steal: false,
         }
+    }
+
+    pub(super) fn set_stopping(&mut self, stopping: bool) {
+        self.stopping = stopping;
     }
 }
 
@@ -39,15 +45,23 @@ pub(super) fn take_next_task(
     control: &WorkerControl,
     wake_signals: &[WorkerWakeSignal],
 ) -> Result<Option<WorkItem>, MachineError> {
-    if let Some(task) = pop_owner_and_offer(state.worker_id, local, control, wake_signals) {
+    if state.stopping {
+        local.reclaim_stealable();
+    }
+    if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
         return Ok(Some(task));
     }
     if injector.drain(local, SOURCE_BATCH_SIZE) > 0 {
         control.record_injector_batch();
-        if wake_signals.len() > 1 && local.offer_stealable() > 0 {
-            notify_peer_stealers(state.worker_id, wake_signals);
+        if !state.stopping && wake_signals.len() > 1 {
+            let offered = local.offer_stealable();
+            if offered > 0 {
+                state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
+            }
         }
-        if let Some(task) = pop_owner_and_offer(state.worker_id, local, control, wake_signals) {
+        if let Some(task) =
+            pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
+        {
             return Ok(Some(task));
         }
     }
@@ -66,11 +80,14 @@ pub(super) fn take_next_task(
                 SOURCE_BATCH_SIZE,
             )? > 0
             {
-                if wake_signals.len() > 1 && local.offer_stealable() > 0 {
-                    notify_peer_stealers(state.worker_id, wake_signals);
+                if !state.stopping && wake_signals.len() > 1 {
+                    let offered = local.offer_stealable();
+                    if offered > 0 {
+                        state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
+                    }
                 }
                 if let Some(task) =
-                    pop_owner_and_offer(state.worker_id, local, control, wake_signals)
+                    pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)?
                 {
                     return Ok(Some(task));
                 }
@@ -97,37 +114,59 @@ pub(super) fn take_next_task(
     }
     state.steal_cursor = (state.steal_cursor + 1) % count;
     state.retry_steal = false;
+    local.reclaim_stealable();
+    if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, true)? {
+        return Ok(Some(task));
+    }
     Ok(None)
 }
 
 fn pop_owner_and_offer(
-    id: MachineId,
+    state: &mut WorkerSelectionState,
     local: &mut WorkerRunQueue,
     control: &WorkerControl,
     wake_signals: &[WorkerWakeSignal],
-) -> Option<WorkItem> {
-    let task = local.pop_owner()?;
+    allow_steal_offer: bool,
+) -> Result<Option<WorkItem>, MachineError> {
+    let Some(task) = local.pop_owner() else {
+        return Ok(None);
+    };
     control.record_local_pop();
-    if wake_signals.len() > 1 && local.offer_stealable() > 0 {
-        notify_peer_stealers(id, wake_signals);
+    if allow_steal_offer && wake_signals.len() > 1 && local.offer_stealable() > 0 {
+        state.retry_steal |= !notify_peer_stealers(state.worker_id, wake_signals)?;
     }
-    Some(task)
+    Ok(Some(task))
 }
 
-pub(super) fn notify_peer_stealers(id: MachineId, signals: &[WorkerWakeSignal]) {
-    for (index, signal) in signals.iter().enumerate() {
-        if index == id.index() {
-            continue;
-        }
-        if signal.control.is_stopping().unwrap_or(true) {
+pub(super) fn notify_peer_stealers(
+    id: MachineId,
+    signals: &[WorkerWakeSignal],
+) -> Result<bool, MachineError> {
+    let mut notified = false;
+    let worker_count = signals.len();
+    for offset in 1..worker_count {
+        let index = (id.index() + offset) % worker_count;
+        let signal = &signals[index];
+        if signal.control.is_stopping()? {
             signal.pending.store(false, Ordering::Release);
             continue;
         }
         if signal.pending.swap(true, Ordering::AcqRel) {
+            notified = true;
             continue;
         }
-        if signal.sender.send(WorkerCommand::Wake).is_err() {
-            signal.pending.store(false, Ordering::Release);
+        match signal.sender.send(WorkerCommand::Wake) {
+            Ok(()) => notified = true,
+            Err(error) => {
+                signal.pending.store(false, Ordering::Release);
+                if !signal.control.is_stopping()? {
+                    return Err(MachineError::WorkerChannelClosed {
+                        machine_id: MachineId::new(index),
+                        message: error.to_string(),
+                    });
+                }
+            }
         }
     }
+    Ok(notified)
 }

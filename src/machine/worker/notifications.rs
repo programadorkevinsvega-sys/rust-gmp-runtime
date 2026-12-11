@@ -55,8 +55,17 @@ impl Worker {
     }
 
     pub(in crate::machine) fn notify_all_workers(&self) -> Result<(), MachineError> {
+        let worker_count = self.wake_signals.len();
+        if worker_count == 0 {
+            return Err(MachineError::WorkerChannelClosed {
+                machine_id: self.id,
+                message: "no worker accepted a runqueue wake notification".into(),
+            });
+        }
+        let start = self.next_waker.fetch_add(1, Ordering::Relaxed) % worker_count;
         let mut notified = false;
-        for index in 0..self.wake_signals.len() {
+        for offset in 0..worker_count {
+            let index = (start + offset) % worker_count;
             notified |= self.notify_worker(index);
         }
         if notified {

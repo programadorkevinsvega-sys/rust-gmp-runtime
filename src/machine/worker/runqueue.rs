@@ -29,6 +29,14 @@ impl WorkerRunQueue {
         self.local.is_empty()
     }
 
+    pub(super) fn reclaim_stealable(&mut self) {
+        let mut guard = self
+            .stealable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.local.append(&mut guard);
+    }
+
     pub(super) fn stealer(&self) -> Arc<Mutex<VecDeque<WorkItem>>> {
         Arc::clone(&self.stealable)
     }

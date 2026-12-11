@@ -16,6 +16,8 @@ use crate::queue::WorkItem;
 mod lifecycle;
 #[path = "execution/selection.rs"]
 mod selection;
+#[path = "execution/wake.rs"]
+mod wake;
 
 thread_local! {
     static CURRENT_MACHINE_ID: Cell<Option<MachineId>> = const { Cell::new(None) };
@@ -73,6 +75,7 @@ fn worker_loop(
     while let Ok(command) = context.commands.recv_with_spin(spin_iterations) {
         match command {
             WorkerCommand::Wake => {
+                selection_state.set_stopping(false);
                 context.wake_pending.store(false, Ordering::Release);
                 let mut dispatched = 0usize;
                 while dispatched < DISPATCH_QUANTUM {
@@ -108,20 +111,17 @@ fn worker_loop(
                     None => false,
                 };
                 if source_has_work {
-                    selection::notify_peer_stealers(id, &context.wake_signals);
+                    selection::notify_peer_stealers(id, &context.wake_signals)?;
                 }
-                if dispatched == DISPATCH_QUANTUM
+                let work_pending = dispatched == DISPATCH_QUANTUM
                     && (!context.local.is_owner_empty()
                         || !context.injector.is_empty()
                         || source_has_work
-                        || selection_state.retry_steal)
-                    && !context.wake_pending.swap(true, Ordering::AcqRel)
-                    && context.self_wake.send(WorkerCommand::Wake).is_err()
-                {
-                    context.wake_pending.store(false, Ordering::Release);
-                }
+                        || selection_state.retry_steal);
+                wake::schedule_self_wake(id, context, control, work_pending)?;
             }
             WorkerCommand::Stop => {
+                selection_state.set_stopping(true);
                 loop {
                     let Some(task) = selection::take_next_task(
                         &mut selection_state,

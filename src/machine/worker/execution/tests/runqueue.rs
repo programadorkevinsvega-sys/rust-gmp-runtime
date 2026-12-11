@@ -72,6 +72,49 @@ fn worker_can_consume_a_single_item_from_the_injector() -> Result<(), Box<dyn st
 }
 
 #[test]
+fn owner_reclaims_unstolen_work_before_parking() -> Result<(), Box<dyn std::error::Error>> {
+    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let mut local = WorkerRunQueue::new();
+    let mut expected = Vec::new();
+    for _ in 0..2 {
+        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        routine.publish()?;
+        expected.push(routine.id());
+        local.push_owner(WorkItem::without_payload(routine));
+    }
+    assert_eq!(local.offer_stealable(), 1);
+    let stealers = vec![local.stealer()];
+    let mut state = selection::WorkerSelectionState::new(MachineId::new(0), 1);
+    let control = WorkerControl::new(MachineId::new(0));
+    let injector = WorkerInjector::new();
+
+    let first = selection::take_next_task(
+        &mut state,
+        &mut local,
+        &injector,
+        None,
+        &stealers,
+        &control,
+        &[],
+    )?
+    .ok_or_else(|| io::Error::other("owner did not pop its local item"))?;
+    let second = selection::take_next_task(
+        &mut state,
+        &mut local,
+        &injector,
+        None,
+        &stealers,
+        &control,
+        &[],
+    )?
+    .ok_or_else(|| io::Error::other("owner stranded its unclaimed stealable item"))?;
+
+    assert_eq!(first.routine_id(), expected[0]);
+    assert_eq!(second.routine_id(), expected[1]);
+    Ok(())
+}
+
+#[test]
 fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dyn std::error::Error>>
 {
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;

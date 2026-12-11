@@ -2,7 +2,7 @@ use std::any::Any;
 use std::error::Error;
 use std::io;
 
-use super::{RecvError, ReusableSender, bounded_channel};
+use super::{RecvError, ReusableSender, TrySendError, bounded_channel};
 
 fn thread_panic_error(payload: Box<dyn Any + Send>) -> io::Error {
     let message = match payload.downcast::<String>() {
@@ -53,6 +53,49 @@ fn dropping_receiver_unblocks_a_sender_waiting_for_capacity() -> Result<(), Box<
         }
     };
     assert_eq!(error.0, 2);
+    Ok(())
+}
+
+#[test]
+fn nonblocking_send_reports_full_and_closed_channels() -> Result<(), Box<dyn Error>> {
+    let (sender, receiver) = bounded_channel(1);
+    sender.send(1)?;
+    match sender.try_send(2) {
+        Err(TrySendError::Full(2)) => {}
+        Err(TrySendError::Full(value)) => {
+            return Err(io::Error::other(format!("full channel returned {value}")).into());
+        }
+        Err(TrySendError::Closed(value)) => {
+            return Err(io::Error::other(format!("open channel closed with {value}")).into());
+        }
+        Ok(()) => return Err(io::Error::other("full channel accepted another value").into()),
+    }
+
+    assert_eq!(receiver.recv()?, 1);
+    match sender.try_send(2) {
+        Ok(()) => {}
+        Err(TrySendError::Full(value)) => {
+            return Err(io::Error::other(format!("available channel was full for {value}")).into());
+        }
+        Err(TrySendError::Closed(value)) => {
+            return Err(io::Error::other(format!("open channel closed with {value}")).into());
+        }
+    }
+    assert_eq!(receiver.recv()?, 2);
+
+    drop(receiver);
+    match sender.try_send(3) {
+        Err(TrySendError::Closed(3)) => {}
+        Err(TrySendError::Full(value)) => {
+            return Err(
+                io::Error::other(format!("closed channel reported full for {value}")).into(),
+            );
+        }
+        Err(TrySendError::Closed(value)) => {
+            return Err(io::Error::other(format!("closed channel returned {value}")).into());
+        }
+        Ok(()) => return Err(io::Error::other("closed channel accepted a value").into()),
+    }
     Ok(())
 }
 

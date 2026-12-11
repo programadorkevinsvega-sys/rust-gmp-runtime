@@ -39,6 +39,11 @@ pub(crate) struct ReusableReceiver<T> {
 
 pub(crate) struct SendError<T>(pub T);
 
+pub(crate) enum TrySendError<T> {
+    Full(T),
+    Closed(T),
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecvError;
 
