@@ -101,7 +101,7 @@ impl MachineWorkerWorkSource for SingleContinuationSource {
 }
 
 #[test]
-fn owner_reclaims_a_continuation_after_one_peer_steal_round()
+fn owner_keeps_a_continuation_visible_across_peer_steal_rounds()
 -> Result<(), Box<dyn std::error::Error>> {
     let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
     let routine = Routine::new(&stacks, RoutineMetadata::new())?;
@@ -135,6 +135,21 @@ fn owner_reclaims_a_continuation_after_one_peer_steal_round()
     let stealable_len = owner.stealer().len();
     assert_eq!(stealable_len, 1);
 
+    for _ in 1..8 {
+        let deferred = selection::take_next_task(
+            &mut state,
+            &mut owner,
+            &injector,
+            Some(&source),
+            &stealers,
+            &controls[1],
+            &signals,
+        )?;
+        assert!(
+            deferred.is_none(),
+            "owner reclaimed work before peers received repeated steal opportunities"
+        );
+    }
     let second = selection::take_next_task(
         &mut state,
         &mut owner,
@@ -144,7 +159,7 @@ fn owner_reclaims_a_continuation_after_one_peer_steal_round()
         &controls[1],
         &signals,
     )?
-    .ok_or_else(|| io::Error::other("owner did not reclaim its un-stolen continuation"))?;
+    .ok_or_else(|| io::Error::other("owner did not reclaim its continuation after bounded retries"))?;
     assert_eq!(second.routine_id(), routine_id);
     assert!(!state.retry_steal);
     drop(second);
