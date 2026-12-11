@@ -107,7 +107,11 @@ pub(super) fn worker_execution_time_ns(
     after
         .iter()
         .zip(before)
-        .map(|(after, before)| after.execution_time_ns.saturating_sub(before.execution_time_ns))
+        .map(|(after, before)| {
+            after
+                .execution_time_ns
+                .saturating_sub(before.execution_time_ns)
+        })
         .collect()
 }
 
