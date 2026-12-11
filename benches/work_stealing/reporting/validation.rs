@@ -10,6 +10,8 @@ pub(super) struct SampleCounts<'a> {
     pub(super) observed: usize,
     pub(super) worker_total: u64,
     pub(super) migrated_dispatches: u64,
+    pub(super) migration_matrix_total: u64,
+    pub(super) stolen_work_items: u64,
     pub(super) workers_served: usize,
     pub(super) dispatches_by_worker: &'a [u64],
     pub(super) steals: u64,
@@ -39,12 +41,13 @@ pub(super) fn validate_sample(
         .saturating_sub(before.dispatches.failed);
     if counts.worker_total != TASK_COUNT as u64
         || counts.migrated_dispatches == 0
+        || counts.migration_matrix_total != counts.migrated_dispatches
         || counts.workers_served < 2
         || (name == "balanced" && counts.workers_served != WORKERS)
     {
         return Err(format!(
-            "{name} sample {sample}: dispatches_by_worker={:?}, migrated_dispatches={}, workers_served={}, expected all tasks dispatched, no worker starvation and balanced load served by all workers",
-            counts.dispatches_by_worker, counts.migrated_dispatches, counts.workers_served
+            "{name} sample {sample}: dispatches_by_worker={:?}, migrated_dispatches={}, workers_served={}, migration_matrix_total={}, expected complete origin-to-destination accounting, all tasks dispatched, no worker starvation and balanced load served by all workers",
+            counts.dispatches_by_worker, counts.migrated_dispatches, counts.workers_served, counts.migration_matrix_total
         )
         .into());
     }
@@ -54,15 +57,17 @@ pub(super) fn validate_sample(
         || failed != 0
         || counts.observed != TASK_COUNT
         || counts.steal_attempted != counts.steal_successful + counts.steal_failed
+        || counts.stolen_work_items < counts.steal_successful
         || counts.steals != counts.steal_successful
     {
         return Err(format!(
-            "{name} sample {sample}: dispatched={}, attempted={attempted}, completed={completed}, failed={failed}, executed={}, steal_attempted={}, steal_successful={}, steal_failed={}",
+            "{name} sample {sample}: dispatched={}, attempted={attempted}, completed={completed}, failed={failed}, executed={}, steal_attempted={}, steal_successful={}, steal_failed={}, stolen_work_items={}",
             counts.dispatched,
             counts.observed,
             counts.steal_attempted,
             counts.steal_successful,
-            counts.steal_failed
+            counts.steal_failed,
+            counts.stolen_work_items
         )
         .into());
     }
