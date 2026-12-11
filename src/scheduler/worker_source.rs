@@ -1,7 +1,4 @@
-use std::collections::VecDeque;
-
-use crate::machine::{MachineError, MachineId, WorkerQueueSource};
-use crate::queue::WorkItem;
+use crate::machine::{MachineError, MachineId};
 mod bridge;
 
 use super::{SchedulerError, SchedulerShared};
