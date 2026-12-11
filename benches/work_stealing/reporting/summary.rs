@@ -58,8 +58,16 @@ pub(crate) fn report_summary(
         / worker_count as f64;
     let dispatch_stddev = dispatch_variance.sqrt();
     let dispatch_cv = dispatch_stddev / dispatch_mean.max(1.0);
-    let minimum_worker_dispatches = dispatches_by_worker_total.iter().copied().min().unwrap_or(0);
-    let maximum_worker_dispatches = dispatches_by_worker_total.iter().copied().max().unwrap_or(0);
+    let minimum_worker_dispatches = dispatches_by_worker_total
+        .iter()
+        .copied()
+        .min()
+        .unwrap_or(0);
+    let maximum_worker_dispatches = dispatches_by_worker_total
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(0);
     println!(
         "work_stealing summary scenario={name} samples={} median_ns={} p95_ns={} p99_ns={} max_observed_ns={} total_steals={total_steals} total_steal_attempts={total_attempts} total_steal_failures={total_failures} dispatch_stddev={dispatch_stddev:.3} dispatch_cv={dispatch_cv:.4} min_worker_dispatches={minimum_worker_dispatches} max_worker_dispatches={maximum_worker_dispatches} dispatches_by_worker_across_repeats={dispatches_by_worker_total:?}",
         elapsed.len(),
