@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::processor::ProcessorId;
@@ -82,7 +82,9 @@ pub(super) fn run_scenario(
             sampler
                 .join()
                 .map_err(|error| format!("worker runqueue sampler panicked: {error}"))?;
-            result.map(|dispatched| (dispatched, duration)).map_err(Into::into)
+            result
+                .map(|dispatched| (dispatched, duration))
+                .map_err(Into::into)
         })?;
         for completion in completions {
             completion.join()?;
