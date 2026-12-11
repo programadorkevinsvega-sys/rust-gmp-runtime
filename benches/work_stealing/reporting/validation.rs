@@ -96,6 +96,35 @@ pub(super) fn sum_worker_metric(
         .sum()
 }
 
+pub(super) fn worker_execution_time_ns(
+    before: &[MachineProcessorSnapshot],
+    after: &[MachineProcessorSnapshot],
+) -> Vec<u64> {
+    after
+        .iter()
+        .zip(before)
+        .map(|(after, before)| after.execution_time_ns.saturating_sub(before.execution_time_ns))
+        .collect()
+}
+
+pub(super) fn worker_migration_matrix(
+    before: &[MachineProcessorSnapshot],
+    after: &[MachineProcessorSnapshot],
+) -> Vec<Vec<u64>> {
+    after
+        .iter()
+        .zip(before)
+        .map(|(after, before)| {
+            after
+                .migrations_from_workers
+                .iter()
+                .zip(&before.migrations_from_workers)
+                .map(|(after, before)| after.saturating_sub(*before))
+                .collect()
+        })
+        .collect()
+}
+
 pub(super) fn steal_counts(
     before: &SchedulerMetricsSnapshot,
     after: &SchedulerMetricsSnapshot,
