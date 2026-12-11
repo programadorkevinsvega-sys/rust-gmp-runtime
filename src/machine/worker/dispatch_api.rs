@@ -28,7 +28,7 @@ impl Worker {
             completion,
         );
         let handle = crate::machine::RoutineJoinHandle::new(self.id, routine_id, receiver);
-        if self.injector.push(item).is_err() {
+        if self.injector.try_push(item).is_err() {
             drop(handle);
             return Err(MachineError::WorkerChannelClosed {
                 machine_id: self.id,
@@ -65,7 +65,7 @@ impl Worker {
             ));
         }
         let routine_id = item.routine_id();
-        if let Err(item) = self.injector.push(item) {
+        if let Err(item) = self.injector.try_push(item) {
             return Err((
                 MachineError::WorkerChannelClosed {
                     machine_id: self.id,
