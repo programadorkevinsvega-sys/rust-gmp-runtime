@@ -69,13 +69,9 @@ impl SchedulerShared {
         &self,
         worker_index: usize,
     ) -> Result<Option<WorkItem>, SchedulerError> {
-        let shard = self
-            .continuations
-            .items
-            .get(worker_index)
-            .ok_or_else(|| {
-                SchedulerError::Synchronization("worker continuation shard is missing".into())
-            })?;
+        let shard = self.continuations.items.get(worker_index).ok_or_else(|| {
+            SchedulerError::Synchronization("worker continuation shard is missing".into())
+        })?;
         let mut items = shard
             .lock()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
@@ -176,7 +172,9 @@ impl SchedulerShared {
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) {
-        if let Err((item, sender, join)) = self.enqueue_continuation(worker_index, item, sender, join) {
+        if let Err((item, sender, join)) =
+            self.enqueue_continuation(worker_index, item, sender, join)
+        {
             self.fail_suspended(
                 item,
                 sender,
