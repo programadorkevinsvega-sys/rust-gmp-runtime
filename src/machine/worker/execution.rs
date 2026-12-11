@@ -1,13 +1,13 @@
 use std::cell::Cell;
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::machine::ReusableReceiver;
 
 use super::WorkerInjector;
 use super::control::WorkerControl;
 use super::dispatch::{WorkerCommand, WorkerWakeSignal};
+use super::runqueue::StealableQueue;
 use crate::machine::worker::MachineWorkerWorkSource;
 use crate::machine::{MachineError, MachineId, MachineWorkerBootstrap};
 use crate::queue::WorkItem;
@@ -29,7 +29,7 @@ pub(super) struct WorkerRunContext {
     pub(super) commands: ReusableReceiver<WorkerCommand>,
     pub(super) local: super::runqueue::WorkerRunQueue,
     pub(super) injector: WorkerInjector,
-    pub(super) stealers: Vec<Arc<Mutex<VecDeque<WorkItem>>>>,
+    pub(super) stealers: Vec<Arc<StealableQueue>>,
     pub(super) wake_pending: Arc<AtomicBool>,
     pub(super) self_wake: crate::machine::ReusableSender<WorkerCommand>,
     pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
