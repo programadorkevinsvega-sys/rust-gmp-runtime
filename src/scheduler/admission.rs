@@ -35,6 +35,7 @@ impl Scheduler {
         let result = self.admission.admit_injection(item);
         if result.is_ok() {
             self.notify_work_available();
+            self.wake_workers_if_active();
         }
         result
     }
@@ -70,6 +71,7 @@ impl Scheduler {
         let result = self.admission.admit_global(item);
         if result.is_ok() {
             self.notify_work_available();
+            self.wake_workers_if_active();
         }
         result
     }
@@ -125,6 +127,7 @@ impl Scheduler {
         };
         if result.is_ok() {
             self.notify_work_available();
+            self.wake_workers_if_active();
         }
         result
     }
