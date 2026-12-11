@@ -1,4 +1,4 @@
-use crate::machine::{DispatchEvent, MachineId, ReusableSender, RoutineJoinHandle};
+use crate::machine::{DispatchEvent, ReusableSender, RoutineJoinHandle};
 use crate::queue::{WorkItem, WorkItemError};
 
 use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
@@ -6,7 +6,7 @@ use super::super::{SchedulerError, SchedulerShared, SuspendedContinuation};
 impl SchedulerShared {
     pub(super) fn enqueue_continuation(
         &self,
-        machine_id: MachineId,
+        worker_index: usize,
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
@@ -22,7 +22,7 @@ impl SchedulerShared {
         if _lifecycle.closed {
             return Err((item, sender, join));
         }
-        let Some(shard) = self.continuations.items.get(machine_id.index()) else {
+        let Some(shard) = self.continuations.items.get(worker_index) else {
             return Err((item, sender, join));
         };
         let mut items = match shard.lock() {
@@ -67,13 +67,15 @@ impl SchedulerShared {
 
     pub(super) fn take_continuation(
         &self,
-        machine_id: MachineId,
+        worker_index: usize,
     ) -> Result<Option<WorkItem>, SchedulerError> {
         let shard = self
             .continuations
             .items
-            .get(machine_id.index())
-            .ok_or_else(|| SchedulerError::Synchronization("worker continuation shard is missing".into()))?;
+            .get(worker_index)
+            .ok_or_else(|| {
+                SchedulerError::Synchronization("worker continuation shard is missing".into())
+            })?;
         let mut items = shard
             .lock()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
@@ -169,14 +171,12 @@ impl SchedulerShared {
 
     pub(super) fn publish_awakened(
         &self,
-        machine_id: MachineId,
+        worker_index: usize,
         item: WorkItem,
         sender: ReusableSender<DispatchEvent>,
         join: RoutineJoinHandle,
     ) {
-        if let Err((item, sender, join)) =
-            self.enqueue_continuation(machine_id, item, sender, join)
-        {
+        if let Err((item, sender, join)) = self.enqueue_continuation(worker_index, item, sender, join) {
             self.fail_suspended(
                 item,
                 sender,

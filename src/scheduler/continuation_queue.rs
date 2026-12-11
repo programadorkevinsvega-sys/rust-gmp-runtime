@@ -39,11 +39,7 @@ impl ContinuationQueue {
 
     pub(super) fn has_work(&self) -> Result<bool, String> {
         for shard in &self.items {
-            if !shard
-                .lock()
-                .map_err(|error| error.to_string())?
-                .is_empty()
-            {
+            if !shard.lock().map_err(|error| error.to_string())?.is_empty() {
                 return Ok(true);
             }
         }
@@ -53,12 +49,7 @@ impl ContinuationQueue {
     pub(super) fn drain(&self) -> Result<Vec<WorkItem>, String> {
         let mut pending = Vec::new();
         for shard in &self.items {
-            pending.extend(
-                shard
-                    .lock()
-                    .map_err(|error| error.to_string())?
-                    .drain(..),
-            );
+            pending.extend(shard.lock().map_err(|error| error.to_string())?.drain(..));
         }
         self.entries
             .lock()

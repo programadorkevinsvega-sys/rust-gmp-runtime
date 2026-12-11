@@ -62,7 +62,7 @@ impl SchedulerShared {
 
 impl MachineWorkerWorkSource for SchedulerShared {
     fn prepare_selection(&self, machine_id: MachineId) -> Result<(), MachineError> {
-        self.process_wakeups(machine_id)
+        self.process_wakeups(machine_id.index())
             .map_err(|error| Self::worker_error(machine_id, error))
     }
 
@@ -120,7 +120,7 @@ impl MachineWorkerWorkSource for SchedulerShared {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&routine_id);
         if let Some((completion, join)) = pending {
-            self.complete_dispatch(machine_id, completion, join);
+            self.complete_dispatch(machine_id.index(), completion, join);
             let mut state = self
                 .run_state
                 .lock()
