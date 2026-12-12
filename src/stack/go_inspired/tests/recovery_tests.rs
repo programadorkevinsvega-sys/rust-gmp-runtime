@@ -24,7 +24,8 @@ fn failed_span_release_restores_slots_and_counts_cleanup_failure() -> Result<(),
 }
 
 #[test]
-fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<(), Box<dyn Error>> {
+fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<(), Box<dyn Error>>
+{
     let manager = manager()?;
 
     // Keep the first lease live so the next allocation must activate a
@@ -136,9 +137,7 @@ fn distinct_live_leases_never_overlap_across_workers() -> Result<(), Box<dyn Err
         let worker_addresses = match worker.join() {
             Ok(result) => result?,
             Err(payload) => {
-                return Err(
-                    std::io::Error::other(format!("worker panicked: {payload:?}")).into(),
-                );
+                return Err(std::io::Error::other(format!("worker panicked: {payload:?}")).into());
             }
         };
         addresses.extend(worker_addresses);
@@ -169,8 +168,7 @@ fn benchmark_timing_covers_mapping_activation_pool_and_trim() -> Result<(), Box<
     let options = GoInspiredOptions::default()
         .with_slots_per_span(8)
         .with_retained_spans(0);
-    let manager =
-        GoInspiredStackManager::new_benchmarked(StackConfig::new(8 * 1024)?, options)?;
+    let manager = GoInspiredStackManager::new_benchmarked(StackConfig::new(8 * 1024)?, options)?;
     let mut cache = manager.processor_cache()?;
     let mut lease = manager.allocate_cached(&mut cache)?;
     lease.release_to_cache(&mut cache)?;
