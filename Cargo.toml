@@ -84,6 +84,17 @@ harness = false
 name = "scale"
 harness = false
 
+# Production allocator diagnostics exercise the Go-inspired backend only.
+[[bench]]
+name = "allocator_high_cardinality"
+harness = false
+required-features = ["allocator-benchmark"]
+
+[[bench]]
+name = "vma_fragmentation"
+harness = false
+required-features = ["allocator-benchmark"]
+
 [lints.rust]
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
