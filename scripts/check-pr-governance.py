@@ -104,22 +104,46 @@ def main() -> None:
             ):
                 protected.append(path)
 
-    if protected:
+    # Detect edits that disable or weaken gates without deleting their files.
+    gate_patterns = re.compile(
+        r"^\\s*(?:#\\[(?:test|tokio::test|bench)\\]|"
+        r"(?:cargo\\s+(?:test|bench)|nextest|pytest)\\b|"
+        r"(?:continue-on-error:\\s*true|if:\\s*false|--skip\\b|--ignored\\b|ignore\\s*=\\s*true)|"
+        r"(?:assert(?:_eq|_ne)?!\\s*\\(|threshold|sample_count|samples_per|repetitions)",
+        re.IGNORECASE,
+    )
+    removed_gates = []
+    gate_diff = git(
+        "diff", "--unified=0", f"{base_sha}...{head_sha}", "--",
+        "tests/", "benches/", ".github/workflows/", "Cargo.toml", "scripts/"
+    ).stdout
+    for line in gate_diff.splitlines():
+        if line.startswith("--- "):
+            continue
+        if line.startswith("-") and gate_patterns.search(line[1:]):
+            removed_gates.append(line[1:].strip())
+
+    if protected or removed_gates:
         if "policy-exception-approved" not in labels:
-            fail("Protected files are being removed/renamed without the 'policy-exception-approved' label: " + ", ".join(protected))
-        if not re.search(r"(?im)^## Approved removals\s*\n(?:(?!^## ).)*\S", body):
-            fail("Protected-file exception requires a non-empty '## Approved removals' rationale in the PR body.")
-        reviews = api(f"pulls/{number}/reviews")
+            fail(
+                "Removing protected files or weakening/removing test, benchmark, workflow, "
+                "or threshold gates requires the 'policy-exception-approved' label. "
+                f"Protected paths: {protected}; removed gate lines: {removed_gates[:12]}"
+            )
+        if not re.search(r"(?im)^## Approved removals\\s*\\n(?:(?!^## ).)*\\S", body):
+            fail("Policy exception requires a non-empty '## Approved removals' rationale in the PR body.")
+        reviews = api(f"pulls/{number}/reviews?per_page=100")
         approved = any(
             review.get("state") == "APPROVED"
             and review.get("user", {}).get("login") != author
             and review.get("commit_id") == head_sha
-        for review in reviews)
+            for review in reviews
+        )
         if not approved:
-            fail("Protected-file exception requires an APPROVED review from someone other than the PR author on the exact current head SHA.")
-        print("Protected-file policy: removals have an explicit exception, rationale, and current independent approval.")
+            fail("Policy exception requires an APPROVED review from someone other than the PR author on the exact current head SHA.")
+        print("Protected-file/gate policy: removals have an explicit exception, rationale, and current independent approval.")
     else:
-        print("Protected-file policy: no protected tests, benches, workflows, scripts, or ADRs were removed/renamed.")
+        print("Protected-file/gate policy: no protected files or test/benchmark/CI gates were removed or weakened.")
 
     # Catch whitespace/conflict-marker damage in the proposed diff.
     whitespace = git("diff", "--check", f"{base_sha}...{head_sha}", check=False)
