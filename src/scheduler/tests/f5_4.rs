@@ -18,7 +18,12 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     const WORKERS: usize = 4;
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    let scheduler = Scheduler::new(WORKERS, TOTAL_OPERATIONS, TOTAL_OPERATIONS, TOTAL_OPERATIONS)?;
+    let scheduler = Scheduler::new(
+        WORKERS,
+        TOTAL_OPERATIONS,
+        TOTAL_OPERATIONS,
+        TOTAL_OPERATIONS,
+    )?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     assert_eq!(processors.len(), WORKERS);
 
