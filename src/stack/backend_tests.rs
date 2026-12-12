@@ -40,10 +40,7 @@ fn migrated_lease_returns_to_the_receiving_workers_cache() -> Result<(), Box<dyn
         Ok::<(), crate::stack::StackError>(())
     })
     .join()
-    .map_err(|worker_panic| {
-        drop(worker_panic);
-        "worker panicked"
-    })??;
+    .map_err(|worker_panic| format!("worker panicked: {worker_panic:?}"))??;
 
     let metrics = metrics(&backend)?;
     assert_eq!(metrics.allocations, 2);
@@ -69,10 +66,7 @@ fn concurrent_workers_keep_independent_caches_and_allow_migration() -> Result<()
         }));
     }
     for worker in workers {
-        worker.join().map_err(|worker_panic| {
-            drop(worker_panic);
-            "worker panicked"
-        })??;
+        worker.join().map_err(|worker_panic| format!("worker panicked: {worker_panic:?}"))??;
     }
 
     let metrics = metrics(&backend)?;
@@ -85,8 +79,7 @@ fn concurrent_workers_keep_independent_caches_and_allow_migration() -> Result<()
 }
 
 #[test]
-fn explicit_current_thread_flush_returns_cached_slots_to_global_pool() -> Result<(), Box<dyn Error>>
-{
+fn explicit_current_thread_flush_returns_cached_slots_to_global_pool() -> Result<(), Box<dyn Error>> {
     let backend = StackBackend::go_inspired(StackConfig::new(32 * 1024)?)?;
     let lease = backend.allocate()?;
     drop(lease);
@@ -102,24 +95,21 @@ fn explicit_current_thread_flush_returns_cached_slots_to_global_pool() -> Result
 }
 
 #[test]
-fn production_factory_selects_only_go_inspired() -> Result<(), Box<dyn Error>>
-{
+fn production_factory_selects_only_go_inspired() -> Result<(), Box<dyn Error>> {
     let production = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     assert!(matches!(&production, StackBackend::GoInspired(_)));
     let lease = production.allocate()?;
     drop(lease);
-    if let StackBackend::GoInspired(manager) = &production {
-        let metrics = manager.metrics()?;
-        assert_eq!(metrics.allocations, 1);
-        assert_eq!(metrics.releases, 1);
-        assert_eq!(metrics.active_stacks, 0);
-    }
+    let StackBackend::GoInspired(manager) = &production;
+    let metrics = manager.metrics()?;
+    assert_eq!(metrics.allocations, 1);
+    assert_eq!(metrics.releases, 1);
+    assert_eq!(metrics.active_stacks, 0);
     Ok(())
 }
 
 #[test]
-fn routine_creation_uses_shared_go_inspired_backend()
--> Result<(), Box<dyn Error>> {
+fn routine_creation_uses_shared_go_inspired_backend() -> Result<(), Box<dyn Error>> {
     let production = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let first = Routine::new_production(&production, RoutineMetadata::new())?;
     drop(first);
