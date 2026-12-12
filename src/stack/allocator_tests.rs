@@ -9,6 +9,19 @@ use super::StackManager;
 use crate::stack::{StackConfig, StackError, protection};
 
 #[test]
+fn legacy_routine_production_backend_preserves_vma_preflight_configuration()
+-> Result<(), Box<dyn Error>> {
+    let disabled_config = StackConfig::new(4096)?.without_vma_preflight();
+    let disabled_manager = StackManager::new(disabled_config)?;
+    assert_eq!(disabled_manager.production_stack_config()?, disabled_config);
+
+    let custom_config = StackConfig::new(8192)?.with_vma_safety_margin(73);
+    let custom_manager = StackManager::new(custom_config)?;
+    assert_eq!(custom_manager.production_stack_config()?, custom_config);
+    Ok(())
+}
+
+#[test]
 fn failed_protection_cleans_partial_mapping_without_damaging_live_stacks()
 -> Result<(), Box<dyn Error>> {
     let manager = StackManager::new(StackConfig::new(4096)?)?;
