@@ -6,12 +6,13 @@
 
 ## Context
 
-The runtime contains two stack allocation engines with materially different
+The repository contains two allocator implementations with materially different
 memory layouts, allocation strategies, synchronization, reuse, accounting, and
 release behavior. Fixed Stack uses individual mappings and guard pages with
 VMA admission/preflight. Go-inspired uses spans, slots, pools, and backend-owned
-local caches. A shared selector or integration API must not turn these distinct
-engines into one allocator or move their responsibilities into the scheduler.
+local caches. Only Go-inspired participates in runtime routine execution; Fixed
+is retained as a standalone allocator for native tests and allocator-only
+benchmarks. No shared runtime selector may admit Fixed into Routine or Scheduler.
 
 ## Decision
 
