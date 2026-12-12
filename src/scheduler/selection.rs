@@ -2,5 +2,6 @@
 
 mod completion;
 mod continuations;
+#[path = "selection/sources.rs"]
 mod sources;
 mod wakeups;
