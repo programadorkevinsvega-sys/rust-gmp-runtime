@@ -44,7 +44,7 @@
         "src/stack/go_inspired/snapshot_tests.rs"
       ],
       "classification": "replaced",
-      "reason": "VMA observation, concurrent lifecycle, snapshot consistency, admission rejection, and high-VMA checks now exercise Go-inspired production."
+      "reason": "The Go-inspired admission and snapshot tests replace the Fixed VMA checks; CI now executes the full 400k base / 100k sample / 10-repeat stress matrix and component-cost controls."
     },
     {
       "source": "src/stack/allocator_tests.rs",
@@ -103,7 +103,7 @@
         "src/stack/go_inspired/admission_tests.rs"
       ],
       "classification": "replaced",
-      "reason": "The 400k base / 100k sample / 10-repeat high-VMA preflight matrix was ported to Go-inspired admission."
+      "reason": "The 400k base / 100k sample / 10-repeat high-VMA matrix is ported to Go-inspired admission and executed explicitly by the Go-inspired high-VMA CI job."
     },
     {
       "source": "src/stack/performance_tests.rs",
@@ -111,7 +111,7 @@
         "src/stack/go_inspired/admission_tests.rs"
       ],
       "classification": "replaced",
-      "reason": "VMA component cost measurements and Go-inspired allocator modes live with Go-inspired admission tests."
+      "reason": "VMA component costs are measured by Go-inspired admission tests and executed explicitly by the Go-inspired high-VMA CI job."
     },
     {
       "source": "benches/allocator_concurrent.rs",
