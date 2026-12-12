@@ -1,7 +1,6 @@
 //! Three independent production stackful lifecycle cycles with per-VMA snapshots.
 use std::error::Error;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 #[path = "support/process_memory.rs"]
 mod process_memory;
@@ -214,15 +213,14 @@ fn run_dispatch_with_watchdog(
     task_count: usize,
     stage: &'static str,
 ) -> Result<usize, Box<dyn Error>> {
-    let stop = Arc::new(AtomicBool::new(false));
     std::thread::scope(|scope| {
-        let stop_monitor = Arc::clone(&stop);
+        let (stop_sender, stop_receiver) = mpsc::channel();
         let monitor = scope.spawn(move || {
             let started = Instant::now();
-            while !stop_monitor.load(Ordering::Acquire) {
-                std::thread::sleep(Duration::from_secs(1));
-                if stop_monitor.load(Ordering::Acquire) {
-                    break;
+            loop {
+                match stop_receiver.recv_timeout(Duration::from_secs(1)) {
+                    Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
                 match scheduler.worker_snapshots() {
                     Ok(workers) => eprintln!(
@@ -248,7 +246,7 @@ fn run_dispatch_with_watchdog(
             }
         });
         let result = scheduler.run_until_idle(task_count);
-        stop.store(true, Ordering::Release);
+        drop(stop_sender);
         monitor
             .join()
             .map_err(|error| std::io::Error::other(format!("memory watchdog panicked: {error:?}")))?;
