@@ -849,6 +849,68 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  go-inspired-high-vma-admission:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired high-VMA admission and component-cost regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and raise VMA ceiling for production-backend stress
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "base_stacks=400000"
+            echo "sample_stacks=100000"
+            echo "samples=10"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            rustc --version
+            uname -srmo
+            lscpu
+            free -h
+          } | tee go-inspired-high-vma-environment.txt
+      - name: Run the unchanged high-VMA cardinality and ten-sample matrix
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --lib -- --ignored high_vma_preflight_costs 2>&1 | tee go-inspired-high-vma-raw.txt
+          grep -q "backend=GoInspired high_vma_preflight base_stacks=400000 sample_stacks=100000 samples=10" go-inspired-high-vma-raw.txt
+          [[ "$(grep -c '^vma_cost backend=GoInspired high_vma_allocator ' go-inspired-high-vma-raw.txt)" = 20 ]]
+          [[ "$(grep -c '^vma_cleanup backend=GoInspired mode=' go-inspired-high-vma-raw.txt)" = 20 ]]
+      - name: Run VMA admission component-cost controls
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --lib -- --ignored vma_preflight_component_costs 2>&1 | tee go-inspired-vma-components-raw.txt
+          grep -q "backend=GoInspired vma_preflight_component_costs samples=10 operations=1000" go-inspired-vma-components-raw.txt
+      - name: Preserve Go-inspired VMA evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-high-vma-admission-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            go-inspired-high-vma-environment.txt
+            go-inspired-high-vma-raw.txt
+            go-inspired-vma-components-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
   go-inspired-allocator-cardinality:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
