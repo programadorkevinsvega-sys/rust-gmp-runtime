@@ -122,7 +122,7 @@ fn production_factory_selects_go_inspired_and_keeps_fixed_selectable() -> Result
 }
 
 #[test]
-fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit()
+fn routine_creation_is_go_inspired_only_and_rejects_fixed()
 -> Result<(), Box<dyn Error>> {
     let manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
     let manager_clone = manager.clone();
@@ -140,9 +140,11 @@ fn routine_new_defaults_to_shared_go_inspired_backend_and_fixed_is_explicit()
 
     let fixed_manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
     let fixed = StackBackend::fixed(fixed_manager.clone());
-    let routine = Routine::new_with_backend(&fixed, RoutineMetadata::new())?;
-    drop(routine);
-    assert_eq!(fixed_manager.metrics()?.successful_allocations, 1);
+    assert!(matches!(
+        Routine::new_with_backend(&fixed, RoutineMetadata::new()),
+        Err(crate::routine::RoutineError::UnsupportedStackBackend)
+    ));
+    assert_eq!(fixed_manager.metrics()?.successful_allocations, 0);
     assert_eq!(fixed_manager.metrics()?.active_stacks, 0);
     Ok(())
 }
