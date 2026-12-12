@@ -27,6 +27,11 @@ pub enum StackBackend {
 }
 
 impl StackBackend {
+    /// Returns whether this backend is permitted to allocate production routines.
+    pub(crate) fn is_production(&self) -> bool {
+        matches!(self, Self::GoInspired(_))
+    }
+
     /// Uses an existing Fixed Stack manager.
     pub fn fixed(manager: StackManager) -> Self {
         Self::Fixed(manager)
