@@ -136,7 +136,9 @@ fn distinct_live_leases_never_overlap_across_workers() -> Result<(), Box<dyn Err
         let worker_addresses = match worker.join() {
             Ok(result) => result?,
             Err(payload) => {
-                return Err(\n                    std::io::Error::other(format!("worker panicked: {payload:?}")).into(),\n                );
+                return Err(
+                    std::io::Error::other(format!("worker panicked: {payload:?}")).into(),
+                );
             }
         };
         addresses.extend(worker_addresses);
@@ -167,7 +169,8 @@ fn benchmark_timing_covers_mapping_activation_pool_and_trim() -> Result<(), Box<
     let options = GoInspiredOptions::default()
         .with_slots_per_span(8)
         .with_retained_spans(0);
-    let manager =\n        GoInspiredStackManager::new_benchmarked(StackConfig::new(8 * 1024)?, options)?;
+    let manager =
+        GoInspiredStackManager::new_benchmarked(StackConfig::new(8 * 1024)?, options)?;
     let mut cache = manager.processor_cache()?;
     let mut lease = manager.allocate_cached(&mut cache)?;
     lease.release_to_cache(&mut cache)?;
