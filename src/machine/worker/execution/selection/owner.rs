@@ -26,21 +26,35 @@ pub(super) fn pop_owner_and_offer(
                 }
             }
             if notified && idle_peer {
-                // Yield the batch only when at least one peer can currently
-                // claim it. If every peer is executing a routine, keep making
-                // owner progress instead of waiting on workers blocked in user
-                // code (for example, a barrier).
-                state.retry_steal = false;
-                state.steal_retry_rounds = 0;
-                control.record_runqueue_depth(local.depth());
-                return Ok(None);
-            }
-            if notified {
-                // No peer is currently able to steal. Reclaim the shared batch
-                // so the owner keeps progressing until a peer becomes idle.
+                // A wake notification is only an opportunity, not proof that a
+                // peer claimed the batch. Keep the owner runnable for a bounded
+                // number of rounds so a missed scheduling opportunity cannot
+                // strand the batch forever.
+                let retry_limit = wake_signals
+                    .len()
+                    .saturating_sub(1)
+                    .max(1)
+                    .saturating_mul(super::STEAL_RETRY_ROUNDS_PER_WORKER);
+                if state.steal_retry_rounds < retry_limit {
+                    state.retry_steal = true;
+                    state.steal_retry_rounds += 1;
+                    control.record_runqueue_depth(local.depth());
+                    return Ok(None);
+                }
+                // Peers had their bounded opportunity. Reclaim any remaining
+                // items and let the owner make progress rather than parking.
                 local.reclaim_stealable();
                 state.retry_steal = false;
+                state.steal_retry_rounds = 0;
+            } else if notified {
+                // Peers are currently executing user work. Do not wait for them:
+                // retain owner progress and offer the next batch on a later turn.
+                local.reclaim_stealable();
+                state.retry_steal = false;
+                state.steal_retry_rounds = 0;
             } else {
+                // Notification failed; preserve a retry so the worker loop can
+                // schedule another selection attempt.
                 state.retry_steal = true;
             }
         }
