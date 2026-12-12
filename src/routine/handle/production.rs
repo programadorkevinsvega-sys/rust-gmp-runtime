@@ -54,9 +54,6 @@ impl Routine {
         backend: &StackBackend,
         metadata: RoutineMetadata,
     ) -> Result<Self, RoutineError> {
-        if !backend.is_production() {
-            return Err(RoutineError::UnsupportedStackBackend);
-        }
         let id = RoutineId::allocate()?;
         let stack = backend.allocate()?;
         let context = RoutineContext::new(stack.bounds())?;
