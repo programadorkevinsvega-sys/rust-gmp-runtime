@@ -719,3 +719,26 @@ The following are confirmed from the raw job logs for run 48954073301, not infer
 **Important distinction:** some failures are orchestration/invocation defects (permission bit, zero-test filter, missing prepared executable, missing commit metadata); the work-stealing zero-migration failure is a substantive measurement/behavior mismatch; the memory diagnostic's cause is not yet established. These must not be collapsed into one generic “CI flaky” explanation.
 
 At the time of this update the run remained `in_progress`, with 81 successful jobs, 17 failed jobs, one skipped job and one still running. Its final conclusion must be refreshed before any status statement.
+
+
+## C.5 Mandatory branch-ancestry reconciliation — #40 is not in #41/#43 ancestry
+
+GitHub commit comparison confirms the discrepancy is structural, not merely a stale display label:
+
+- PR #40 HEAD: `f6fdb05491b95c67b6d66bc0c08595cfa5dcac88`.
+- PR #41 base: `2f4ea2857385f042e16a2b91f0929b77d6c5022b`.
+- PR #41 HEAD: `6bb382aa0b82574e7c10d233fb91b18b809618f1`.
+- PR #43 base: PR #41 HEAD `6bb382aa0b82574e7c10d233fb91b18b809618f1`.
+- Compare #40 HEAD → #41 HEAD: **diverged**, #41 is 204 commits ahead and 70 commits behind #40; merge base is exactly `2f4ea2857385f042e16a2b91f0929b77d6c5022b`.
+- Compare #40 HEAD → #43 HEAD: **diverged**, #43 is 947 commits ahead and 70 commits behind #40; merge base remains `2f4ea2857385f042e16a2b91f0929b77d6c5022b`.
+- Compare #41 base → #40 HEAD: #40 contains 70 commits not present in #41's base.
+
+### C-09 — Reconcile the missing #40 ancestry before treating #43 as integrated
+- **Source debt:** dependency chain #37 → #40 → #41 → #43; all #40 memory/VMA/allocation obligations.
+- **Required action:** perform a path-by-path and commit-by-commit reconciliation of the 70 commits unique to #40 against #41/#43. Identify which code, tests, workflows, artifacts, ADR changes and benchmark changes are absent, superseded, independently reimplemented or conflicting.
+- **Do not:** merely retarget #41 to the moving branch name; merge the whole branch blindly; overwrite #43 worker-owned implementation; mark #40 covered because similarly named files exist; or claim equivalent behavior without comparing the actual code and tests.
+- **Required outputs:** (1) a 70-commit ancestry disposition table; (2) a file/test/workflow/ADR reconciliation matrix for all #40-only changes; (3) an explicit integration plan preserving the #43 worker architecture and #40 memory/VMA evidence requirements; (4) conflict-resolution commits on the follow-up branch; (5) complete CI and affected benchmark campaigns on the resulting exact SHA.
+- **Acceptance:** resulting candidate contains every applicable #40 requirement, with each commit/file disposition justified and all affected tests/artifacts re-executed. The candidate's merge base and ancestry must prove the intended integration, or the ledger must explicitly identify any requirement reimplemented rather than inherited.
+- **Status:** OPEN — confirmed 70-commit gap.
+
+This finding blocks any statement that the current #43 branch is a fully integrated #37 → #40 → #41 → #43 chain. It does not by itself prove that every #40 code change is absent from #43's tree; that requires the C-09 content-level reconciliation. It does prove the 70 commits are not ancestors of #43 and must be individually dispositioned.
