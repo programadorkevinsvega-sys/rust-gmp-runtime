@@ -11,6 +11,7 @@ pub(super) fn pop_owner_and_offer(
     control: &WorkerControl,
     wake_signals: &[WorkerWakeSignal],
     allow_steal_offer: bool,
+    prefer_peer_steal: bool,
 ) -> Result<Option<WorkItem>, MachineError> {
     if allow_steal_offer && wake_signals.len() > 1 {
         let offered = local.offer_stealable();
@@ -25,7 +26,7 @@ pub(super) fn pop_owner_and_offer(
                     }
                 }
             }
-            if notified && idle_peer {
+            if notified && (idle_peer || prefer_peer_steal) {
                 // A wake notification is only an opportunity, not proof that a
                 // peer claimed the batch. Keep the owner runnable for a bounded
                 // number of rounds so a missed scheduling opportunity cannot
