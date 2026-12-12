@@ -44,7 +44,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         let creation_started = Instant::now();
         let mut routines = Vec::with_capacity(count);
         let mut completions = Vec::with_capacity(count);
-        for _ in 0..count {
+        for index in 0..count {
+            if index > 0 && index % 100_000 == 0 {
+                eprintln!(
+                    "memory_audit progress cycle={cycle} stage=creation created={index} target={count}"
+                );
+            }
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
             routine.publish()?;
             let mut item = WorkItem::new(routine.clone(), || {
@@ -60,8 +65,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             routines.push(routine);
         }
         let creation_ns = creation_started.elapsed().as_nanos();
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=creation-complete created={count} creation_ns={creation_ns}"
+        );
         let suspension_started = Instant::now();
+        eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}");
         let suspended = scheduler.run_until_idle(count)?;
+        eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}");
         let suspension_ns = suspension_started.elapsed().as_nanos();
         let waiting = routines
             .iter()
@@ -86,18 +96,25 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(format!("cycle {cycle}: expected {count} Waiting; dispatches={suspended}, waiting={waiting}, active={}",suspended_metrics.active_stacks).into());
         }
         let resume_started = Instant::now();
+        eprintln!("memory_audit progress cycle={cycle} stage=wake-start routines={count}");
         for r in &routines {
             r.wake()?;
         }
+        eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}");
         let resumed = scheduler.run_until_idle(count)?;
+        eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}");
+        eprintln!("memory_audit progress cycle={cycle} stage=completion-join-start routines={count}");
         for c in completions {
             c.join()?;
         }
+        eprintln!("memory_audit progress cycle={cycle} stage=completion-join-complete");
         drop(routines);
         let resume_ns = resume_started.elapsed().as_nanos();
         stack_idle::wait_for_no_active_stacks(&manager, "memory audit")?;
         let shutdown_started = Instant::now();
+        eprintln!("memory_audit progress cycle={cycle} stage=shutdown-start");
         scheduler.shutdown()?;
+        eprintln!("memory_audit progress cycle={cycle} stage=shutdown-complete");
         drop(scheduler);
         backend.flush_current_thread_cache()?;
         let shutdown_ns = shutdown_started.elapsed().as_nanos();
