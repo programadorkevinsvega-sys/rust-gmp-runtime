@@ -111,7 +111,18 @@ impl Scheduler {
             .run_gate
             .lock()
             .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-        let _active = self.begin_dispatch()?;
+        let _active = match self.begin_dispatch() {
+            Ok(active) => active,
+            // A run-until-shutdown consumer that starts after shutdown has
+            // already completed has nothing left to run. Treat that state as
+            // successful termination, while preserving other lifecycle errors.
+            Err(SchedulerError::Shutdown)
+                if self.wake_closed.load(Ordering::Acquire) =>
+            {
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
         {
             let mut state = self
                 .run_state
