@@ -86,7 +86,6 @@ fn wake_racing_with_wait_registration_is_published_once() -> Result<(), Box<dyn 
         }
     });
 
-    assert_eq!(scheduler.run_until_idle(1)?, 1);
     join_thread(waker, "wake thread").map_err(std::io::Error::other)?;
     let recorded_wait_errors = match wait_errors.lock() {
         Ok(errors) => errors.clone(),
@@ -96,8 +95,6 @@ fn wake_racing_with_wait_registration_is_published_once() -> Result<(), Box<dyn 
         recorded_wait_errors.is_empty(),
         "stackful waits returned errors: {recorded_wait_errors:?}"
     );
-    assert_eq!(routine.state()?, RoutineState::Runnable);
-    assert_eq!(scheduler.run_until_idle(1)?, 1);
     completion.join()?;
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(observed_routine.state()?, RoutineState::Dead);

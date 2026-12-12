@@ -5,15 +5,13 @@ use crate::queue::WorkItem;
 use crate::stack::{StackBackend, StackConfig};
 
 #[test]
-fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
+fn autonomous_workers_observe_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::mpsc;
     use std::time::Duration;
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    let scheduler = Arc::new(super::super::super::Scheduler::new(2, 4, 4, 4)?);
-    let runner_scheduler = Arc::clone(&scheduler);
-    let runner = std::thread::spawn(move || runner_scheduler.run_until_shutdown());
+    let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let (executed_tx, executed_rx) = mpsc::channel();
 
     let first_signal = executed_tx.clone();
@@ -23,12 +21,11 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     scheduler.submit(first)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(1) {
         drop(scheduler.shutdown());
-        drop(runner.join());
-        return Err("blocking pump did not execute the injection publication".into());
+        return Err("autonomous workers did not execute the injection publication".into());
     }
 
-    // The runner may be returning from its finite pump or already waiting.
-    // The lifecycle gate makes either interleaving safe.
+    wait_until_workers_parked(&scheduler, Duration::from_secs(5))?;
+    // Publish only after the worker pool is idle/parked to exercise a fresh wake.
     let second_signal = executed_tx.clone();
     let second = WorkItem::new(published(&stacks)?, move || {
         assert!(second_signal.send(2).is_ok());
@@ -36,8 +33,7 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     scheduler.publish(second)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(2) {
         drop(scheduler.shutdown());
-        drop(runner.join());
-        return Err("blocking pump lost the global publication wake-up".into());
+        return Err("autonomous workers lost the global publication wake-up".into());
     }
 
     let ingress_owner = scheduler
@@ -51,14 +47,11 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     scheduler.enqueue_local(ingress_owner, third)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(3) {
         drop(scheduler.shutdown());
-        drop(runner.join());
-        return Err("blocking pump lost the worker-ingress publication wake-up".into());
+        return Err("autonomous workers lost the worker-ingress publication wake-up".into());
     }
 
+    wait_until_workers_parked(&scheduler, Duration::from_secs(5))?;
     scheduler.shutdown()?;
-    runner.join().map_err(|payload| {
-        format!("blocking pump panicked: {}", super::panic_message(payload))
-    })??;
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.dispatches.completed, 3);
     assert_eq!(snapshot.workers.wake_transitions, 3);
@@ -92,4 +85,31 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
         format!("blocking pump panicked: {}", super::panic_message(payload))
     })??;
     Ok(())
+}
+
+
+fn wait_until_workers_parked(
+    scheduler: &super::super::super::Scheduler,
+    timeout: std::time::Duration,
+) -> Result<(), Box<dyn Error>> {
+    let expected_workers = scheduler.worker_snapshots()?.len();
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let snapshot = scheduler.metrics_snapshot()?;
+        if snapshot.workers.parked == expected_workers
+            && snapshot.queues.total == 0
+        {
+            return Ok(());
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(format!(
+                "worker pool did not return to idle: parked={} expected={} queued={}",
+                snapshot.workers.parked,
+                expected_workers,
+                snapshot.queues.total
+            )
+            .into());
+        }
+        std::thread::yield_now();
+    }
 }
