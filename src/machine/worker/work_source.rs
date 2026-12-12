@@ -8,23 +8,14 @@ use super::super::identity::MachineId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum WorkerQueueSource {
-    /// Legacy Processor-local source retained for Machine test adapters.
-    ProcessorLocal,
-    /// Legacy scheduler injection source; production submissions use WorkerInjector.
-    Injection,
     Global,
     Continuation,
 }
 
 impl WorkerQueueSource {
-    /// Production workers poll only shared scheduler sources here. Processor-local
-    /// and injection work are handled by worker-owned runqueues and injectors.
-    pub(crate) const ALL: [Self; 4] = [
-        Self::ProcessorLocal,
-        Self::Injection,
-        Self::Global,
-        Self::Continuation,
-    ];
+    /// Production workers poll only shared admission and continuation sources here.
+    /// Processor-local queues and legacy injection are not worker selection sources.
+    pub(crate) const ALL: [Self; 2] = [Self::Global, Self::Continuation];
 }
 
 /// Scheduler-owned admission/lifecycle bridge. Selection order, claiming and
