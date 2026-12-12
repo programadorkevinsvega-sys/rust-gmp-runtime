@@ -170,6 +170,10 @@ def main() -> None:
                 if not target.startswith("src/stack/go_inspired/") or "#[test]" not in content:
                     valid = False
                     break
+            elif source.startswith("src/processor/"):
+                if not target.startswith(("src/machine/worker/", "src/queue/")):
+                    valid = False
+                    break
         if valid:
             valid_replacements.add(source)
         else:
