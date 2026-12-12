@@ -106,10 +106,10 @@ def main() -> None:
 
     # Detect edits that disable or weaken gates without deleting their files.
     gate_patterns = re.compile(
-        r"^\\s*(?:#\\[(?:test|tokio::test|bench)\\]|"
-        r"(?:cargo\\s+(?:test|bench)|nextest|pytest)\\b|"
-        r"(?:continue-on-error:\\s*true|if:\\s*false|--skip\\b|--ignored\\b|ignore\\s*=\\s*true)|"
-        r"(?:assert(?:_eq|_ne)?!\\s*\\(|threshold|sample_count|samples_per|repetitions)",
+        r"^\s*(?:#\[(?:test|tokio::test|bench)\]|"
+        r"(?:cargo\s+(?:test|bench)|nextest|pytest)\b|"
+        r"(?:continue-on-error:\s*true|if:\s*false|--skip\b|--ignored\b|ignore\s*=\s*true)|"
+        r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions)",
         re.IGNORECASE,
     )
     removed_gates = []
@@ -130,7 +130,7 @@ def main() -> None:
                 "or threshold gates requires the 'policy-exception-approved' label. "
                 f"Protected paths: {protected}; removed gate lines: {removed_gates[:12]}"
             )
-        if not re.search(r"(?im)^## Approved removals\\s*\\n(?:(?!^## ).)*\\S", body):
+        if not re.search(r"(?im)^## Approved removals\s*\n(?:(?!^## ).)*\S", body):
             fail("Policy exception requires a non-empty '## Approved removals' rationale in the PR body.")
         reviews = api(f"pulls/{number}/reviews?per_page=100")
         approved = any(
@@ -149,7 +149,7 @@ def main() -> None:
     whitespace = git("diff", "--check", f"{base_sha}...{head_sha}", check=False)
     diagnostics = [
         line for line in whitespace.stdout.splitlines()
-        if re.match(r"^(.+?):\\d+: (?:trailing whitespace|space before tab)", line)
+        if re.match(r"^(.+?):\d+: (?:trailing whitespace|space before tab)", line)
     ]
     # The debt ledger preserves source PR descriptions verbatim; their Markdown
     # hard-break spaces are intentional historical evidence. All other files
@@ -159,7 +159,7 @@ def main() -> None:
         if not line.startswith("docs/audits/f6-1-pr-debt-ledger.md:")
     ]
     if whitespace.stderr.strip() or unexpected:
-        fail("Whitespace/conflict-marker validation failed:\\n" + "\\n".join(unexpected + ([whitespace.stderr.strip()] if whitespace.stderr.strip() else [])))
+        fail("Whitespace/conflict-marker validation failed:\n" + "\n".join(unexpected + ([whitespace.stderr.strip()] if whitespace.stderr.strip() else [])))
     if diagnostics:
         print("::notice::Preserved verbatim source-PR Markdown hard breaks in the debt ledger; no other whitespace diagnostics.")
     print("PR governance checks passed.")
