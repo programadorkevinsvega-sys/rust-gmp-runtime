@@ -34,10 +34,6 @@ pub(super) fn take_next_task(
     )? {
         return Ok(Some(task));
     }
-    if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty()
-    {
-        return Ok(None);
-    }
 
     let injector_quota = if state.stopping {
         SOURCE_BATCH_SIZE
@@ -63,13 +59,6 @@ pub(super) fn take_next_task(
                 work_source.is_some() && !state.stopping,
             )? {
                 return Ok(Some(task));
-            }
-            if !state.stopping
-                && work_source.is_some()
-                && state.retry_steal
-                && !local.is_stealable_empty()
-            {
-                return Ok(None);
             }
         }
     }
@@ -99,13 +88,6 @@ pub(super) fn take_next_task(
                     work_source.is_some() && !state.stopping,
                 )? {
                     return Ok(Some(task));
-                }
-                if !state.stopping
-                    && work_source.is_some()
-                    && state.retry_steal
-                    && !local.is_stealable_empty()
-                {
-                    return Ok(None);
                 }
             }
         }
