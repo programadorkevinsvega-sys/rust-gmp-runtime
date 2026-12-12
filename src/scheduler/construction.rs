@@ -46,21 +46,19 @@ use super::{
 };
 
 impl Scheduler {
-    /// Starts a scheduler with explicit worker and queue capacities.
+    /// Starts a scheduler with explicit worker, continuation-queue, global-queue,
+    /// and per-worker ingress capacities.
     ///
     /// # Errors
-    /// Returns an error if queue/Processor configuration is invalid or any
+    /// Returns an error if queue configuration is invalid or any
     /// Machine worker fails to start. Machine startup performs its own rollback.
     pub fn new(
         worker_count: usize,
-        local_queue_capacity: usize,
+        continuation_queue_capacity: usize,
         global_queue_capacity: usize,
         injection_queue_capacity: usize,
     ) -> Result<Self, SchedulerError> {
-        let processors = Arc::new(
-            ProcessorPool::new_with_queue_capacity(worker_count, local_queue_capacity)
-                .map_err(SchedulerError::Processor)?,
-        );
+        let processors = Arc::new(ProcessorPool::new(worker_count).map_err(SchedulerError::Processor)?);
         let admission =
             AdmissionQueues::global_only(global_queue_capacity).map_err(SchedulerError::Queue)?;
         let (wake_sender, wake_receiver) = mpsc::channel();
@@ -117,7 +115,7 @@ impl Scheduler {
             work_available,
             work_lock,
             stats: SchedulerStats::new(worker_count),
-            continuations: ContinuationQueue::new(worker_count, local_queue_capacity),
+            continuations: ContinuationQueue::new(worker_count, continuation_queue_capacity),
             wake_receiver: Mutex::new(wake_receiver),
             wake_pending,
             wake_publishers,

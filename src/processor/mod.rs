@@ -1,10 +1,8 @@
-//! Processor resources and their local runnable queues.
-
+//! Logical P resources and their one-to-one binding to native workers.
 mod error;
 mod id;
 #[path = "processor.rs"]
 mod implementation;
-mod local_queue;
 mod processor_pool;
 
 pub use error::ProcessorError;

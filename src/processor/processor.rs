@@ -1,14 +1,8 @@
 use super::ProcessorError;
 use super::id::ProcessorId;
-use super::local_queue::LocalQueue;
-use crate::queue::{QueueError, RejectedWorkItem, WorkItem};
-use crate::routine::Routine;
 use std::marker::PhantomData;
 use std::sync::{Mutex, MutexGuard};
 use std::thread::{self, ThreadId};
-
-#[path = "processor/queue_ops.rs"]
-mod queue_ops;
 
 /// Current association state of a Processor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -21,31 +15,36 @@ pub enum ProcessorState {
         thread_id: ThreadId,
     },
 }
+
 #[derive(Debug)]
 struct ProcessorInner {
     owner: Option<ThreadId>,
 }
 
-/// Logical execution capacity with a separately synchronized ownership record
-/// and local queue. Queue operations never hold the Processor ownership mutex.
+/// Logical P resource bound to one native worker thread.
+///
+/// Scheduler owns admission; the Machine worker owns its runqueue, ingress and
+/// dispatch loop. Processor carries only the one-to-one worker binding and does
+/// not maintain a second queue or expose an alternative dispatch path.
 #[derive(Debug)]
 pub struct Processor {
     id: ProcessorId,
     inner: Mutex<ProcessorInner>,
-    queue: LocalQueue,
 }
+
 impl Processor {
-    pub(super) fn new(id: ProcessorId, queue_capacity: usize) -> Result<Self, QueueError> {
-        Ok(Self {
+    pub(super) fn new(id: ProcessorId) -> Self {
+        Self {
             id,
             inner: Mutex::new(ProcessorInner { owner: None }),
-            queue: LocalQueue::new(queue_capacity)?,
-        })
+        }
     }
+
     /// Returns this Processor's pool-local identifier.
     pub fn id(&self) -> ProcessorId {
         self.id
     }
+
     /// Returns the current association state.
     ///
     /// # Errors
@@ -57,7 +56,10 @@ impl Processor {
             None => ProcessorState::Unowned,
         })
     }
-    /// Exclusively associates this Processor with the calling OS thread.
+
+    /// Exclusively associates this Processor with the calling OS worker thread.
+    ///
+    /// The returned lease is not Send and must be dropped by the owning thread.
     ///
     /// # Errors
     /// Returns an error if another binding exists or the Processor lock is poisoned.
@@ -75,45 +77,13 @@ impl Processor {
             not_send: PhantomData,
         })
     }
-    /// Admits a complete routine/payload pair without holding the ownership mutex.
-    ///
-    /// # Errors
-    /// Returns the original item and its failure reason if admission fails.
-    pub fn enqueue_work_item(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        self.queue.push(item)
-    }
-    /// Compatibility ingress for callers that only enqueue a routine.
-    ///
-    /// The resulting item carries a no-op payload; scheduling code should use enqueue_work_item.
-    ///
-    /// # Errors
-    /// Returns an error if the routine is not Runnable, is already queued, or queue synchronization fails.
-    pub fn enqueue(&self, routine: &Routine) -> Result<(), ProcessorError> {
-        self.enqueue_work_item(WorkItem::without_payload(routine.clone()))
-            .map_err(|rejected| {
-                let (error, _) = rejected.into_parts();
-                match error {
-                    QueueError::DuplicateRoutine(id) => ProcessorError::DuplicateRoutine(id),
-                    QueueError::RoutineNotRunnable { routine_id, state } => {
-                        ProcessorError::RoutineNotRunnable { routine_id, state }
-                    }
-                    QueueError::AdmissionClosed
-                    | QueueError::UnknownProcessor(_)
-                    | QueueError::InvalidCapacity
-                    | QueueError::Full { .. }
-                    | QueueError::RoutineAlreadyStarted(_)
-                    | QueueError::Routine(_)
-                    | QueueError::LockPoisoned(_)
-                    | QueueError::InvariantViolation(_)
-                    | QueueError::WorkerUnavailable(_) => ProcessorError::Queue(error),
-                }
-            })
-    }
+
     fn lock_inner(&self) -> Result<MutexGuard<'_, ProcessorInner>, ProcessorError> {
         self.inner
             .lock()
             .map_err(|error| ProcessorError::LockPoisoned(error.to_string()))
     }
+
     fn release(&self, owner: ThreadId) -> Result<(), ProcessorError> {
         let mut inner = self.lock_inner()?;
         if inner.owner != Some(owner) || owner != thread::current().id() {
@@ -124,57 +94,21 @@ impl Processor {
     }
 }
 
-/// Thread-bound access to the consumer side of a Processor's local queue.
+/// Thread-bound lease proving a Machine worker owns its corresponding Processor.
 #[derive(Debug)]
 pub struct ProcessorBinding<'processor> {
     processor: &'processor Processor,
     owner: ThreadId,
     not_send: PhantomData<*mut ()>,
 }
+
 impl ProcessorBinding<'_> {
     /// Returns the bound Processor.
     pub fn processor(&self) -> &Processor {
         self.processor
     }
-    /// Removes the oldest complete work item; its payload remains owned by the caller.
-    ///
-    /// # Errors
-    /// Returns an error if the caller is not the owner or queue synchronization fails.
-    pub fn dequeue_work_item(&mut self) -> Result<Option<WorkItem>, ProcessorError> {
-        {
-            let inner = self.processor.lock_inner()?;
-            self.verify_owner(&inner)?;
-        }
-        self.processor.queue.pop().map_err(ProcessorError::Queue)
-    }
-    /// Legacy routine-only dequeue. Prefer dequeue_work_item to retain the payload.
-    ///
-    /// # Errors
-    /// Returns an error if the caller is not the owner or queue synchronization fails.
-    pub fn dequeue(&mut self) -> Result<Option<Routine>, ProcessorError> {
-        self.dequeue_work_item()?.map_or(Ok(None), |item| {
-            item.into_legacy_routine()
-                .map(Some)
-                .map_err(ProcessorError::WorkItemRequiresFullDequeue)
-        })
-    }
-    /// Returns the number of items waiting in the local queue.
-    ///
-    /// # Errors
-    /// Returns an error if the caller is not the owner or queue synchronization fails.
-    pub fn queue_len(&self) -> Result<usize, ProcessorError> {
-        let inner = self.processor.lock_inner()?;
-        self.verify_owner(&inner)?;
-        drop(inner);
-        self.processor.queue.len().map_err(ProcessorError::Queue)
-    }
-    fn verify_owner(&self, inner: &ProcessorInner) -> Result<(), ProcessorError> {
-        if self.owner != thread::current().id() || inner.owner != Some(self.owner) {
-            return Err(ProcessorError::NotOwner);
-        }
-        Ok(())
-    }
 }
+
 impl Drop for ProcessorBinding<'_> {
     fn drop(&mut self) {
         if let Err(error) = self.processor.release(self.owner) {
