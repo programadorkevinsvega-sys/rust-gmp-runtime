@@ -36,7 +36,7 @@ jobs:
       - name: Check forbidden patterns
         env:
           GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
-        run: ./scripts/check-forbidden.sh
+        run: bash scripts/check-forbidden.sh
 
   architecture:
     name: Architectural boundaries
