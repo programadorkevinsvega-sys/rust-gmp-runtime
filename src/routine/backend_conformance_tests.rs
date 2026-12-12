@@ -13,8 +13,7 @@ fn go_backend() -> Result<StackBackend, Box<dyn Error>> {
 }
 
 #[test]
-fn go_inspired_finalizes_panicking_routines_and_releases_their_leases()
--> Result<(), Box<dyn Error>> {
+fn go_inspired_finalizes_panicking_routines_and_releases_their_leases() -> Result<(), Box<dyn Error>> {
     let go = go_backend()?;
     let routine = Routine::new_with_backend(&go, RoutineMetadata::new())?;
     routine.publish()?;
@@ -23,16 +22,13 @@ fn go_inspired_finalizes_panicking_routines_and_releases_their_leases()
     assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
     assert_eq!(routine.state()?, RoutineState::Dead);
     drop(routine);
-    let manager = match go {
-        StackBackend::GoInspired(manager) => manager,
-    };
+    let StackBackend::GoInspired(manager) = go;
     assert_eq!(manager.metrics()?.active_stacks, 0);
     Ok(())
 }
 
 #[test]
-fn go_inspired_supports_concurrent_independent_routine_ownership()
--> Result<(), Box<dyn Error>> {
+fn go_inspired_supports_concurrent_independent_routine_ownership() -> Result<(), Box<dyn Error>> {
     let backend = Arc::new(go_backend()?);
     let mut workers = Vec::new();
     for _ in 0..4 {
@@ -56,20 +52,16 @@ fn go_inspired_supports_concurrent_independent_routine_ownership()
             std::io::Error::other("worker thread panicked")
         })?.map_err(std::io::Error::other)?;
     }
-    let manager = match backend.as_ref() {
-        StackBackend::GoInspired(manager) => manager,
-    };
+    let StackBackend::GoInspired(manager) = backend.as_ref();
     assert_eq!(manager.metrics()?.active_stacks, 0);
     Ok(())
 }
 
 #[test]
-fn routine_stack_migration_reuses_the_receiving_workers_go_cache()
--> Result<(), Box<dyn Error>> {
+fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(), Box<dyn Error>> {
     let backend = go_backend()?;
-    let manager = match &backend {
-        StackBackend::GoInspired(manager) => manager.clone(),
-    };
+    let StackBackend::GoInspired(manager) = &backend;
+    let manager = manager.clone();
     let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
     let worker_backend = backend.clone();
     thread::spawn(move || -> Result<(), String> {
@@ -93,8 +85,7 @@ fn routine_stack_migration_reuses_the_receiving_workers_go_cache()
 }
 
 #[test]
-fn production_constructor_creates_routines_on_go_inspired_backend()
--> Result<(), Box<dyn Error>> {
+fn production_constructor_creates_routines_on_go_inspired_backend() -> Result<(), Box<dyn Error>> {
     let backend = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let StackBackend::GoInspired(manager) = &backend;
     let manager = manager.clone();
