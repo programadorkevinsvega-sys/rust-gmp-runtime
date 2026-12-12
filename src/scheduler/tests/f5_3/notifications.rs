@@ -86,7 +86,6 @@ fn shutdown_releases_a_blocked_scheduler_pump() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-
 fn wait_until_workers_parked(
     scheduler: &super::super::super::Scheduler,
     timeout: std::time::Duration,
@@ -95,17 +94,13 @@ fn wait_until_workers_parked(
     let deadline = std::time::Instant::now() + timeout;
     loop {
         let snapshot = scheduler.metrics_snapshot()?;
-        if snapshot.workers.parked == expected_workers
-            && snapshot.queues.total == 0
-        {
+        if snapshot.workers.parked == expected_workers && snapshot.queues.total == 0 {
             return Ok(());
         }
         if std::time::Instant::now() >= deadline {
             return Err(format!(
                 "worker pool did not return to idle: parked={} expected={} queued={}",
-                snapshot.workers.parked,
-                expected_workers,
-                snapshot.queues.total
+                snapshot.workers.parked, expected_workers, snapshot.queues.total
             )
             .into());
         }
