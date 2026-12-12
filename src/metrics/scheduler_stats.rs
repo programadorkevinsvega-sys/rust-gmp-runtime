@@ -12,7 +12,6 @@ pub use types::{
 
 #[derive(Debug, Default)]
 pub(crate) struct SchedulerStats {
-    local: AtomicU64,
     injection: AtomicU64,
     global: AtomicU64,
     continuations: AtomicU64,
@@ -24,7 +23,6 @@ pub(crate) struct SchedulerStats {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum QueueSource {
-    Local,
     Injection,
     Global,
     Continuation,
@@ -40,7 +38,6 @@ impl SchedulerStats {
 
     pub(crate) fn selected(&self, source: QueueSource) {
         let counter = match source {
-            QueueSource::Local => &self.local,
             QueueSource::Injection => &self.injection,
             QueueSource::Global => &self.global,
             QueueSource::Continuation => &self.continuations,
@@ -67,7 +64,9 @@ impl SchedulerStats {
         let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         (
             QueueSourceCounts {
-                local: load(&self.local),
+                // Kept as a zero-valued compatibility field: Processor-local
+                // queues are not a Scheduler worker-selection source.
+                local: 0,
                 injection: load(&self.injection),
                 global: load(&self.global),
                 stealing: 0,
