@@ -1,13 +1,6 @@
-use std::sync::Arc;
-
-use super::super::WorkerInjector;
-use super::super::control::WorkerControl;
-use super::super::dispatch::WorkerWakeSignal;
-use super::super::runqueue::{SOURCE_BATCH_SIZE, StealableQueue, WorkerRunQueue};
-use super::MachineWorkerWorkSource;
 use crate::machine::identity::MachineId;
-use crate::machine::{MachineError, WorkerQueueSource};
-use crate::queue::WorkItem;
+
+const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 
 #[path = "selection/owner.rs"]
 mod owner;
@@ -15,10 +8,10 @@ use owner::pop_owner_and_offer;
 
 #[path = "selection/notifications.rs"]
 mod notifications;
+mod next_task;
 
 pub(in crate::machine) use notifications::notify_peer_stealers;
-
-const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
+pub(super) use next_task::take_next_task;
 
 pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
@@ -48,158 +41,4 @@ impl WorkerSelectionState {
     }
 }
 
-pub(super) fn take_next_task(
-    state: &mut WorkerSelectionState,
-    local: &mut WorkerRunQueue,
-    injector: &WorkerInjector,
-    work_source: Option<&dyn MachineWorkerWorkSource>,
-    stealers: &[Arc<StealableQueue>],
-    control: &WorkerControl,
-    wake_signals: &[WorkerWakeSignal],
-) -> Result<Option<WorkItem>, MachineError> {
-    if state.stopping {
-        local.reclaim_stealable();
-        control.record_runqueue_depth(local.depth());
-    }
-    if let Some(task) = pop_owner_and_offer(
-        state,
-        local,
-        control,
-        wake_signals,
-        !state.stopping,
-        work_source.is_some() && !state.stopping,
-    )? {
-        return Ok(Some(task));
-    }
-    if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty()
-    {
-        return Ok(None);
-    }
 
-    let injector_quota = if state.stopping {
-        SOURCE_BATCH_SIZE
-    } else if let Some(source) = work_source {
-        source.reserve_worker_batch(state.worker_id, SOURCE_BATCH_SIZE)?
-    } else {
-        SOURCE_BATCH_SIZE
-    };
-    if injector_quota > 0 {
-        let drained = injector.drain(local, injector_quota);
-        if let Some(source) = work_source.filter(|_| !state.stopping) {
-            source.finish_worker_batch(state.worker_id, injector_quota, drained, drained)?;
-        }
-        if drained > 0 {
-            control.record_injector_batch();
-            control.record_runqueue_depth(local.depth());
-            if let Some(task) = pop_owner_and_offer(
-                state,
-                local,
-                control,
-                wake_signals,
-                !state.stopping,
-                work_source.is_some() && !state.stopping,
-            )? {
-                return Ok(Some(task));
-            }
-            if !state.stopping
-                && work_source.is_some()
-                && state.retry_steal
-                && !local.is_stealable_empty()
-            {
-                return Ok(None);
-            }
-        }
-    }
-
-    if let Some(source) = work_source {
-        source.prepare_selection(state.worker_id)?;
-        let source_count = WorkerQueueSource::ALL.len();
-        let source_start = state.source_cursor % source_count;
-        for offset in 0..source_count {
-            let source_index = (source_start + offset) % source_count;
-            let queue_source = WorkerQueueSource::ALL[source_index];
-            state.source_cursor = (source_index + 1) % source_count;
-            let filled = source.fill_runqueue(
-                state.worker_id,
-                queue_source,
-                &mut local.local,
-                SOURCE_BATCH_SIZE,
-            )?;
-            if filled > 0 {
-                control.record_runqueue_depth(local.depth());
-                if let Some(task) = pop_owner_and_offer(
-                    state,
-                    local,
-                    control,
-                    wake_signals,
-                    !state.stopping,
-                    work_source.is_some() && !state.stopping,
-                )? {
-                    return Ok(Some(task));
-                }
-                if !state.stopping
-                    && work_source.is_some()
-                    && state.retry_steal
-                    && !local.is_stealable_empty()
-                {
-                    return Ok(None);
-                }
-            }
-        }
-    }
-
-    let count = stealers.len();
-    if count == 0 {
-        return Ok(None);
-    }
-    for offset in 0..count {
-        let victim = (state.steal_cursor + offset) % count;
-        if victim == state.worker_id.index() {
-            continue;
-        }
-        control.record_steal_attempt();
-        if let Some((task, has_more, stolen_items)) = local.steal_batch(&stealers[victim]) {
-            control.record_steal_success();
-            control.record_stolen_work_items(stolen_items as u64);
-            control.record_runqueue_depth(local.depth());
-            state.steal_cursor = (victim + 1) % count;
-            state.retry_steal |= has_more;
-            if !has_more {
-                // Wake the owner when its published batch has been fully
-                // claimed so it can expose the next local batch to peers.
-                notifications::notify_worker(victim, wake_signals)?;
-            }
-            state.steal_retry_rounds = 0;
-            return Ok(Some(task));
-        }
-        control.record_steal_failure();
-    }
-
-    state.steal_cursor = (state.steal_cursor + 1) % count;
-    if !local.is_stealable_empty()
-        && state.retry_steal
-        && state.steal_retry_rounds < stealers.len().saturating_mul(STEAL_RETRY_ROUNDS_PER_WORKER)
-    {
-        // Keep the batch visible across several self-wake cycles. Peer workers
-        // are notified before this point; one failed probe is not evidence that
-        // they had a scheduling opportunity to claim the published work.
-        state.steal_retry_rounds += 1;
-        return Ok(None);
-    }
-
-    state.retry_steal = false;
-    state.steal_retry_rounds = 0;
-    local.reclaim_stealable();
-    control.record_runqueue_depth(local.depth());
-    if let Some(task) = pop_owner_and_offer(
-        state,
-        local,
-        control,
-        wake_signals,
-        !state.stopping,
-        work_source.is_some() && !state.stopping,
-    )? {
-        return Ok(Some(task));
-    }
-    Ok(None)
-}
