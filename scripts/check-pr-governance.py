@@ -182,7 +182,7 @@ def main() -> None:
     # from a deleted source file are evaluated through its validated replacement
     # mapping above, rather than being mistaken for a removed assertion.
     gate_patterns = re.compile(
-        r"^\s*(?:#\[(?:test|tokio::test|bench)\\]|"
+        r"^\s*(?:#\[(?:test|tokio::test|bench)\]|"
         r"(?:cargo\s+(?:test|bench)|nextest|pytest)\b|"
         r"(?:continue-on-error:\s*true|if:\s*false|--skip\b|--ignored\b|ignore\s*=\s*true)|"
         r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions))",
