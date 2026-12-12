@@ -12,7 +12,7 @@ mod allocator;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig, StackManager};
+use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackConfig, StackManager};
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 10_000;
@@ -112,8 +112,6 @@ fn process_rss_bytes() -> Result<u64, Box<dyn Error>> {
 }
 fn production_metrics(stacks: &StackManager) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
     let backend = stacks.production_backend()?;
-    match backend {
-        StackBackend::GoInspired(manager) => Ok(manager.metrics()?),
-        StackBackend::Fixed(_) => Err("expected Go-inspired production backend".into()),
-    }
+    let rust_gmp_runtime::stack::StackBackend::GoInspired(manager) = backend;
+    Ok(manager.metrics()?)
 }
