@@ -11,7 +11,10 @@ fn public_lease_layout_preserves_guard_and_page_aligned_usable_region() -> Resul
     assert_eq!(bounds.guard_end - bounds.guard_start, manager.page_size());
     assert_eq!(bounds.usable_end - bounds.usable_start, stack.usable_size());
     assert_eq!(stack.usable_size() % manager.page_size(), 0);
-    assert_eq!(\n        stack.reserved_size(),\n        manager.page_size() + stack.usable_size()\n    );
+    assert_eq!(
+        stack.reserved_size(),
+        manager.page_size() + stack.usable_size()
+    );
     assert!(bounds.guard_start < bounds.usable_start);
     assert!(bounds.usable_start < bounds.usable_end);
     Ok(())
