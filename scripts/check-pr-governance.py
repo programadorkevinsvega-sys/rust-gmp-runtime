@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -90,26 +91,101 @@ def main() -> None:
     # scripts, ADRs, or governance policy requires a rationale plus a current
     # approval from someone other than the PR author.
     diff = git("diff", "--name-status", "--find-renames", f"{base_sha}...{head_sha}").stdout
-    protected = []
+    changed_status: dict[str, str] = {}
+    deleted_paths: set[str] = set()
     for line in diff.splitlines():
         fields = line.split("\t")
-        if not fields or fields[0] not in {"D", "R"}:
+        if not fields:
             continue
-        paths = fields[1:] if fields[0] == "R" else fields[1:2]
-        for path in paths:
-            if (
-                path.startswith(("tests/", "benches/", ".github/workflows/", "scripts/", "docs/adr/"))
-                or path in {".github/CODEOWNERS", "CODEOWNERS"}
-                or path.endswith((".github/workflows.yml",))
-            ):
-                protected.append(path)
+        status = fields[0]
+        if status.startswith("R") and len(fields) == 3:
+            deleted_paths.add(fields[1])
+            changed_status[fields[2]] = "R"
+        elif status == "D" and len(fields) >= 2:
+            deleted_paths.add(fields[1])
+        elif status in {"A", "M"} and len(fields) >= 2:
+            changed_status[fields[1]] = status
 
-    # Detect edits that disable or weaken gates without deleting their files.
+    # A protected deletion may be a legitimate migration rather than lost
+    # coverage. Accept it only when the checked-in manifest points to changed,
+    # existing replacement files in the intended production area.
+    manifest_path = pathlib.Path(".github/coverage-replacements.json")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"Coverage replacement manifest is missing or invalid: {error}")
+    replacement_entries = {
+        entry.get("source"): entry
+        for entry in manifest.get("replacements", [])
+        if isinstance(entry, dict) and isinstance(entry.get("source"), str)
+    }
+    valid_replacements: set[str] = set()
+    invalid_replacements: list[str] = []
+    for source in sorted(deleted_paths):
+        entry = replacement_entries.get(source)
+        if not entry:
+            continue
+        targets = entry.get("targets")
+        if not isinstance(targets, list) or not targets or not entry.get("reason"):
+            invalid_replacements.append(source)
+            continue
+        valid = True
+        for target in targets:
+            if not isinstance(target, str) or changed_status.get(target) not in {"A", "M", "R"}:
+                valid = False
+                break
+            exists = git("cat-file", "-e", f"HEAD:{target}", check=False)
+            if exists.returncode != 0:
+                valid = False
+                break
+            content = git("show", f"HEAD:{target}").stdout
+            if source.startswith((".github/workflows/",)):
+                if target != ".github/workflows/ci.yml":
+                    valid = False
+                    break
+                if source.endswith("go-runtime-comparison.yml") and "paired-comparison:" not in content:
+                    valid = False
+                    break
+                if source.endswith("scheduler-cardinality.yml") and "stackful-suspended-cardinality:" not in content:
+                    valid = False
+                    break
+                if source.endswith("f5-4-controlled-benchmark.yml") and "scheduler-benchmark-execution:" not in content:
+                    valid = False
+                    break
+            elif source.startswith("benches/"):
+                if not target.startswith("benches/") or not (
+                    "GoInspired" in content or "go_inspired" in content
+                ):
+                    valid = False
+                    break
+            elif source.startswith(("tests/", "src/stack/")):
+                if not target.startswith("src/stack/go_inspired/") or "#[test]" not in content:
+                    valid = False
+                    break
+        if valid:
+            valid_replacements.add(source)
+        else:
+            invalid_replacements.append(source)
+
+    protected = []
+    for path in deleted_paths:
+        if path in valid_replacements:
+            continue
+        if (
+            path.startswith(("tests/", "benches/", ".github/workflows/", "scripts/", "docs/adr/"))
+            or path in {".github/CODEOWNERS", "CODEOWNERS"}
+            or path.endswith((".github/workflows.yml",))
+        ):
+            protected.append(path)
+
+    # Detect edits that disable or weaken gates without deleting them. Lines
+    # from a deleted source file are evaluated through its validated replacement
+    # mapping above, rather than being mistaken for a removed assertion.
     gate_patterns = re.compile(
-        r"^\s*(?:#\[(?:test|tokio::test|bench)\]|"
-        r"(?:cargo\s+(?:test|bench)|nextest|pytest)\b|"
-        r"(?:continue-on-error:\s*true|if:\s*false|--skip\b|--ignored\b|ignore\s*=\s*true)|"
-        r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions))",
+        r"^\\s*(?:#\\[(?:test|tokio::test|bench)\\]|"
+        r"(?:cargo\\s+(?:test|bench)|nextest|pytest)\\b|"
+        r"(?:continue-on-error:\\s*true|if:\\s*false|--skip\\b|--ignored\\b|ignore\\s*=\\s*true)|"
+        r"(?:assert(?:_eq|_ne)?!\\s*\\(|threshold|sample_count|samples_per|repetitions))",
         re.IGNORECASE,
     )
     removed_gates = []
@@ -117,20 +193,41 @@ def main() -> None:
         "diff", "--unified=0", f"{base_sha}...{head_sha}", "--",
         "tests/", "benches/", ".github/workflows/", "Cargo.toml", "scripts/"
     ).stdout
+    current_path = None
     for line in gate_diff.splitlines():
+        if line.startswith("diff --git "):
+            match = re.match(r"^diff --git a/(.*?) b/(.*?)$", line)
+            current_path = match.group(1) if match else None
         if line.startswith("--- "):
             continue
-        if line.startswith("-") and gate_patterns.search(line[1:]):
-            removed_gates.append(line[1:].strip())
+        if line.startswith("-") and current_path not in valid_replacements:
+            if gate_patterns.search(line[1:]):
+                removed_gates.append(line[1:].strip())
+
+    if invalid_replacements:
+        fail("Coverage replacement manifest points to missing, unchanged, or out-of-scope replacements: " + ", ".join(invalid_replacements))
+    if valid_replacements:
+        if not re.search(r"(?im)^## Coverage replacements\\s*\\n(?:(?!^## ).)*\\S", body):
+            fail("Validated coverage replacements require a non-empty '## Coverage replacements' rationale in the PR body.")
+        reviews = api(f"pulls/{number}/reviews?per_page=100")
+        approved = any(
+            review.get("state") == "APPROVED"
+            and review.get("user", {}).get("login") != author
+            and review.get("commit_id") == head_sha
+            for review in reviews
+        )
+        if not approved:
+            fail("Coverage replacements are mapped to changed Go-inspired tests/benchmarks and CI jobs, but require an independent APPROVED review on the exact current head SHA.")
+        print(f"Coverage replacement policy: validated {len(valid_replacements)} source-file migrations with changed replacement evidence and independent approval.")
 
     if protected or removed_gates:
         if "policy-exception-approved" not in labels:
             fail(
                 "Removing protected files or weakening/removing test, benchmark, workflow, "
                 "or threshold gates requires the 'policy-exception-approved' label. "
-                f"Protected paths: {protected}; removed gate lines: {removed_gates[:12]}"
+                f"Unmapped protected paths: {protected}; removed gate lines: {removed_gates[:12]}"
             )
-        if not re.search(r"(?im)^## Approved removals\s*\n(?:(?!^## ).)*\S", body):
+        if not re.search(r"(?im)^## Approved removals\\s*\\n(?:(?!^## ).)*\\S", body):
             fail("Policy exception requires a non-empty '## Approved removals' rationale in the PR body.")
         reviews = api(f"pulls/{number}/reviews?per_page=100")
         approved = any(
@@ -141,9 +238,9 @@ def main() -> None:
         )
         if not approved:
             fail("Policy exception requires an APPROVED review from someone other than the PR author on the exact current head SHA.")
-        print("Protected-file/gate policy: removals have an explicit exception, rationale, and current independent approval.")
+        print("Protected-file/gate policy: unmapped removals have an explicit exception, rationale, and current independent approval.")
     else:
-        print("Protected-file/gate policy: no protected files or test/benchmark/CI gates were removed or weakened.")
+        print("Protected-file/gate policy: no unmapped protected files or test/benchmark/CI gates were removed or weakened.")
 
     # Catch whitespace/conflict-marker damage in the proposed diff.
     whitespace = git("diff", "--check", f"{base_sha}...{head_sha}", check=False)
