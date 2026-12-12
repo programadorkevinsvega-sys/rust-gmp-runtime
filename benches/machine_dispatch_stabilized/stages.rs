@@ -44,9 +44,9 @@ pub(super) fn measure_components(stack_backend: &StackBackend) -> Result<(), Box
                 item.take_completion_handle()
                     .ok_or("scheduler benchmark completion handle missing")?,
             );
-            scheduler.submit(item).map_err(|rejected| {
-                std::io::Error::other(rejected.error().to_string())
-            })?;
+            scheduler
+                .submit(item)
+                .map_err(|rejected| std::io::Error::other(rejected.error().to_string()))?;
         }
         for completion in completions {
             completion.join()?;

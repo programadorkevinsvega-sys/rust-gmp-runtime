@@ -95,7 +95,10 @@ fn prepare_routines(
 ) -> Result<Vec<Routine>, Box<dyn Error>> {
     let mut routines = Vec::with_capacity(count);
     for _ in 0..count {
-        routines.push(Routine::new_production(stack_backend, RoutineMetadata::new())?);
+        routines.push(Routine::new_production(
+            stack_backend,
+            RoutineMetadata::new(),
+        )?);
     }
     Ok(routines)
 }
