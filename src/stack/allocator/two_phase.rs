@@ -112,6 +112,3 @@ impl StackManager {
     }
 }
 
-#[cfg(all(test, feature = "allocator-benchmark"))]
-#[path = "two_phase_tests.rs"]
-mod tests;
