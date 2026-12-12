@@ -95,3 +95,18 @@ Referencia normativa: [SPEC Parte XXIII](./SPEC.md),
 - **Pendiente:** CI del HEAD actual, auditoría del artifact y comparación medida
   contra la referencia histórica superior a 1 millón de operaciones/s. No se
   declara preservado ese rendimiento hasta medirlo en condiciones equivalentes.
+
+
+## Roadmap modular (planificado; no implementado)
+
+Se añadió a [PHASES.md](./PHASES.md) el objetivo de workspace con cuatro crates independientes:
+`core-runtime`, `actors`, `web` y `cloud`. El grafo permite únicamente
+`actors -> core-runtime`, `web -> core-runtime` y
+`cloud -> core-runtime`, con `cloud/actors` como dependencia opcional.
+Se especifican APIs síncronas, cero crates externos, fases A/W/C/M/X,
+matriz de combinaciones, pruebas de panic/Drop y benchmarks.
+
+**Importante:** esta actualización es planificación arquitectónica. No afirma
+que los crates/API/HTTP/OTP/RPC estén implementados ni cambia el estado de
+F6.1 o de las fases existentes. La extracción del paquete actual a
+`crates/core-runtime` queda condicionada a sus propias pruebas y CI.
