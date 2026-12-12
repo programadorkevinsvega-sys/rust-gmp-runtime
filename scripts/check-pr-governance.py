@@ -218,14 +218,14 @@ def main() -> None:
             added_gate_lines.append(line[1:].strip())
     def has_prepared_replacement(removed_line: str) -> bool:
         match = re.search(
-            r"\\bcargo\\s+(bench|test)\\b.*?--(bench|test)\\s+([A-Za-z0-9_-]+)",
+            r"\bcargo\s+(bench|test)\b.*?--(bench|test)\s+([A-Za-z0-9_-]+)",
             removed_line,
         )
         if not match or match.group(1) != match.group(2):
             return False
         kind, _, target = match.groups()
         pattern = re.compile(
-            rf"\\brun-prepared\\.py\\s+{kind}\\b.*?--{kind}\\s+{re.escape(target)}\\b"
+            rf"\brun-prepared\.py\s+{kind}\b.*?--{kind}\s+{re.escape(target)}\b"
         )
         return any(pattern.search(added) for added in added_gate_lines)
 
