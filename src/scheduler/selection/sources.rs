@@ -5,7 +5,7 @@ use crate::queue::WorkItem;
 use super::super::{SchedulerError, SchedulerShared};
 
 impl SchedulerShared {
-    pub(super) fn take_worker_queue_item(
+    pub(in crate::scheduler) fn take_worker_queue_item(
         &self,
         machine_id: MachineId,
         source: WorkerQueueSource,
