@@ -211,15 +211,36 @@ def main() -> None:
         "tests/", "benches/", ".github/workflows/", "Cargo.toml", "scripts/"
     ).stdout
     current_path = None
-    for line in gate_diff.splitlines():
+    added_gate_lines = []
+    diff_lines = gate_diff.splitlines()
+    for line in diff_lines:
+        if line.startswith("+") and not line.startswith("+++ "):
+            added_gate_lines.append(line[1:].strip())
+    def has_prepared_replacement(removed_line: str) -> bool:
+        match = re.search(
+            r"\\bcargo\\s+(bench|test)\\b.*?--(bench|test)\\s+([A-Za-z0-9_-]+)",
+            removed_line,
+        )
+        if not match or match.group(1) != match.group(2):
+            return False
+        kind, _, target = match.groups()
+        pattern = re.compile(
+            rf"\\brun-prepared\\.py\\s+{kind}\\b.*?--{kind}\\s+{re.escape(target)}\\b"
+        )
+        return any(pattern.search(added) for added in added_gate_lines)
+
+    for line in diff_lines:
         if line.startswith("diff --git "):
             match = re.match(r"^diff --git a/(.*?) b/(.*?)$", line)
             current_path = match.group(1) if match else None
         if line.startswith("--- "):
             continue
         if line.startswith("-") and current_path not in valid_replacements:
-            if gate_patterns.search(line[1:]):
-                removed_gates.append(line[1:].strip())
+            removed_line = line[1:]
+            if current_path and current_path.startswith(".github/workflows/") and has_prepared_replacement(removed_line):
+                continue
+            if gate_patterns.search(removed_line):
+                removed_gates.append(removed_line.strip())
 
     if invalid_replacements:
         fail("Coverage replacement manifest points to missing, unchanged, or out-of-scope replacements: " + ", ".join(invalid_replacements))
