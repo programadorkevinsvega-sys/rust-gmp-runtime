@@ -182,10 +182,10 @@ def main() -> None:
     # from a deleted source file are evaluated through its validated replacement
     # mapping above, rather than being mistaken for a removed assertion.
     gate_patterns = re.compile(
-        r"^\\s*(?:#\\[(?:test|tokio::test|bench)\\]|"
-        r"(?:cargo\\s+(?:test|bench)|nextest|pytest)\\b|"
-        r"(?:continue-on-error:\\s*true|if:\\s*false|--skip\\b|--ignored\\b|ignore\\s*=\\s*true)|"
-        r"(?:assert(?:_eq|_ne)?!\\s*\\(|threshold|sample_count|samples_per|repetitions))",
+        r"^\s*(?:#\[(?:test|tokio::test|bench)\\]|"
+        r"(?:cargo\s+(?:test|bench)|nextest|pytest)\b|"
+        r"(?:continue-on-error:\s*true|if:\s*false|--skip\b|--ignored\b|ignore\s*=\s*true)|"
+        r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions))",
         re.IGNORECASE,
     )
     removed_gates = []
@@ -207,7 +207,7 @@ def main() -> None:
     if invalid_replacements:
         fail("Coverage replacement manifest points to missing, unchanged, or out-of-scope replacements: " + ", ".join(invalid_replacements))
     if valid_replacements:
-        if not re.search(r"(?im)^## Coverage replacements\\s*\\n(?:(?!^## ).)*\\S", body):
+        if not re.search(r"(?im)^## Coverage replacements\s*\n(?:(?!^## ).)*\\S", body):
             fail("Validated coverage replacements require a non-empty '## Coverage replacements' rationale in the PR body.")
         reviews = api(f"pulls/{number}/reviews?per_page=100")
         approved = any(
@@ -227,7 +227,7 @@ def main() -> None:
                 "or threshold gates requires the 'policy-exception-approved' label. "
                 f"Unmapped protected paths: {protected}; removed gate lines: {removed_gates[:12]}"
             )
-        if not re.search(r"(?im)^## Approved removals\\s*\\n(?:(?!^## ).)*\\S", body):
+        if not re.search(r"(?im)^## Approved removals\s*\n(?:(?!^## ).)*\\S", body):
             fail("Policy exception requires a non-empty '## Approved removals' rationale in the PR body.")
         reviews = api(f"pulls/{number}/reviews?per_page=100")
         approved = any(
