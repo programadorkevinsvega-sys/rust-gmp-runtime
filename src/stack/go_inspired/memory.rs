@@ -14,10 +14,17 @@ pub(super) struct SpanMapping {
     metrics: Arc<AtomicMetrics>,
     instrumented: bool,
     #[cfg(test)]
+    fail_protect: AtomicBool,
+    #[cfg(test)]
     fail_release: AtomicBool,
 }
 
 impl SpanMapping {
+    #[cfg(test)]
+    pub(super) fn fail_next_protection_for_test(&self) {
+        self.fail_protect.store(true, Ordering::SeqCst);
+    }
+
     #[cfg(test)]
     pub(super) fn fail_next_release_for_test(&self) {
         self.fail_release.store(true, Ordering::SeqCst);
@@ -45,6 +52,8 @@ impl SpanMapping {
             length,
             metrics,
             instrumented,
+            #[cfg(test)]
+            fail_protect: AtomicBool::new(false),
             #[cfg(test)]
             fail_release: AtomicBool::new(false),
         })
@@ -85,6 +94,22 @@ impl SpanMapping {
             return Err(StackError::SizeOverflow);
         }
         let started = self.instrumented.then(Instant::now);
+        #[cfg(test)]
+        let result = if self.fail_protect.swap(false, Ordering::SeqCst) {
+            Err(StackError::SystemCall {
+                operation: "mprotect(Go-inspired stack slot)",
+                source: std::io::Error::other("injected test failure"),
+            })
+        } else {
+            memory::protect_range(
+                start,
+                usable_size,
+                Access::ReadWrite,
+                "mprotect(Go-inspired stack slot)",
+            )
+            .map_err(crate::stack::protection::dispatch::map_error)
+        };
+        #[cfg(not(test))]
         let result = memory::protect_range(
             start,
             usable_size,
