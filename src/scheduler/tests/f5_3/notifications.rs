@@ -40,19 +40,19 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
         return Err("blocking pump lost the global publication wake-up".into());
     }
 
-    let processor = scheduler
+    let ingress_owner = scheduler
         .processor_ids()
         .next()
-        .ok_or("processor missing")?;
+        .ok_or("worker ingress owner missing")?;
     let third_signal = executed_tx.clone();
     let third = WorkItem::new(published(&stacks)?, move || {
         assert!(third_signal.send(3).is_ok());
     });
-    scheduler.enqueue_local(processor, third)?;
+    scheduler.enqueue_local(ingress_owner, third)?;
     if executed_rx.recv_timeout(Duration::from_secs(5)) != Ok(3) {
         drop(scheduler.shutdown());
         drop(runner.join());
-        return Err("blocking pump lost the local publication wake-up".into());
+        return Err("blocking pump lost the worker-ingress publication wake-up".into());
     }
 
     scheduler.shutdown()?;
@@ -63,9 +63,9 @@ fn blocking_pump_observes_publications_without_lost_wakeups() -> Result<(), Box<
     assert_eq!(snapshot.dispatches.completed, 3);
     assert_eq!(snapshot.workers.wake_transitions, 3);
     assert_eq!(snapshot.workers.completed_dispatches, 3);
-    assert_eq!(snapshot.selected.injection, 1);
+    assert_eq!(snapshot.selected.injection, 2);
     assert_eq!(snapshot.selected.global, 1);
-    assert_eq!(snapshot.selected.local, 1);
+    assert_eq!(snapshot.selected.local, 0);
     assert_eq!(snapshot.selected.stealing, snapshot.steals.successful);
     assert_eq!(snapshot.queues.total, 0);
     Ok(())
