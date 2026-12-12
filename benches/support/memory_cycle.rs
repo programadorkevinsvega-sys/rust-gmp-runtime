@@ -159,15 +159,21 @@ pub(super) fn run_cycle(
         "vma_cycle_comparison=baseline_unavailable".to_owned()
     };
     let rss_growth = memory_cycle_validation::growth(
-        previous_post_purge.as_ref().and_then(|memory| memory.rss_kib),
+        previous_post_purge
+            .as_ref()
+            .and_then(|memory| memory.rss_kib),
         mem_after_libc.rss_kib,
     );
     let pss_growth = memory_cycle_validation::growth(
-        previous_post_purge.as_ref().and_then(|memory| memory.pss_kib),
+        previous_post_purge
+            .as_ref()
+            .and_then(|memory| memory.pss_kib),
         mem_after_libc.pss_kib,
     );
     let vmsize_growth = memory_cycle_validation::growth(
-        previous_post_purge.as_ref().and_then(|memory| memory.virtual_kib),
+        previous_post_purge
+            .as_ref()
+            .and_then(|memory| memory.virtual_kib),
         mem_after_libc.virtual_kib,
     );
     memory_cycle_validation::ensure_post_warmup_growth(

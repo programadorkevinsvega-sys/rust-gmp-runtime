@@ -16,7 +16,7 @@ const SAMPLES: usize = 3;
 const CARDINALITIES: [usize; 5] = [1_000, 10_000, 100_000, 500_000, 1_000_000];
 const STACK_BYTES: usize = 16 * 1024;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let manager = Arc::new(GoInspiredStackManager::with_options(
         StackConfig::new(STACK_BYTES)?,
         GoInspiredOptions::default().with_slots_per_span(1_024),
