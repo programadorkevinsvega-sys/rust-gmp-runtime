@@ -36,9 +36,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
         let release_worker = Arc::clone(&release);
         let entered_worker = entered_tx.clone();
         let mut blocker = WorkItem::new(super::published(&stacks)?, move || {
-            entered_worker
-                .send(())
-                .expect("worker entry receiver remains connected");
+            drop(entered_worker.send(()));
             while !release_worker.load(Ordering::Acquire) {
                 std::thread::yield_now();
             }

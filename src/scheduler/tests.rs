@@ -78,7 +78,7 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     let (executed_tx, executed_rx) = std::sync::mpsc::sync_channel(1);
     let mut item = WorkItem::new(routine.clone(), move || {
         observed.fetch_add(1, Ordering::SeqCst);
-        executed_tx.send(()).expect("execution receiver remains connected");
+        drop(executed_tx.send(()));
     });
     let completion = item
         .take_completion_handle()
@@ -101,7 +101,7 @@ fn scheduler_global_queue_dispatches_without_manual_pump() -> Result<(), Box<dyn
     let routine = published(&stacks)?;
     let (executed_tx, executed_rx) = std::sync::mpsc::sync_channel(1);
     let mut item = WorkItem::new(routine.clone(), move || {
-        let _ = executed_tx.send(());
+        drop(executed_tx.send(()));
     });
     let completion = item
         .take_completion_handle()
@@ -135,9 +135,7 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
     let mut item = WorkItem::new(routine.clone(), move || {
         for _ in 0..4 {
             let iteration = observed.fetch_add(1, Ordering::SeqCst) + 1;
-            progress_tx
-                .send(iteration)
-                .expect("progress receiver remains connected while the routine runs");
+            drop(progress_tx.send(iteration));
             if iteration < 4 {
                 if let Err(error) = ExecutionPermit::yield_current() {
                     match observed_yield_errors.lock() {

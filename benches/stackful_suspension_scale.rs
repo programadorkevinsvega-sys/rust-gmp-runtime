@@ -2,10 +2,6 @@
 use std::error::Error;
 use std::time::Instant;
 
-#[expect(
-    dead_code,
-    reason = "support module is shared by benchmark targets with different measurement paths"
-)]
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]

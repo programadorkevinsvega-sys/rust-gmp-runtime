@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(ResumeSample {
-                    worker: worker.clone(),
+                    worker,
                     latency_ns: resume_started.elapsed().as_nanos(),
                     allocation_calls: migration_allocator::ALLOCATION_CALLS
                         .load(Ordering::Relaxed)
@@ -118,7 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut distribution = HashMap::new();
     for id in ids.iter() {
-        *distribution.entry(id.clone()).or_insert(0usize) += 1;
+        *distribution.entry(*id).or_insert(0usize) += 1;
     }
     let transitions = ids.windows(2).filter(|pair| pair[0] != pair[1]).count();
     let same_worker = YIELDS.saturating_sub(transitions);

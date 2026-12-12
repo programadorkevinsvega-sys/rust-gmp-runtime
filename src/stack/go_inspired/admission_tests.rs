@@ -274,7 +274,7 @@ fn vma_preflight_component_costs() -> Result<(), Box<dyn std::error::Error>> {
     );
     let maps = fs::read_to_string("/proc/self/maps")?;
     vma_report("procfs_read_maps", VMA_COMPONENT_SAMPLES, || {
-        let _ = fs::read_to_string("/proc/self/maps")?;
+        std::hint::black_box(fs::read_to_string("/proc/self/maps")?);
         Ok(())
     })?;
     vma_report("parse_maps_snapshot", VMA_COMPONENT_SAMPLES, || {
