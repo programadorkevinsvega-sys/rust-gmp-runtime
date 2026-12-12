@@ -2,15 +2,15 @@ use crate::machine::identity::MachineId;
 
 const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 
-#[path = "selection/owner.rs"]
-mod owner;
-#[path = "selection/notifications.rs"]
-mod notifications;
 #[path = "selection/next_task.rs"]
 mod next_task;
+#[path = "selection/notifications.rs"]
+mod notifications;
+#[path = "selection/owner.rs"]
+mod owner;
 
-pub(in crate::machine) use notifications::notify_peer_stealers;
 pub(super) use next_task::take_next_task;
+pub(in crate::machine) use notifications::notify_peer_stealers;
 
 pub(super) struct WorkerSelectionState {
     worker_id: MachineId,
@@ -39,5 +39,3 @@ impl WorkerSelectionState {
         self.stopping = stopping;
     }
 }
-
-
