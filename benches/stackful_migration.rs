@@ -51,10 +51,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             .push(std::thread::current().id());
 
         for _ in 0..YIELDS {
-            let allocations_before =
-                migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
-            let bytes_before =
-                migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
+            let allocations_before = migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
+            let bytes_before = migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
             let reallocations_before =
                 migration_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
             let resume_started = Instant::now();
@@ -109,22 +107,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .lock()
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     if ids.len() != YIELDS + 1 {
-        return Err(format!(
-            "worker observations {}, expected {}",
-            ids.len(),
-            YIELDS + 1
-        )
-        .into());
+        return Err(format!("worker observations {}, expected {}", ids.len(), YIELDS + 1).into());
     }
     let samples = samples
         .lock()
         .map_err(|error| std::io::Error::other(error.to_string()))?;
     if samples.len() != YIELDS {
-        return Err(format!(
-            "resume observations {}, expected {YIELDS}",
-            samples.len()
-        )
-        .into());
+        return Err(format!("resume observations {}, expected {YIELDS}", samples.len()).into());
     }
 
     let mut distribution = HashMap::new();
@@ -155,19 +144,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let migration_reallocs: usize = samples
         .iter()
         .enumerate()
-        .filter_map(|(index, sample)| {
-            is_migration(index, sample).then_some(sample.reallocations)
-        })
+        .filter_map(|(index, sample)| is_migration(index, sample).then_some(sample.reallocations))
         .sum();
     let mut migration_latency: Vec<u128> = samples
         .iter()
         .enumerate()
-        .filter_map(|(index, sample)| {
-            is_migration(index, sample).then_some(sample.latency_ns)
-        })
+        .filter_map(|(index, sample)| is_migration(index, sample).then_some(sample.latency_ns))
         .collect();
-    let mut resume_latency: Vec<u128> =
-        samples.iter().map(|sample| sample.latency_ns).collect();
+    let mut resume_latency: Vec<u128> = samples.iter().map(|sample| sample.latency_ns).collect();
     resume_latency.sort_unstable();
     migration_latency.sort_unstable();
 
