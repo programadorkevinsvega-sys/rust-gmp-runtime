@@ -1,16 +1,16 @@
 //! Three independent production stackful lifecycle cycles with per-VMA snapshots.
 use std::error::Error;
 
+#[path = "support/memory_cycle.rs"]
+mod memory_cycle;
+#[path = "support/memory_watchdog.rs"]
+mod memory_watchdog;
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]
 mod stack_idle;
 #[path = "support/vma_snapshot.rs"]
 mod vma_snapshot;
-#[path = "support/memory_cycle.rs"]
-mod memory_cycle;
-#[path = "support/memory_watchdog.rs"]
-mod memory_watchdog;
 
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend, StackConfig};
 
