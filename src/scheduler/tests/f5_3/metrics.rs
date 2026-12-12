@@ -42,7 +42,11 @@ fn metrics_report_worker_owned_ingress_and_peer_steals() -> Result<(), Box<dyn E
     // not publication into Processor::LocalQueue.
     let mut completions = Vec::with_capacity(3);
     let mut local_item = WorkItem::new(published(&stacks)?, || {});
-    completions.push(local_item.take_completion_handle().ok_or("completion missing")?);
+    completions.push(
+        local_item
+            .take_completion_handle()
+            .ok_or("completion missing")?,
+    );
     scheduler.enqueue_local(ingress_owner, local_item)?;
 
     let mut injection_item = WorkItem::new(published(&stacks)?, || {});
@@ -54,7 +58,11 @@ fn metrics_report_worker_owned_ingress_and_peer_steals() -> Result<(), Box<dyn E
     scheduler.submit(injection_item)?;
 
     let mut global_item = WorkItem::new(published(&stacks)?, || {});
-    completions.push(global_item.take_completion_handle().ok_or("completion missing")?);
+    completions.push(
+        global_item
+            .take_completion_handle()
+            .ok_or("completion missing")?,
+    );
     scheduler.publish(global_item)?;
 
     let queued = scheduler.metrics_snapshot()?;
@@ -89,8 +97,14 @@ fn metrics_report_worker_owned_ingress_and_peer_steals() -> Result<(), Box<dyn E
         snapshot.selected.stealing - before.selected.stealing,
         snapshot.steals.successful - before.steals.successful
     );
-    assert_eq!(snapshot.dispatches.attempted - before.dispatches.attempted, 4);
-    assert_eq!(snapshot.dispatches.completed - before.dispatches.completed, 4);
+    assert_eq!(
+        snapshot.dispatches.attempted - before.dispatches.attempted,
+        4
+    );
+    assert_eq!(
+        snapshot.dispatches.completed - before.dispatches.completed,
+        4
+    );
     assert_eq!(snapshot.dispatches.failed, 0);
     assert_eq!(
         snapshot.dispatches_by_machine.iter().sum::<u64>()
@@ -137,9 +151,7 @@ fn wait_until_workers_parked(
         if Instant::now() >= deadline {
             return Err(format!(
                 "workers did not return to idle: parked={} expected={} queued={}",
-                snapshot.workers.parked,
-                expected_workers,
-                snapshot.queues.total
+                snapshot.workers.parked, expected_workers, snapshot.queues.total
             )
             .into());
         }
