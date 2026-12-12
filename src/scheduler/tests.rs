@@ -95,8 +95,6 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 }
 
 #[test]
-
-#[test]
 fn scheduler_global_queue_dispatches_without_manual_pump() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
