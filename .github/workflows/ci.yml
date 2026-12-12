@@ -1378,7 +1378,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
- scheduler-cardinality-gate:
+  scheduler-cardinality-gate:
     name: Verify all 45 cardinality samples
     needs: [scheduler-cardinality, changes, prepare-release]
     if: always() && needs.changes.outputs.code == 'true' && needs.prepare-release.result == 'success'

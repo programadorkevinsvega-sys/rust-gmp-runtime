@@ -61,4 +61,20 @@ if (( ${#files_to_check[@]} > 0 )); then
   done < <(printf '%s\0' "${files_to_check[@]}")
 fi
 
+exit "$fail"if (( ${#files_to_scan[@]} > 0 )) && grep -nHE '#!?\[allow\(' "${files_to_scan[@]}" 2>/dev/null \
+  | grep -v 'allow(unsafe_code)'; then
+  printf 'PROHIBIDO: #[allow] (usar #[expect] con motivo y ADR)\n' >&2
+  fail=1
+fi
+
+if (( ${#files_to_check[@]} > 0 )); then
+  while IFS= read -r -d '' file; do
+    lines="$(wc -l < "$file")"
+    if (( lines > 200 )); then
+      printf 'PROHIBIDO: %s tiene %s líneas; el máximo es 200\n' "$file" "$lines" >&2
+      fail=1
+    fi
+  done < <(printf '%s\0' "${files_to_check[@]}")
+fi
+
 exit "$fail"
