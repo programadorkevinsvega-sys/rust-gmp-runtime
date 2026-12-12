@@ -2,7 +2,7 @@
 use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{
@@ -39,6 +39,27 @@ fn report(stage: &str, values: &mut [u128]) {
         values.first().copied().unwrap_or(0),
         values.last().copied().unwrap_or(0),
     );
+}
+
+fn wait_for_state(
+    routine: &Routine,
+    expected: RoutineState,
+    timeout: Duration,
+) -> Result<(), Box<dyn Error>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if routine.state()? == expected {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "routine {} did not reach {expected:?} within {timeout:?}",
+                routine.id().get()
+            )
+            .into());
+        }
+        std::thread::yield_now();
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -85,34 +106,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             let completion = item
                 .take_completion_handle()
                 .ok_or("completion handle missing")?;
-            scheduler.submit(item)?;
 
-            let started = Instant::now();
-            if scheduler.run_until_idle(1)? != 1 {
-                return Err("initial dispatch did not suspend exactly one routine".into());
-            }
-            suspend_latencies.push(started.elapsed().as_nanos());
-            if routine.state()? != RoutineState::Waiting {
-                return Err(format!("routine {} did not enter Waiting", routine.id().get()).into());
-            }
+            let suspend_started = Instant::now();
+            scheduler.submit(item)?;
+            wait_for_state(&routine, RoutineState::Waiting, Duration::from_secs(5))?;
+            suspend_latencies.push(suspend_started.elapsed().as_nanos());
 
             let wake_started = Instant::now();
             routine.wake()?;
             wake_latencies.push(wake_started.elapsed().as_nanos());
-            if routine.state()? != RoutineState::Runnable {
-                return Err(format!(
-                    "routine {} was not made Runnable by wake",
-                    routine.id().get()
-                )
-                .into());
-            }
 
+            // A worker may transition Runnable -> Running -> Dead before the
+            // waking thread can inspect the intermediate state. Completion
+            // provides the exact wake-to-resume completion interval.
             let resume_started = Instant::now();
-            if scheduler.run_until_idle(1)? != 1 {
-                return Err("wake did not produce exactly one resume dispatch".into());
-            }
-            resume_latencies.push(resume_started.elapsed().as_nanos());
             completion.join()?;
+            resume_latencies.push(resume_started.elapsed().as_nanos());
             if routine.state()? != RoutineState::Dead {
                 return Err(format!(
                     "routine {} did not complete after resume",
@@ -140,7 +149,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     report("suspend", &mut suspend_latencies);
     report("wake_publication", &mut wake_latencies);
-    report("resume", &mut resume_latencies);
+    report("resume_to_completion", &mut resume_latencies);
     let worker_metrics = scheduler.metrics_snapshot()?.workers;
     println!(
         "stackful_suspend_wake_worker_metrics local_queue_pops={} injector_batches={} steal_attempts={} steal_successes={}",

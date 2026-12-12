@@ -1,6 +1,7 @@
-//! Measures actual Go-inspired stackful worker migration and per-dispatch costs.
+//! Measures actual Go-inspired stackful worker migration and per-resume costs.
 #[path = "support/migration_allocator.rs"]
 mod migration_allocator;
+
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
@@ -11,126 +12,168 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
+use std::thread::ThreadId;
 use std::time::Instant;
+
 const WORKERS: usize = 4;
 const YIELDS: usize = 256;
+
+struct ResumeSample {
+    worker: ThreadId,
+    latency_ns: u128,
+    allocation_calls: usize,
+    allocation_bytes: usize,
+    reallocations: usize,
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let backend = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
     let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
     routine.publish()?;
+
     let sequence = Arc::new(Mutex::new(Vec::with_capacity(YIELDS + 1)));
-    let observed = Arc::clone(&sequence);
+    let observed_sequence = Arc::clone(&sequence);
+    let samples = Arc::new(Mutex::new(Vec::with_capacity(YIELDS)));
+    let observed_samples = Arc::clone(&samples);
     let stack_ok = Arc::new(AtomicBool::new(true));
-    let valid = Arc::clone(&stack_ok);
+    let valid_stack = Arc::clone(&stack_ok);
     let address = Arc::new(AtomicUsize::new(0));
-    let saved = Arc::clone(&address);
+    let saved_address = Arc::clone(&address);
+
     let mut item = WorkItem::new(routine.clone(), move || {
         let local = 0x5a_u8;
         let expected = (&local as *const u8) as usize;
-        saved.store(expected, Ordering::Release);
-        for _ in 0..YIELDS {
-            observed
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(std::thread::current().id());
-            if ExecutionPermit::yield_current().is_err() {
-                std::process::abort();
-            }
-            if (&local as *const u8) as usize != expected {
-                valid.store(false, Ordering::Release);
-            }
-        }
-        observed
+        saved_address.store(expected, Ordering::Release);
+        observed_sequence
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(std::thread::current().id());
+
+        for _ in 0..YIELDS {
+            let allocations_before =
+                migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
+            let bytes_before =
+                migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
+            let reallocations_before =
+                migration_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
+            let resume_started = Instant::now();
+
+            if ExecutionPermit::yield_current().is_err() {
+                std::process::abort();
+            }
+
+            let worker = std::thread::current().id();
+            observed_samples
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(ResumeSample {
+                    worker: worker.clone(),
+                    latency_ns: resume_started.elapsed().as_nanos(),
+                    allocation_calls: migration_allocator::ALLOCATION_CALLS
+                        .load(Ordering::Relaxed)
+                        .saturating_sub(allocations_before),
+                    allocation_bytes: migration_allocator::ALLOCATION_BYTES
+                        .load(Ordering::Relaxed)
+                        .saturating_sub(bytes_before),
+                    reallocations: migration_allocator::REALLOCATION_CALLS
+                        .load(Ordering::Relaxed)
+                        .saturating_sub(reallocations_before),
+                });
+            observed_sequence
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(worker);
+
+            if (&local as *const u8) as usize != expected {
+                valid_stack.store(false, Ordering::Release);
+            }
+        }
     });
+
     let completion = item
         .take_completion_handle()
         .ok_or("missing migration completion handle")?;
-    scheduler.submit(item)?;
-    let mut latency = Vec::with_capacity(YIELDS + 1);
-    let mut calls = Vec::with_capacity(YIELDS + 1);
-    let mut bytes = Vec::with_capacity(YIELDS + 1);
-    let mut reallocs = Vec::with_capacity(YIELDS + 1);
     migration_allocator::configure_allocation_counting();
     migration_allocator::reset();
     let started = Instant::now();
-    for dispatch in 0..=YIELDS {
-        let c0 = migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
-        let b0 = migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
-        let r0 = migration_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
-        let t = Instant::now();
-        let completed = scheduler.run_until_idle(1)?;
-        latency.push(t.elapsed().as_nanos());
-        calls.push(
-            migration_allocator::ALLOCATION_CALLS
-                .load(Ordering::Relaxed)
-                .saturating_sub(c0),
-        );
-        bytes.push(
-            migration_allocator::ALLOCATION_BYTES
-                .load(Ordering::Relaxed)
-                .saturating_sub(b0),
-        );
-        reallocs.push(
-            migration_allocator::REALLOCATION_CALLS
-                .load(Ordering::Relaxed)
-                .saturating_sub(r0),
-        );
-        if completed != 1 {
-            return Err(
-                format!("dispatch {dispatch}: expected one outcome, got {completed}").into(),
-            );
-        }
-    }
-    let elapsed = started.elapsed();
+    scheduler.submit(item)?;
     completion.join()?;
+    let elapsed = started.elapsed();
+
     if !stack_ok.load(Ordering::Acquire) || address.load(Ordering::Acquire) == 0 {
         return Err("stack-local address did not survive migration".into());
     }
+
     let ids = sequence
         .lock()
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
     if ids.len() != YIELDS + 1 {
-        return Err(format!("worker observations {}, expected {}", ids.len(), YIELDS + 1).into());
+        return Err(format!(
+            "worker observations {}, expected {}",
+            ids.len(),
+            YIELDS + 1
+        )
+        .into());
     }
+    let samples = samples
+        .lock()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    if samples.len() != YIELDS {
+        return Err(format!(
+            "resume observations {}, expected {YIELDS}",
+            samples.len()
+        )
+        .into());
+    }
+
     let mut distribution = HashMap::new();
     for id in ids.iter() {
-        *distribution.entry(*id).or_insert(0usize) += 1;
+        *distribution.entry(id.clone()).or_insert(0usize) += 1;
     }
     let transitions = ids.windows(2).filter(|pair| pair[0] != pair[1]).count();
     let same_worker = YIELDS.saturating_sub(transitions);
-    let migration_allocations: usize = (1..=YIELDS)
-        .filter(|i| ids[*i] != ids[*i - 1])
-        .map(|i| calls[i])
+
+    let migration_allocations: usize = samples
+        .iter()
+        .enumerate()
+        .filter(|(index, sample)| ids[index] != sample.worker)
+        .map(|(_, sample)| sample.allocation_calls)
         .sum();
-    let migration_bytes: usize = (1..=YIELDS)
-        .filter(|i| ids[*i] != ids[*i - 1])
-        .map(|i| bytes[i])
+    let migration_bytes: usize = samples
+        .iter()
+        .enumerate()
+        .filter(|(index, sample)| ids[index] != sample.worker)
+        .map(|(_, sample)| sample.allocation_bytes)
         .sum();
-    let migration_reallocs: usize = (1..=YIELDS)
-        .filter(|i| ids[*i] != ids[*i - 1])
-        .map(|i| reallocs[i])
+    let migration_reallocs: usize = samples
+        .iter()
+        .enumerate()
+        .filter(|(index, sample)| ids[index] != sample.worker)
+        .map(|(_, sample)| sample.reallocations)
         .sum();
-    let mut migration_latency: Vec<u128> = (1..=YIELDS)
-        .filter(|i| ids[*i] != ids[*i - 1])
-        .map(|i| latency[i])
+    let mut migration_latency: Vec<u128> = samples
+        .iter()
+        .enumerate()
+        .filter(|(index, sample)| ids[index] != sample.worker)
+        .map(|(_, sample)| sample.latency_ns)
         .collect();
-    let mut sorted = latency.clone();
-    sorted.sort_unstable();
+    let mut resume_latency: Vec<u128> =
+        samples.iter().map(|sample| sample.latency_ns).collect();
+    resume_latency.sort_unstable();
     migration_latency.sort_unstable();
-    let percentile = |v: &[u128], p: usize| -> u128 {
-        if v.is_empty() {
+
+    let percentile = |values: &[u128], p: usize| -> u128 {
+        if values.is_empty() {
             0
         } else {
-            v[(v.len() * p).div_ceil(100).saturating_sub(1)]
+            values[(values.len() * p).div_ceil(100).saturating_sub(1)]
         }
     };
-    let total_calls: usize = calls.iter().copied().sum();
-    let total_bytes: usize = bytes.iter().sum();
-    let total_reallocs: usize = reallocs.iter().sum();
+    let total_calls = migration_allocator::ALLOCATION_CALLS.load(Ordering::Relaxed);
+    let total_bytes = migration_allocator::ALLOCATION_BYTES.load(Ordering::Relaxed);
+    let total_reallocs = migration_allocator::REALLOCATION_CALLS.load(Ordering::Relaxed);
+
     println!(
         "stackful_migration backend=GoInspired workers_available={WORKERS} workers_used={} routines=1 dispatches={} migration_opportunities={} worker_changes_successful={} resumes_same_worker={} migration_failures=not_exposed_by_scheduler migrations_per_routine={} elapsed_ns={} ns_per_dispatch={} migration_latency_p50_ns={} migration_latency_p95_ns={} migration_latency_p99_ns={} migration_latency_max_ns={} dispatch_latency_p50_ns={} dispatch_latency_p95_ns={} dispatch_latency_p99_ns={} dispatch_latency_max_ns={} allocations_total={} bytes_total={} reallocations_total={} allocations_on_migration_dispatches={} bytes_on_migration_dispatches={} reallocations_on_migration_dispatches={} stack_local_survived=true worker_distribution={:?}",
         distribution.len(),
@@ -145,10 +188,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         percentile(&migration_latency, 95),
         percentile(&migration_latency, 99),
         migration_latency.last().copied().unwrap_or(0),
-        percentile(&sorted, 50),
-        percentile(&sorted, 95),
-        percentile(&sorted, 99),
-        sorted.last().copied().unwrap_or(0),
+        percentile(&resume_latency, 50),
+        percentile(&resume_latency, 95),
+        percentile(&resume_latency, 99),
+        resume_latency.last().copied().unwrap_or(0),
         total_calls,
         total_bytes,
         total_reallocs,
@@ -157,6 +200,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         migration_reallocs,
         distribution
     );
+
     let metrics = scheduler.metrics_snapshot()?;
     let workers = scheduler.worker_snapshots()?;
     let worker_dispatches = workers
