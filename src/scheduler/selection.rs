@@ -17,7 +17,6 @@ impl SchedulerShared {
         source: WorkerQueueSource,
     ) -> Result<Option<WorkItem>, SchedulerError> {
         let item = match source {
-            WorkerQueueSource::ProcessorLocal | WorkerQueueSource::Injection => None,
             WorkerQueueSource::Global => self
                 .admission
                 .take_global()
@@ -26,8 +25,6 @@ impl SchedulerShared {
         };
         if item.is_some() {
             self.stats.selected(match source {
-                WorkerQueueSource::ProcessorLocal => QueueSource::Local,
-                WorkerQueueSource::Injection => QueueSource::Injection,
                 WorkerQueueSource::Global => QueueSource::Global,
                 WorkerQueueSource::Continuation => QueueSource::Continuation,
             });
