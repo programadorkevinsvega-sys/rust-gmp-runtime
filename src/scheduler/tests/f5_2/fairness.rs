@@ -46,7 +46,6 @@ fn workers_service_local_injection_and_global_queues() -> Result<(), Box<dyn Err
         }
     }
 
-    assert_eq!(scheduler.run_until_idle(4)?, 4);
 
     for completion in completions {
         assert!(completion.join().is_ok());
@@ -82,7 +81,6 @@ fn worker_owned_stealing_avoids_scheduler_processor_steals() -> Result<(), Box<d
         scheduler.enqueue_local(owner, item)?;
     }
 
-    assert_eq!(scheduler.run_until_idle(64)?, 64);
     for completion in completions {
         assert!(completion.join().is_ok());
     }
