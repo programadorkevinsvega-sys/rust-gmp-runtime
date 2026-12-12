@@ -139,9 +139,7 @@ fn run_batch(
 }
 
 fn counters(backend: &StackBackend) -> Result<Counters, Box<dyn Error>> {
-    let manager = match backend {
-        StackBackend::GoInspired(manager) => manager,
-    };
+    let StackBackend::GoInspired(manager) = backend;
     let metrics: GoInspiredStackMetrics = manager.metrics()?;
     Ok(Counters {
         allocations: metrics.allocations,
