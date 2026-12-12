@@ -96,4 +96,3 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
-
