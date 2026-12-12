@@ -364,3 +364,233 @@ These are implementation changes and stricter acceptance checks, not a claim tha
 - This replaces the missing failure-injection coverage without claiming that every internal detail of the removed Fixed allocator's VMA state machine is identical. CI for the new HEAD is still required; no gate is closed.
 
 No test or benchmark calls the legacy allocator's allocation/release API. The only stack backend represented by runtime types is Go-inspired. CI execution and result/artifact inspection remain mandatory.
+
+
+---
+
+# Appendix B — Implementation, verification and ADR disposition audit (#40, #41, #43)
+
+**Audit rule:** the original PR descriptions in Appendix A remain verbatim. This appendix does not rewrite them. It classifies their claims using the source PR bodies, changed-file inventories, ADRs, PR discussion and Actions records retrieved for this audit. “Implemented” means code/docs are present in the cited source branch; “verified” means an execution is tied to the exact SHA and its result is known. Historical success is never promoted to proof for a later SHA.
+
+## B.1 PR #40 — memory/VMA/cardinality and allocator evidence
+
+Source branch: `feat/f6-1-complete-evidence-audit`  
+Audited head: `f6fdb05491b95c67b6d66bc0c08595cfa5dcac88`  
+Base: PR #37, `feat/f6-1-resumable-routines`.
+
+### Implemented in the PR #40 tree
+
+- Three-cycle, one-million-routine Go-inspired lifecycle/memory benchmark with creation, suspension, resume, shutdown, default trim, pressure trim and explicit libc trim phases.
+- Process memory reporting: RSS/PSS, Anonymous RSS, Pss_Anon/Pss_File/Pss_Shmem, private/shared clean/dirty, swap, VmSize and glibc `mallinfo2` arena/allocated/free/mmapped.
+- Per-VMA TSV inventory and streaming/bounded-memory range comparison, including added/removed/resized mappings and virtual/RSS/PSS deltas.
+- Classification of Go-inspired guard/inaccessible stack reservations versus usable stack mappings.
+- Suspended continuation cardinality matrix 1k, 10k, 50k, 100k, 500k and 1M.
+- Repeated stackful migration and work-stealing measurements, including worker distribution, actual worker changes, same-worker resumes, latency, allocations/bytes/reallocations, steal probes and three independent steal attempts.
+- Yield/resume CPU and allocation reports; allocation-stage/per-worker reconciliation against global counters with snapshot self-counting suppressed.
+- Public stack-size, retention, coordinated purge and reserved-span-range APIs; reclamation regression coverage.
+- Scheduler cumulative steal-attempt/success/failure metrics.
+- CI workflow additions for migration, stealing and the three-cycle memory/VMA audit.
+
+### Verified historical evidence — preserve exact scope
+
+1. Integrated code commit: `f47c0ff6088a00f1690608837a0a8b104b889ea3`.
+2. CI run [48409691831](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48409691831): the PR body reports 30/30 jobs successful for that integrated commit.
+3. The associated `stackful-memory-vma-audit` artifact was reported to contain all three raw inventories. Waiting snapshots: 2,000,055 / 2,000,054 / 2,000,054 VMAs; exactly 1,000,000 guard/inaccessible plus 1,000,000 usable stack mappings per cycle.
+4. After shutdown, default trim retained 64 free slots in one span; pressure trim released the span and removed all Go-inspired stack VMAs (175 mappings before purge, 47 after pressure trim).
+5. After `malloc_trim(0)`, reported RSS/PSS: 19,640/17,919 KiB; 19,648/17,927 KiB; 19,664/17,943 KiB for cycles 1–3. Cycle 2→3 growth: +16 KiB RSS/PSS and +8 KiB VmSize.
+6. The one-time cycle 1→2 VmSize increase (+131,620 KiB) was attributed in the PR body to libc heap/arena growth using per-VMA inventory and `mallinfo2`, not retained Go-inspired stack mappings.
+7. The current audited PR #40 head `f6fdb054...` has three completed successful workflow runs: Rust vs Go comparison `48411597836`, Runtime CI `48411597913`, Scheduler cardinality `48411598011`.
+
+**Important qualification:** item 2–6 are historical evidence tied to `f47c0ff...` and its artifact, not a claim that those raw files were re-downloaded and independently re-parsed in this follow-up audit. The three successful runs on `f6fdb054...` establish workflow success for that SHA, but do not by themselves prove that every artifact was inspected or that every campaign's numerical acceptance criteria passed.
+
+### Still open / must be revalidated on the final candidate
+
+- Re-run the three full one-million-routine cycles and preserve all phase snapshots and raw VMA inventories on the final candidate SHA.
+- Re-run all six suspended-continuation cardinalities and inspect actual Waiting/resumed counts, worker distribution, latency, memory and VMA totals.
+- Inspect the complete allocation reconciliation artifacts; prove per-stage/per-worker calls, bytes and reallocations exactly equal global counters.
+- Revalidate migration and stealing benchmarks with actual continuation migration separated from worker reassignment and Injector draining.
+- Close the explicit anonymous-mapping attribution boundary. The PR's own rule is to label other anonymous mappings unclassified unless ownership instrumentation exists; no unsupported split of libc arenas/runtime metadata is allowed.
+- Validate VMA admission under simultaneous reservations, refresh, failed reads/retry, snapshots during syscalls, and no over-reservation.
+- Preserve Go-inspired contracts for guard pages, alignment, invalid dimensions, foreign-cache fallback, VMA rejection without leaked spans/leases/accounting, refill/reuse/flush/cache migration, failed span release/recovery, trim/retention, concurrent snapshots and protection/cleanup failure injection.
+- Inspect raw artifacts and the exact workflow/job results for the final candidate. CI success alone does not close memory attribution or architecture gates.
+
+### ADRs and decisions relevant to #40
+
+**ADR 013 — resumable context/suspension:** #40 carries the accepted Linux x86_64/System V AMD64 stackful contract forward. Relevant constraints include persistent Routine stack/context; symmetric Machine↔Routine transfers; typed Yielded/Waiting/Completed/Panicked outcomes; exclusive execution permits; no locks held across stack switches; terminal panic containment; no per-resume stack allocation; no thread-per-routine; and real million-continuation scale validation. The ADR's historical acceptance evidence is tied to commit `dff0ef9fc00c26ca838824d6269a2eff049d329f`, not to arbitrary later SHAs.
+
+**Memory reclamation decision:** do not call `MADV_DONTNEED` on live suspended continuations. `MADV_COLD` / `MADV_PAGEOUT` remain disabled pending a post-switch safe point, serialization against wake/claim, same-worker and cross-worker sentinel/frame preservation, race tests and page-fault/latency/RSS measurements. `malloc_trim(0)` is diagnostic benchmark instrumentation, not an automatic production shutdown policy. RSS is process-wide; exact stack allocator ownership counters and process RSS must remain distinct.
+
+**ADR 011 integration boundary:** Go-inspired owns spans, slots, pools, caches, synchronization, accounting and release. Scheduler/Processor/Machine must not duplicate those policies. This ADR was later narrowed to Go-inspired-only runtime exposure by the #43 branch; see B.3.
+
+### PR #40 disposition
+
+- Implemented: substantial memory/VMA instrumentation, campaigns, reclamation APIs and metrics are present in the PR tree.
+- Historically verified: the specific integrated commit/artifact and the listed CI runs above.
+- Not yet accepted for final F6.1: final-SHA re-execution and artifact inspection, complete remaining attribution disposition, and integration with the final worker-owned dispatch architecture.
+- Gate: **OPEN**.
+
+## B.2 PR #41 — wake/resume latency, spinning, runqueues and stealing
+
+Source branch: `perf/f6-1-worker-wakeup-queues`  
+Audited head: `6bb382aa0b82574e7c10d233fb91b18b809618f1`  
+Base: PR #40 head `f6fdb054...`.
+
+### Implemented in the PR #41 tree / recorded in its ADR and discussion
+
+- Configurable bounded receive-side spinning through `RUST_GMP_WORKER_SPIN_ITERATIONS`; default zero.
+- Final park uses the same mutex/Condvar synchronization protocol as publication to close the wake-before-park interval.
+- Per-channel counters for spin attempts/hits, park calls, accumulated park time and notifications, emitted when workers close.
+- Spin-path tests and a 10,000-message loss/duplication stress test.
+- Stackful two-routine ping-pong benchmark reporting p50/p95/p99, throughput and elapsed time.
+- CI comparison of spin budgets 0/32/128 in three independent samples.
+- Work-stealing scenarios expanded to balanced, skew 90/10 and burst 100/0.
+- Yield/resume benchmark asserts no `mmap`/`mprotect` during measured resume.
+- Machine-layer owner-local FIFO deques, worker Injectors/Stealers, coalesced worker notifications, per-worker local-pop/injected-batch/steal counters and a saturation integration test requiring more than one worker to execute all published work.
+- Independent suspension → wake publication → resume latency benchmark.
+- ADR 014 records the intended G-P-M design, lock/latency attribution, bounded spinning, persistent stack lease, benchmark matrix and safety requirements.
+
+### What is verified, and what is not
+
+- PR #41's current audited head `6bb382a...` has **no pull_request workflow run returned by GitHub** in this audit. Therefore there is no CI result/artifact claim for that exact head.
+- PR discussion records several earlier runs that were partial, failed, cancelled, or stale relative to subsequent fixes. Examples include run `48413060459` with 29/30 jobs (formatting failure later fixed), run `48416333146` pending at the time, and run `48419799442` where sibling jobs/matrix shards were cancelled and Clippy failed. Later fixes were described, but those earlier runs do not validate the final head.
+- PR discussion records local focused tests, formatting, Clippy and architecture scanners passing at various intermediate commits. These are useful development evidence only; they are not GitHub Actions evidence for `6bb382a...`.
+- ADR 014 explicitly states that the pump remains centralized, Scheduler still selects work, and `Processor::LocalWorkQueue` still uses `Mutex + VecDeque + HashSet` at the #41 stage. The owner-local Machine queue did not complete the end-to-end worker-owned architecture.
+
+### Gates still open
+
+1. Remove central pump selection and move selection/claim/execution to the worker loop.
+2. Replace Processor admission `WorkQueue + Mutex` local queue with a real owner-local runqueue and separate external publication path.
+3. Execute work stealing in workers with exclusive transfer/claim; distinguish local work, Injector drains, successful steals, failed probes and stolen item counts.
+4. Measure lock wait separately from push/pop/steal, plus atomic publication ordering, notification-to-dispatch latency, park duration and spin time.
+5. Prove wake-before-park, duplicate notification, no lost wakeup, cancellation, shutdown and worker-exit behavior under stress.
+6. Compare 0/32/128 spin budgets with three independent processes and the ADR-required repetitions; demonstrate p50/p95/p99 benefit without unacceptable CPU-seconds/spin-waste. Keep default zero unless evidence justifies otherwise.
+7. Run ping-pong, balanced, 90/10, 100/0 and repeated migration workloads on the same final SHA; retain raw samples and worker/queue time series.
+8. Re-run real Waiting cardinalities 1k/10k/50k/100k/500k/1M.
+9. Re-prove zero calls/bytes/reallocations on non-terminal resume in independent processes and zero memory syscalls during resume. Parallel global allocator deltas are not valid per-resume attribution; ADR 014 requires the serialized single-continuation gate for strict allocation counting.
+10. Prove no lost/duplicated work, double claim, race, starvation, unfairness or context/stack corruption through migration and shutdown.
+11. Complete exact-SHA CI and inspect every raw artifact. No threshold reduction or synthetic worker alternation is permitted.
+
+### ADR 014 — decision history and current interpretation
+
+- The initial ADR selected worker-owned FIFO deques, lock-free shared Injector and Stealers using `crossbeam-deque 0.8`, bounded worker turns, and a spin budget defaulting to zero. It explicitly required the Injector backpressure budget to be resolved.
+- The PR #43 update supersedes that implementation choice: no crossbeam-deque/DispatchTask design. It authorizes std-only `VecDeque<WorkItem>` owner-local queues, independent per-worker `Mutex<VecDeque<WorkItem>>` Injector shards and per-worker stealable stores, with worker-side selection/claim/execution/stealing. Locks are acknowledged as locks, not described as lock-free. No custom unsafe Chase–Lev deque is allowed.
+- The wake/park synchronization contract remains: publication and final park must share a protocol that closes wake-before-park.
+- Spin remains bounded/configurable and default zero until comparative evidence proves benefit.
+- Go-inspired stack lease/context must persist across non-terminal resume; no allocator activation or memory syscall on resume.
+- The ADR requires causal metrics for lock wait, queue operations, worker notification/park/spin, publication/claim and stack syscalls; at least ten samples per cell and three independent processes; six Waiting cardinalities; and race/fairness/shutdown validation.
+- The ADR's PR #41 status section explicitly says the pump and Processor Mutex queues remain, CI/artifacts were not confirmed, and #41 must not merge. PR #43's amendment changes the chosen queue topology but does not waive the acceptance gates.
+
+### PR #41 disposition
+
+- Implemented: bounded spin/park protocol, counters, stress/benchmark coverage and an intermediate Machine-layer worker queue/steal path.
+- Verified: only intermediate/local evidence is recorded; no exact-head Actions evidence is available for the audited #41 SHA.
+- Pending: complete owner-runqueue integration, pump removal, fair real stealing, causal metrics, full matrix and final-SHA artifacts.
+- Gate: **OPEN**.
+
+## B.3 PR #43 — worker-owned dispatch, pump removal and Fixed isolation
+
+Source branch: `feat/f6-1-worker-owned-dispatch`  
+Audited head: `85a45e3218b2d2d43743e5f6a7c4573a7fae9e29`  
+Base: PR #41 head `6bb382a...`.
+
+### Implemented in the PR #43 tree / documented claims
+
+- Publication of routines/continuations without a Scheduler-selected MachineId.
+- Independent per-worker WorkerInjector shards created by MachineManager; handles publish only to their own shard.
+- Every worker may drain any shard by rotating across shards; publication target is a wake hint, not execution affinity.
+- Target and peer notification; a blocked target can have a peer consume work from its shard.
+- Failed notification rolls back only the corresponding WorkItem from the publishing shard.
+- No global Injector or global ingress mutex. Each ingress shard is explicitly a `Mutex<VecDeque<WorkItem>>`; owner-local deque fast path has no Mutex.
+- Scheduler stops computing/passing a dispatch destination.
+- Tests for independent shards/cross-shard drain and an integration scenario with the initial executor blocked while a peer executes published work.
+- Runtime stack types are Go-inspired only: Fixed variant/constructor/allocation/release branch/runtime rejection path removed from StackBackend/StackLease and Routine/Scheduler/Machine/Processor/runtime metrics. Legacy Fixed allocator source may remain disconnected.
+- Go-inspired failure-injection seams under `cfg(test)` for one-shot `mprotect` and `munmap` failures, with quarantine/accounting/lease preservation and successful recovery assertions.
+- VMA admission and pending-reservation tests restored because they cover production Go-inspired admission, not Fixed-only internals.
+- Go-inspired contract/recovery tests include guard page, alignment, usable/reserved dimensions, invalid dimensions, foreign-cache fallback, VMA rejection without leaked spans/leases/accounting, refill/reuse/flush/cache migration, failed span release/recovery, trim/retention, concurrent snapshots and read-failure retry.
+- Runtime backend integration and heap-allocation benchmarks use Go-inspired; raw mapping-layout comparison is excluded from production benchmark targets.
+- Work underway/implemented telemetry includes origin worker metadata, destination-by-origin migration matrix, per-worker execution nanoseconds, runqueue depth/high-water marks, steal counters and time-series imbalance reporting.
+- Fast-path depth telemetry reads owner-local length plus atomic shared-stealable depth; it must not lock the stealable queue just to measure depth.
+
+### Required distinctions
+
+- The existence of independent Injector shards and cross-shard drain tests does **not** prove complete worker-owned dispatch. PR #43's own gates say Processor::queue/LocalQueue still needs replacement, Yielded/Waiting/wake/republish/claim/finalization must move out of pump, and `run_until_idle`, `run_until_shutdown`, `take_next_work` must cease being execution engines.
+- Injector drain is not work stealing. Migration must be recorded from the last executing worker to the actual worker that resumes the continuation. A wake target is not a migration destination.
+- A migration percentage alone (including the cited 12.5% threshold) cannot prove balance, fairness or useful stealing. No forced alternation, pinning or synthetic steals.
+- Removed Fixed allocator tests must not be restored into production gates, but production-relevant VMA parser/admission and Go-inspired allocator contracts must remain. Every removed/unregistered test/benchmark requires a mapping to a Go-inspired replacement or a justified Fixed-only exclusion.
+- The PR #43 description says its branch removes Fixed from runtime types, but that is an implementation claim until code and tests on the final candidate prove there is no import/call path from Routine, Scheduler, Machine, Processor, runtime metrics, tests or acceptance benchmarks to Fixed.
+
+### Coverage migration and failure injection — decision recorded in PR discussion
+
+- Initial Go-inspired contract tests were added for public lease bounds, guard page, alignment, invalid dimensions, foreign-manager cache release fallback and VMA rejection without leaked accounting.
+- Production admission tests for VMA budget and pending reservations were restored; concurrent snapshot sharing and failed-read retry were added at the Go-inspired wrapper.
+- The initial limitation about missing `mprotect`/partial cleanup injection was subsequently addressed in the PR discussion: test-only one-shot `mprotect` injection during slot activation and `munmap` injection during recovery were added under `cfg(test)`; the regression test verifies quarantine, active-stack accounting, preservation of an existing lease, restoration of span reservation/accounting and successful retry. Quarantined-slot gauge accounting was corrected on span reclamation.
+- These are implementation reports tied to the listed commits in the PR discussion; the latest CI for the final candidate must still compile and execute them. Do not report them as verified by the earlier run that failed before compile/tests.
+
+### ADR 011 — current decision and supersession
+
+ADR 011 on the PR #43 branch has been revised from its earlier two-backend selectable model. The current version says:
+- Go-inspired is the only backend exposed to runtime routines.
+- The runtime contract requests stacks from Go-inspired and retains the originating native lease.
+- Go-inspired owns spans/slots/pools/local caches/synchronization/accounting/release.
+- Processor owns execution coordination/queues; Machine owns worker execution; Scheduler owns admission/scheduling policy, never stack allocation/cache/reclamation.
+- Existing `allocate_cached()` / `release_to_cache()` remain backend-owned; migration returns the lease to the releasing thread's cache without scheduler affinity.
+- Legacy Fixed allocator source may remain, but is not connected to Routine/Scheduler/Machine/Processor, tests or benchmarks.
+- Runtime conformance/benchmarks are Go-inspired only.
+
+This is the operative ADR 011 text on #43's tree and supersedes the earlier text (still present on older #37/#40 ancestry) that allowed explicit Fixed selection through runtime APIs. The final candidate must preserve this isolation; no Fixed compatibility fallback is permitted in F6.1 acceptance paths.
+
+### ADR 014 — current PR #43 decision
+
+PR #43's ADR 014 update authorizes std-only owner-local `VecDeque<WorkItem>` queues, independent per-worker Mutex-backed Injector shards and stealable stores, with the worker responsible for selection, claim, execution and stealing. The pump may coordinate waits/results but must not select work. Cross-shard rotating drain means publication target is a wake hint only. The ADR explicitly acknowledges shared Mutexes; it does not call the design lock-free. It requires lock-wait and performance evidence, publication/steal/reclaim stress, exactly-once validation and full benchmarks before acceptance.
+
+### CI / verification record for PR #43
+
+- Audited head `85a45e3218b2d2d43743e5f6a7c4573a7fae9e29`: GitHub returned Runtime CI run `48954073301` in **queued** state. No successful completion is recorded for that exact SHA in this audit.
+- Earlier run `48945612108` on SHA `3e0175994ff3dc488413431d777cbb9c553bce60` failed Formatting and Clippy/compile because VMA parser tests had been removed while still referenced and worker-selection imports/visibility were incorrect. Corrections were later published, but that run does not validate those corrections.
+- Run `48946577945` on SHA `f15b0b5562a88bd5f750e87312a8452914d68a39` was reported pending with no jobs at the time. It is not proof of successful tests.
+- Failure-injection commits listed in PR discussion culminated at `3e017599...`; later coverage and integration commits continued beyond it. Do not infer current-head validation from that intermediate state.
+- PR #43 body and discussion explicitly keep architecture and CI gates open pending final worker source selection, Processor runqueue replacement, complete pump removal, lifecycle processing in workers, fairness/stealing/migration, metrics and artifact inspection.
+
+### Gates still open
+
+1. Prove every production admission source enters the worker-owned topology without central destination selection.
+2. Replace Processor `WorkQueue + Mutex` local queue with owner-local runqueue plus separate external ingress.
+3. Move Yielded/Waiting/wake/republication/claim/finalization into worker execution.
+4. Remove `run_until_idle`, `run_until_shutdown` and `take_next_work` as production execution engines; prove by call graph/static tests that no runtime path uses the pump to drive work.
+5. Prove exactly-once publication/claim, wake-before-park, duplicate wake, double-claim prevention, cancellation, panic, shutdown and worker exit.
+6. Prove real worker-executed stealing and natural continuation migration, separate from Injector drain; publish origin→destination matrices and per-worker time series.
+7. Run balanced, 90/10 and 100/0 workloads and prove progress/fairness under stealable backlog without artificial affinity or forced migration.
+8. Complete lock-wait/push/pop/steal/notification-to-dispatch attribution, queue depth/high-water marks and CPU/spin-waste metrics.
+9. Re-audit all removed tests/benchmarks and publish a complete replacement-or-exclusion matrix; ensure Cargo targets and workflow references are consistent and every required campaign still executes.
+10. Execute CI, benchmarks, ABI/race/stress and all artifacts on the final candidate SHA; fix failures without weakening any gate.
+
+### PR #43 disposition
+
+- Implemented: sharded ingress, cross-shard drain, peer wake hint, no global ingress lock, claimed Fixed runtime isolation, Go-inspired failure-injection/contract coverage and worker telemetry.
+- Verified: implementation claims and intermediate focused/local evidence are recorded; exact audited head CI is only queued, so final-SHA validation is **not verified**.
+- Pending: Processor owner-runqueue, worker-owned full lifecycle, pump removal, real stealing/fairness/migration, full test/benchmark migration audit and exact-SHA artifact review.
+- Gate: **OPEN**.
+
+## B.4 ADR conflict and precedence register
+
+| Decision | Earlier rule | Later rule / current authority | Required action |
+|---|---|---|---|
+| ADR 011 — backend selection | Earlier #37/#40 ancestry allowed explicit Fixed selection through runtime APIs while Go-inspired was default. | Revised ADR 011 on #43 says Go-inspired is the only runtime backend; Fixed source may remain disconnected. | Preserve #43 revision as current F6.1 authority; audit code/imports/tests/benchmarks to prove isolation. |
+| ADR 013 — resumable context | Persistent stack/context, typed transfer outcomes, exclusive permit, no locks across switch, panic terminal, Linux x86_64/System V AMD64. | No later ADR reverses this lifecycle/ABI contract. Worker-owned dispatch must integrate without weakening it. | Keep all ABI, unsafe, migration and exactly-once requirements; re-audit final call paths/SHA. |
+| ADR 014 — queue topology | #41 selected crossbeam-deque 0.8 Worker/Injector/Stealer and owner fast path. | #43 explicitly replaces crossbeam/DispatchTask with std-only owner-local VecDeque plus per-worker Mutex Injector/stealable shards; workers select/claim/execute/steal. | Use #43's topology as current decision, but do not call it lock-free; measure lock costs and prove full pump disconnection. |
+| Park/spin | Bounded configurable spin; default 0; shared wake/park synchronization. | Retained in #43 ADR update. | Keep default 0 until comparative data proves a better choice; no unlimited spinning. |
+| Stack memory | Same Go-inspired lease/context across resume; no mmap/mprotect on non-terminal resume. | Retained across #40/#41/#43. | No allocator policy duplication or stack reactivation; verify syscalls on final SHA. |
+| Memory advice | MADV_DONTNEED prohibited for live continuations; MADV_COLD/PAGEOUT disabled pending safety/perf proof. | No later decision authorizes enabling them. | Keep disabled until the specified safe-point/race/sentinel/page-fault/latency evidence exists. |
+| Pump | #41 still has central selection/pump; #43 proposes worker-owned selection and pump only coordinating waits/results. | #43's own gates still require removing run_until_* / take_next_work as execution engines and moving lifecycle handling to workers. | Treat complete disconnection as OPEN, not as already achieved. |
+
+## B.5 Evidence and status rules
+
+For each item above, maintain separate fields in future updates:
+- **Implemented at SHA:** exact code/document commit and source paths.
+- **Tests present:** exact test names/paths and whether registered/enabled.
+- **Executed at SHA:** exact Actions run/job and conclusion.
+- **Artifact inspected:** artifact name, raw files inspected, and conclusions.
+- **Remaining gap:** exact requirement not yet demonstrated.
+- **Decision authority:** ADR and section that governs the current implementation.
+
+Do not mark a requirement “verified” merely because a PR body says “implemented”, a local test is reported green, an ADR says accepted, or a workflow was queued. Historical evidence remains historical. Keep #40/#41/#43 Draft/open and all F6.1 gates open until the final candidate SHA satisfies the applicable proof.
