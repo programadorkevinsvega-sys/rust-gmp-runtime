@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::time::Duration;
 
 use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
@@ -74,17 +75,19 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
+    let (executed_tx, executed_rx) = std::sync::mpsc::sync_channel(1);
     let mut item = WorkItem::new(routine.clone(), move || {
         observed.fetch_add(1, Ordering::SeqCst);
+        let _ = executed_tx.send(());
     });
     let completion = item
         .take_completion_handle()
         .ok_or("completion handle should be available")?;
 
+    // No dispatch_one/run_until_idle call: publishing wakes a worker and it
+    // selects, claims and executes this item autonomously.
     scheduler.submit(item)?;
-    assert_eq!(scheduler.queued_len()?, 1);
-    assert!(scheduler.dispatch_one()?);
-    assert!(!scheduler.dispatch_one()?);
+    executed_rx.recv_timeout(Duration::from_secs(5))?;
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
@@ -92,6 +95,30 @@ fn scheduler_claims_and_dispatches_one_shot_work_to_a_machine() -> Result<(), Bo
 }
 
 #[test]
+
+#[test]
+fn scheduler_global_queue_dispatches_without_manual_pump() -> Result<(), Box<dyn Error>> {
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::Scheduler::new(1, 4, 4, 4)?;
+    let routine = published(&stacks)?;
+    let (executed_tx, executed_rx) = std::sync::mpsc::sync_channel(1);
+    let mut item = WorkItem::new(routine.clone(), move || {
+        let _ = executed_tx.send(());
+    });
+    let completion = item
+        .take_completion_handle()
+        .ok_or("completion handle should be available")?;
+
+    scheduler
+        .publish(item)
+        .map_err(|rejected| std::io::Error::other(rejected.error().to_string()))?;
+    executed_rx.recv_timeout(Duration::from_secs(5))?;
+    assert!(completion.join().is_ok());
+    assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    scheduler.shutdown()?;
+    Ok(())
+}
+
 fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
 -> Result<(), Box<dyn Error>> {
     use crate::routine::ExecutionPermit;
@@ -105,10 +132,12 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
     let observed = Arc::clone(&executions);
     let yield_errors = Arc::new(Mutex::new(Vec::new()));
     let observed_yield_errors = Arc::clone(&yield_errors);
+    let (progress_tx, progress_rx) = std::sync::mpsc::channel();
     let mut item = WorkItem::new(routine.clone(), move || {
         for _ in 0..4 {
-            observed.fetch_add(1, Ordering::SeqCst);
-            if observed.load(Ordering::SeqCst) < 4 {
+            let iteration = observed.fetch_add(1, Ordering::SeqCst) + 1;
+            let _ = progress_tx.send(iteration);
+            if iteration < 4 {
                 if let Err(error) = ExecutionPermit::yield_current() {
                     match observed_yield_errors.lock() {
                         Ok(mut errors) => errors.push(error.to_string()),
@@ -122,8 +151,7 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
         .take_completion_handle()
         .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
-
-    assert!(scheduler.dispatch_one()?);
+    assert_eq!(progress_rx.recv_timeout(Duration::from_secs(5))?, 1);
     let duplicate = WorkItem::new(routine.clone(), || {});
     let Err(rejected) = scheduler.submit(duplicate) else {
         return Err("duplicate routine submission was accepted".into());
@@ -133,7 +161,13 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
         QueueError::DuplicateRoutine(_) | QueueError::RoutineAlreadyStarted(_)
     ));
 
-    assert_eq!(scheduler.run_until_idle(8)?, 3);
+    for expected in 2..=4 {
+        assert_eq!(
+            progress_rx.recv_timeout(Duration::from_secs(5))?,
+            expected,
+            "worker did not autonomously resume the yielded continuation",
+        );
+    }
     assert!(completion.join().is_ok());
     let recorded_errors = match yield_errors.lock() {
         Ok(errors) => errors.clone(),

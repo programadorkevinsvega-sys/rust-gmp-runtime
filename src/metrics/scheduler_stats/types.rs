@@ -96,7 +96,8 @@ pub struct SchedulerMetricsSnapshot {
     pub workers: WorkerActivity,
     /// Dispatch counts by Machine.
     pub dispatches_by_machine: Vec<u64>,
-    /// Processor-local queue lock metrics.
+    /// Retired Processor-local queue metrics. Kept empty for source compatibility;
+    /// production work queues are owned and measured by native workers.
     pub local_queue_locks: Vec<QueueLockMetrics>,
     /// Global queue lock metrics.
     pub global_queue_locks: QueueLockMetrics,

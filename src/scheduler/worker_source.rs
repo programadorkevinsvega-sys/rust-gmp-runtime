@@ -17,9 +17,8 @@ impl SchedulerShared {
         }
         let reserved = limit.min(state.remaining);
         state.remaining -= reserved;
-        if reserved > 0 {
-            state.selecting = state.selecting.saturating_add(1);
-        }
+        // Count reserved work slots rather than one batch operation.
+        state.selecting = state.selecting.saturating_add(reserved);
         Ok(reserved)
     }
 
@@ -34,10 +33,12 @@ impl SchedulerShared {
             .run_state
             .lock()
             .map_err(|lock_error| SchedulerError::Synchronization(lock_error.to_string()))?;
-        state.selecting = state.selecting.saturating_sub(1);
-        state.remaining = state
-            .remaining
-            .saturating_add(requested.saturating_sub(consumed));
+        state.selecting = state.selecting.saturating_sub(requested);
+        if state.active {
+            state.remaining = state
+                .remaining
+                .saturating_add(requested.saturating_sub(consumed));
+        }
         state.reserved = state.reserved.saturating_add(produced);
         state.dispatched = state.dispatched.saturating_add(consumed);
         if let Some(error) = error {

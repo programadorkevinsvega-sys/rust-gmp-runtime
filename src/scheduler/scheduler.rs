@@ -112,7 +112,7 @@ pub struct SchedulerShared {
     worker_wake: WorkerWakeCallback,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct RunState {
     active: bool,
     remaining: usize,
@@ -120,6 +120,21 @@ struct RunState {
     selecting: usize,
     dispatched: usize,
     failure: Option<String>,
+}
+
+impl Default for RunState {
+    fn default() -> Self {
+        Self {
+            // Worker execution is enabled at construction. Pump APIs only
+            // apply an optional bounded observation budget.
+            active: true,
+            remaining: usize::MAX,
+            reserved: 0,
+            selecting: 0,
+            dispatched: 0,
+            failure: None,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -138,11 +153,11 @@ impl std::ops::Deref for Scheduler {
 }
 
 impl Scheduler {
-    /// Requests one worker execution slice and waits for its completion.
-    /// Selection and Routine claiming happen on the worker after it removes an
-    /// item from its owner deque or steals it. A yielded continuation is
-    /// republished before this method returns; the original completion handle
-    /// remains pending until terminal completion.
+    /// Compatibility helper that observes a bounded worker execution slice.
+    ///
+    /// Workers already consume published work autonomously; callers do not need
+    /// this method to start the runtime. Prefer submitting a WorkItem and waiting
+    /// on its completion handle.
     ///
     /// Workers prioritize their owner deque, then drain migratable worker-ingress
     /// shards, then poll shared global and continuation queues. Stealing probes
@@ -152,6 +167,7 @@ impl Scheduler {
     ///
     /// # Errors
     /// Returns an error if lifecycle, queue, Processor, or Machine operations fail.
+    #[deprecated(note = "workers dispatch autonomously; wait on the WorkItem completion handle")]
     pub fn dispatch_one(&self) -> Result<bool, SchedulerError> {
         Ok(self.run_until_idle(1)? > 0)
     }
@@ -162,15 +178,8 @@ impl Scheduler {
 }
 
 impl SchedulerShared {
-    pub(super) fn wake_workers_if_active(&self) {
-        let active = self
-            .run_state
-            .lock()
-            .map(|state| state.active)
-            .unwrap_or(false);
-        if active {
-            self.worker_wake.wake();
-        }
+    pub(super) fn wake_workers(&self) {
+        self.worker_wake.wake();
     }
 
     pub(super) fn notify_work_available(&self) {

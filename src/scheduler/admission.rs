@@ -1,4 +1,4 @@
-//! Scheduler admission and Processor queue publication API.
+//! Scheduler admission and worker-ingress publication API.
 use super::Scheduler;
 use crate::machine::MachineId;
 use crate::processor::ProcessorId;
@@ -82,7 +82,7 @@ impl Scheduler {
         let result = self.admission.admit_global(item);
         if result.is_ok() {
             self.notify_work_available();
-            self.wake_workers_if_active();
+            self.wake_workers();
         }
         result
     }

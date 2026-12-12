@@ -23,11 +23,11 @@ impl Scheduler {
                 .run_state
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            *state = RunState {
-                active: true,
-                remaining: max_dispatches,
-                ..RunState::default()
-            };
+            let already_reserved = state.selecting.saturating_add(state.reserved);
+            state.active = true;
+            state.remaining = max_dispatches.saturating_sub(already_reserved);
+            state.dispatched = 0;
+            state.failure = None;
         }
         if let Err(error) = self.wake_workers() {
             let _finished = self.finish_worker_run()?;
@@ -89,6 +89,12 @@ impl Scheduler {
         let dispatched = state.dispatched;
         let failure = state.failure.take();
         *state = RunState::default();
+        drop(state);
+        // Resume autonomous worker dispatch if the bounded observation window
+        // ended while globally queued work remained.
+        if self.queued_len()? > 0 {
+            self.wake_workers()?;
+        }
         Ok((dispatched, failure))
     }
 
@@ -126,11 +132,11 @@ impl Scheduler {
                 .run_state
                 .lock()
                 .map_err(|error| SchedulerError::Synchronization(error.to_string()))?;
-            *state = RunState {
-                active: true,
-                remaining: usize::MAX,
-                ..RunState::default()
-            };
+            let already_reserved = state.selecting.saturating_add(state.reserved);
+            state.active = true;
+            state.remaining = usize::MAX.saturating_sub(already_reserved);
+            state.dispatched = 0;
+            state.failure = None;
         }
         if let Err(error) = self.wake_workers() {
             let _finished = self.finish_worker_run()?;

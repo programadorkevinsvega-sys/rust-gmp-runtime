@@ -20,7 +20,7 @@ impl Scheduler {
 
     /// Returns the total queued work across local, global, injection and continuation queues.
     /// # Errors
-    /// Returns an error if a queue or Processor lock is poisoned.
+    /// Returns an error if a queue or runtime synchronization primitive is poisoned.
     pub fn queued_len(&self) -> Result<usize, SchedulerError> {
         let injection = self
             .admission
@@ -63,8 +63,8 @@ impl Scheduler {
         let machines = runtime.machines().map_err(SchedulerError::Machine)?;
         let injection = legacy_injection.saturating_add(worker_ingress);
         let global = self.admission.global_len().map_err(SchedulerError::Queue)?;
-        // Local depths are read from the worker-owned runqueues, not the dormant
-        // Processor queues retained solely for M-P resource binding compatibility.
+        // Local depths are read only from worker-owned runqueues. Processor is
+        // a thread-binding resource and has no second scheduling queue.
         let local = machines
             .iter()
             .map(|worker| worker.runqueue_depth)
@@ -121,14 +121,6 @@ impl Scheduler {
             successful: workers.steal_successes,
             failed: steal_failures,
         };
-        let mut local_queue_locks = Vec::with_capacity(self.processors.len());
-        for processor in self.processors.iter() {
-            local_queue_locks.push(
-                processor
-                    .local_queue_lock_metrics()
-                    .map_err(SchedulerError::Processor)?,
-            );
-        }
         let global_queue_locks = self.admission.global_lock_metrics();
         let injection_queue_locks = self.admission.injection_lock_metrics();
         Ok(SchedulerMetricsSnapshot {
@@ -144,7 +136,7 @@ impl Scheduler {
             steals,
             workers,
             dispatches_by_machine,
-            local_queue_locks,
+            local_queue_locks: Vec::new(),
             global_queue_locks,
             injection_queue_locks,
         })
