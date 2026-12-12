@@ -1,8 +1,8 @@
-//! Compares Fixed and Go-inspired allocators through the Routine runtime path.
+//! Measures the Go-inspired production allocator through the Routine runtime path.
 //!
-//! Both backends receive identical stack sizes, worker counts, operation counts,
-//! warmups, and repetitions. Each sample uses fresh native worker threads so
-//! their backend-owned local caches are flushed at thread exit.
+//! Fixed Stack is intentionally excluded: it is a standalone allocator benchmark,
+//! not a runtime routine backend. Each sample uses fresh native worker threads so
+//! Go-inspired backend-owned local caches are flushed at thread exit.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -40,12 +40,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::env::consts::ARCH
     );
     for workers in [1, 2, 4] {
-        let fixed = StackBackend::fixed(StackManager::new(StackConfig::new(STACK_SIZE)?)?);
         let go = StackBackend::go_inspired_with_options(
             StackConfig::new(STACK_SIZE)?,
             GoInspiredOptions::default().with_slots_per_span(1_024),
         )?;
-        benchmark_pair("fixed", &fixed, workers)?;
         benchmark_pair("go-inspired", &go, workers)?;
     }
     Ok(())
