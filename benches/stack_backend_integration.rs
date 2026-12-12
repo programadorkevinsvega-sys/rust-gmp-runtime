@@ -10,10 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{
-    GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig, StackManager,
-    StackMetrics,
-};
+use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig};
 
 const SAMPLE_COUNT: usize = 10;
 const WARMUP_OPERATIONS: usize = 256;
@@ -141,30 +138,15 @@ fn run_batch(
 }
 
 fn counters(backend: &StackBackend) -> Result<Counters, Box<dyn Error>> {
-    match backend {
-        StackBackend::Fixed(manager) => {
-            let metrics: StackMetrics = manager.metrics()?;
-            Ok(Counters {
-                allocations: metrics.successful_allocations,
-                releases: metrics.released_stacks,
-                active: metrics.active_stacks,
-                cache_hits: 0,
-                cache_misses: 0,
-                cache_refills: 0,
-                cache_refill_slots: 0,
-            })
-        }
-        StackBackend::GoInspired(manager) => {
-            let metrics: GoInspiredStackMetrics = manager.metrics()?;
-            Ok(Counters {
-                allocations: metrics.allocations,
-                releases: metrics.releases,
-                active: metrics.active_stacks,
-                cache_hits: metrics.cache_hits,
-                cache_misses: metrics.cache_misses,
-                cache_refills: metrics.cache_refills,
-                cache_refill_slots: metrics.cache_refill_slots,
-            })
-        }
-    }
+    let StackBackend::GoInspired(manager) = backend;
+    let metrics: GoInspiredStackMetrics = manager.metrics()?;
+    Ok(Counters {
+        allocations: metrics.allocations,
+        releases: metrics.releases,
+        active: metrics.active_stacks,
+        cache_hits: metrics.cache_hits,
+        cache_misses: metrics.cache_misses,
+        cache_refills: metrics.cache_refills,
+        cache_refill_slots: metrics.cache_refill_slots,
+    })
 }
