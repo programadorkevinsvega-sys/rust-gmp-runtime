@@ -1,6 +1,6 @@
+use std::collections::TryReserveError;
 use std::error::Error;
 use std::fmt;
-use std::collections::TryReserveError;
 
 /// Failure while configuring or binding a Processor resource.
 #[derive(Debug)]
@@ -24,10 +24,16 @@ impl fmt::Display for ProcessorError {
         match self {
             Self::EmptyPool => formatter.write_str("Processor pool must not be empty"),
             Self::ParallelismUnavailable(error) => {
-                write!(formatter, "could not determine available parallelism: {error}")
+                write!(
+                    formatter,
+                    "could not determine available parallelism: {error}"
+                )
             }
             Self::Allocation(error) => {
-                write!(formatter, "could not allocate Processor pool storage: {error}")
+                write!(
+                    formatter,
+                    "could not allocate Processor pool storage: {error}"
+                )
             }
             Self::AlreadyOwned => formatter.write_str("Processor is already bound"),
             Self::NotOwner => formatter.write_str("current thread does not own the Processor"),
