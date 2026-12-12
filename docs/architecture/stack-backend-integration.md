@@ -28,7 +28,7 @@ not a temporary implementation preference.
 
 Go-inspired is the production default. `Routine::new(&StackManager, ...)` now obtains a lazily initialized Go-inspired backend shared by clones of that manager. The backend instance, global pool, accounting, and per-thread caches are reused across routines; creating a fresh `StackManager` for every routine would defeat that sharing.
 
-Fixed Stack remains fully implemented and is selectable explicitly through `StackBackend::fixed(StackManager)` and `Routine::new_with_backend()`. `Routine::new_production(&StackBackend, ...)` remains available when runtime composition already owns a long-lived backend. No allocator implementation is removed or rewritten.
+Fixed Stack remains fully implemented as a standalone allocator for its native tests and comparative allocator benchmarks. It is not a runtime routine backend: `Routine::new_with_backend()` rejects it with `RoutineError::UnsupportedStackBackend` before allocating a stack. Only Go-inspired may create routines admitted to the runtime. `Routine::new_production(&StackBackend, ...)` remains available when runtime composition already owns a long-lived Go-inspired backend. No Fixed allocator implementation is removed or rewritten.
 
 ## Minimal shared contract
 
@@ -36,8 +36,9 @@ The common boundary is limited to requesting a stack from a selected backend,
 reading validated address bounds required by context initialization, retaining
 the native lease, and dropping that lease through its originating backend.
 Backend selection occurs at allocation/construction time, not in context
-switching or scheduler dispatch. Go-inspired is selected by the production
-factory; Fixed remains explicitly selectable.
+switching or scheduler dispatch. Go-inspired is the only backend accepted by
+Routine construction. Fixed has no route into Routine, WorkItem, Scheduler,
+Machine, or Processor execution.
 
 No scheduler, machine, or processor code may inspect spans, slots, pools,
 cache internals, guard pages, mappings, or allocator policy. No generic
@@ -75,10 +76,12 @@ existing backends.
 ## Acceptance gates
 
 1. Default and all-feature builds, tests, Clippy, formatting, and docs pass.
-2. Shared conformance tests cover creation, valid bounds, execution,
+2. Runtime conformance tests cover creation, valid bounds, execution,
    completion, panic, concurrent use, lease migration, and lease release for
-   both backends. Go-inspired runtime tests must prove nonzero cache hits and
-   the use of both cached allocation and cached release paths.
+   Go-inspired only. Fixed retains standalone allocator and guard-page tests;
+   a negative runtime test proves Routine rejects Fixed before allocation.
+   Go-inspired runtime tests must prove nonzero cache hits and the use of both
+   cached allocation and cached release paths.
 3. Backend-native tests continue to cover mapping/guard-page or span/slot/cache
    invariants, accounting, synchronization, and shutdown cleanup.
 4. Run original backend benchmarks and the runtime integration benchmark with
