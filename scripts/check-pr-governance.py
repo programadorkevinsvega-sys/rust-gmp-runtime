@@ -122,7 +122,9 @@ def main() -> None:
         print("Protected-file policy: no protected tests, benches, workflows, scripts, or ADRs were removed/renamed.")
 
     # Catch whitespace/conflict-marker damage in the proposed diff.
-    git("diff", "--check", f"{base_sha}...{head_sha}")
+    whitespace = git("diff", "--check", f"{base_sha}...{head_sha}", check=False)
+    if whitespace.stdout.strip() or whitespace.stderr.strip():
+        fail("Whitespace/conflict-marker validation failed:\\n" + (whitespace.stdout + whitespace.stderr).strip())
     print("PR governance checks passed.")
 
 
