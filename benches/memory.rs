@@ -30,7 +30,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             elapsed.as_nanos() / TASK_COUNT as u128,
             metrics.reserved_virtual_bytes,
             metrics.accessible_virtual_bytes,
-            metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
         for stack in &mut stacks {
             stack.release_to_cache(&mut cache)?;
@@ -61,7 +64,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             elapsed.as_nanos(),
             elapsed.as_nanos() / TASK_COUNT as u128,
             metrics.reserved_virtual_bytes,
-            metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
         release.wait();
         join_workers(workers);
