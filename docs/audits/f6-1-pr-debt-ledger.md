@@ -757,3 +757,16 @@ On 2026-12-12, PR #40 was marked ready for review and merged into its declared b
 - PR #46 remains the sole follow-up/debt continuation PR based on `main`; continue implementation and verification work on its branch after consolidating the source PRs, and keep the original source obligations intact.
 
 This is an actual merge action, not a closure of F6.1. All remaining F6.1 acceptance gates remain OPEN.
+
+
+## C.7 PR #41 retargeted to the consolidated #37 branch — ancestry still unresolved
+
+On 2026-12-12, PR #41's base was changed from the stale branch `feat/f6-1-complete-evidence-audit` to `feat/f6-1-resumable-routines`, the current base branch of PR #37. This is a base retarget only; it does not rewrite or discard PR #41's head commits.
+
+- PR #41 base SHA after retarget: `45b74915a308efd24983b220218ea172a2d80fc7` (the #40 merge commit now at #37's head).
+- PR #41 head remains: `6bb382aa0b82574e7c10d233fb91b18b809618f1`.
+- GitHub compare after retarget still reports `diverged`, 204 commits ahead and 71 behind, merge base `2f4ea2857385f042e16a2b91f0929b77d6c5022b`, with 54 changed files in the PR diff.
+- The 71-commit behind count includes the newly consolidated #40 merge ancestry; it must not be treated as proof that 71 commits are all unique or simply discarded. The previously identified 70-commit gap still requires commit-by-commit and file/content disposition.
+- GitHub still reports PR #41 `dirty`; no merge was attempted. Retargeting alone is not a conflict resolution and no CI evidence exists for a reconciled candidate.
+
+**Next required work:** enumerate the divergent commits on both sides; map each to changed files, tests, workflows, ADRs and artifacts; identify exact overlap/duplicate implementation versus genuinely missing changes; then create a conflict-resolved integration candidate preserving all required changes and validate it. Do not force-update either source head, drop commits, or merge #37/#41 until that evidence and exact-SHA CI exist. PR #46 remains the canonical debt ledger; all gates stay OPEN.
