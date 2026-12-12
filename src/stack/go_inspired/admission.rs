@@ -1,9 +1,9 @@
 use crate::stack::admission::VmaAdmission;
 use crate::stack::error::StackError;
 use crate::stack::vma::{VmaSnapshot, read_vma_snapshot};
-use std::sync::{Condvar, Mutex, MutexGuard};
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard};
 
 pub(super) struct Admission {
     state: Mutex<VmaAdmission>,
