@@ -105,6 +105,7 @@ impl WorkerRunQueue {
         first.map(|item| (item, !guard.is_empty(), batch_size))
     }
 
+    #[cfg(test)]
     pub(super) fn offer_stealable(&mut self) -> usize {
         self.offer_stealable_with_minimum(true)
     }
