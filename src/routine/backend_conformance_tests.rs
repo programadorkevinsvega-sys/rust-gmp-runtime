@@ -23,7 +23,9 @@ fn go_inspired_finalizes_panicking_routines_and_releases_their_leases()
     assert!(matches!(result, Err(RoutineRunError::Panicked(_))));
     assert_eq!(routine.state()?, RoutineState::Dead);
     drop(routine);
-    let StackBackend::GoInspired(manager) = go;
+    let manager = match go {
+        StackBackend::GoInspired(manager) => manager,
+    };
     assert_eq!(manager.metrics()?.active_stacks, 0);
     Ok(())
 }
@@ -54,7 +56,9 @@ fn go_inspired_supports_concurrent_independent_routine_ownership()
             std::io::Error::other("worker thread panicked")
         })?.map_err(std::io::Error::other)?;
     }
-    let StackBackend::GoInspired(manager) = backend.as_ref();
+    let manager = match backend.as_ref() {
+        StackBackend::GoInspired(manager) => manager,
+    };
     assert_eq!(manager.metrics()?.active_stacks, 0);
     Ok(())
 }
@@ -63,8 +67,9 @@ fn go_inspired_supports_concurrent_independent_routine_ownership()
 fn routine_stack_migration_reuses_the_receiving_workers_go_cache()
 -> Result<(), Box<dyn Error>> {
     let backend = go_backend()?;
-    let StackBackend::GoInspired(manager) = &backend;
-    let manager = manager.clone();
+    let manager = match &backend {
+        StackBackend::GoInspired(manager) => manager.clone(),
+    };
     let routine = Routine::new_with_backend(&backend, RoutineMetadata::new())?;
     let worker_backend = backend.clone();
     thread::spawn(move || -> Result<(), String> {
