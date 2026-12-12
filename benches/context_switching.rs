@@ -90,7 +90,7 @@ fn warm_up(manager: &StackBackend) -> Result<(), Box<dyn Error>> {
 fn prepare_routines(manager: &StackBackend, count: usize) -> Result<Vec<Routine>, Box<dyn Error>> {
     let mut routines = Vec::with_capacity(count);
     for _ in 0..count {
-        let routine = Routine::new(manager, RoutineMetadata::new())?;
+        let routine = Routine::new_production(manager, RoutineMetadata::new())?;
         routine.publish()?;
         routines.push(routine);
     }
