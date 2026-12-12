@@ -19,6 +19,7 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
     let routine = published(&stacks)?;
     let wake_target = routine.clone();
     let waker = std::thread::spawn(move || -> Result<(), String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             match wake_target.state() {
                 Ok(crate::routine::RoutineState::Waiting) => {
@@ -34,6 +35,9 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
                 | Ok(crate::routine::RoutineState::Runnable)
                 | Ok(crate::routine::RoutineState::Running)
                 | Ok(crate::routine::RoutineState::Syscall) => {
+                    if std::time::Instant::now() >= deadline {
+                        return Err("routine did not reach Waiting before the timeout".into());
+                    }
                     std::thread::yield_now();
                 }
                 Err(error) => {
@@ -62,9 +66,8 @@ fn wake_racing_with_wait_registration_is_not_lost() -> Result<(), Box<dyn Error>
         .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
-    assert!(scheduler.dispatch_one()?);
     waker.join().map_err(waiting_support::panic_message)??;
-    assert!(scheduler.dispatch_one()?);
+
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     let recorded_errors = match wait_errors.lock() {
@@ -104,7 +107,7 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion()
         .take_completion_handle()
         .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
-    assert!(scheduler.dispatch_one()?);
+
     assert_eq!(routine.state()?, RoutineState::Waiting);
 
     scheduler.shutdown()?;
@@ -128,7 +131,7 @@ fn scheduler_shutdown_cancels_waiting_routines_and_resolves_completion()
 fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump()
 -> Result<(), Box<dyn Error>> {
     use crate::routine::{ExecutionPermit, RoutineState, WaitReason};
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
@@ -148,10 +151,8 @@ fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump(
         .take_completion_handle()
         .ok_or("completion handle missing")?;
 
-    let worker_scheduler = Arc::clone(&scheduler);
-    let worker_loop = std::thread::spawn(move || worker_scheduler.run_until_shutdown());
-    // Publish after the worker pool has entered its continuous run mode. This
-    // must wake workers directly; no caller-side run_until_idle pump is involved.
+    // Submit to the running worker pool; no run_until_shutdown caller loop or
+    // manual dispatch pump is necessary.
     scheduler.submit(item)?;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while routine.state()? != RoutineState::Waiting && std::time::Instant::now() < deadline {
@@ -159,12 +160,8 @@ fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump(
     }
     assert_eq!(routine.state()?, RoutineState::Waiting);
 
-    let (done_sender, done_receiver) = mpsc::channel();
-    std::thread::spawn(move || {
-        drop(done_sender.send(completion.join()));
-    });
     routine.wake()?;
-    assert!(done_receiver.recv_timeout(Duration::from_secs(5))?.is_ok());
+    assert!(completion.join().is_ok());
     assert_eq!(routine.state()?, RoutineState::Dead);
 
     scheduler.shutdown()?;
@@ -174,11 +171,8 @@ fn autonomous_worker_pool_runs_submissions_and_wakeups_without_a_scheduler_pump(
     };
     assert!(
         recorded_errors.is_empty(),
-        "pump waits returned errors: {recorded_errors:?}"
+        "autonomous worker waits returned errors: {recorded_errors:?}"
     );
-    worker_loop
-        .join()
-        .map_err(|error| format!("worker loop panicked: {error:?}"))??;
     Ok(())
 }
 

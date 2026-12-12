@@ -39,11 +39,22 @@ fn shutdown_cancels_one_thousand_live_stackful_waiters_without_leaks() -> Result
         routines.push(routine);
     }
 
-    assert_eq!(scheduler.run_until_idle(WAITERS)?, WAITERS);
+    // Wait for every routine to reach Waiting on the actual worker path.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while std::time::Instant::now() < deadline {
+        if routines
+            .iter()
+            .all(|routine| routine.state().ok() == Some(RoutineState::Waiting))
+        {
+            break;
+        }
+        std::thread::yield_now();
+    }
     assert!(
         routines
             .iter()
-            .all(|routine| routine.state().ok() == Some(RoutineState::Waiting))
+            .all(|routine| routine.state().ok() == Some(RoutineState::Waiting)),
+        "not every submitted routine reached Waiting before shutdown"
     );
     scheduler.shutdown()?;
 

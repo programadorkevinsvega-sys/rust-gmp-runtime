@@ -25,7 +25,7 @@ fn scheduler_captures_routine_panic_without_killing_worker() -> Result<(), Box<d
         .take_completion_handle()
         .ok_or("panic completion handle missing")?;
     scheduler.submit(panic_item)?;
-    assert!(scheduler.dispatch_one()?);
+
     assert!(matches!(
         panic_completion.join(),
         Err(WorkItemError::Execution(RoutineRunError::Panicked(_)))
@@ -39,7 +39,7 @@ fn scheduler_captures_routine_panic_without_killing_worker() -> Result<(), Box<d
         .take_completion_handle()
         .ok_or("recovery completion handle missing")?;
     scheduler.submit(recovery_item)?;
-    assert!(scheduler.dispatch_one()?);
+
     assert!(recovery_completion.join().is_ok());
     assert_eq!(recovered.state()?, RoutineState::Dead);
     scheduler.shutdown()?;
@@ -69,7 +69,7 @@ fn wake_racing_with_shutdown_never_strands_a_runnable_continuation() -> Result<(
         .take_completion_handle()
         .ok_or("shutdown-race completion handle missing")?;
     scheduler.submit(item)?;
-    assert!(scheduler.dispatch_one()?);
+
     assert_eq!(routine.state()?, RoutineState::Waiting);
 
     let barrier = Arc::new(Barrier::new(3));
@@ -165,10 +165,8 @@ fn scheduler_stress_runs_many_routines_with_independent_continuations() -> Resul
         routines.push(routine);
     }
 
-    assert_eq!(
-        scheduler.run_until_idle(ROUTINES * (YIELDS_PER_ROUTINE + 1))?,
-        ROUTINES * (YIELDS_PER_ROUTINE + 1)
-    );
+    // Workers autonomously execute submissions and yielded continuations.
+    // Completion handles are the synchronization point for the stress run.
     for completion in completions {
         assert!(completion.join().is_ok());
     }
