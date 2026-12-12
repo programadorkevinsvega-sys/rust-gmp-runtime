@@ -34,10 +34,10 @@ The runtime backend type exposes Go-inspired only. No alternate allocator varian
 The common boundary is limited to requesting a stack from a selected backend,
 reading validated address bounds required by context initialization, retaining
 the native lease, and dropping that lease through its originating backend.
-Backend selection occurs at allocation/construction time, not in context
+Backend construction occurs before routine admission, not in context
 switching or scheduler dispatch. Go-inspired is the only backend accepted by
-Routine construction. No alternate allocator has a route into Routine, WorkItem, Scheduler,
-Machine, or Processor execution.
+Routine construction. No alternate allocator has a route into Routine, WorkItem,
+Scheduler, Machine, or Processor execution.
 
 No scheduler, machine, or processor code may inspect spans, slots, pools,
 cache internals, guard pages, mappings, or allocator policy. No generic
@@ -80,13 +80,13 @@ existing backends.
    Go-inspired only. Runtime tests and benchmarks exercise only Go-inspired.
    Go-inspired runtime tests must prove nonzero cache hits and the use of both
    cached allocation and cached release paths.
-3. Backend-native tests continue to cover mapping/guard-page or span/slot/cache
-   invariants, accounting, synchronization, and shutdown cleanup.
-4. Run original backend benchmarks and the runtime integration benchmark with
-   identical workloads, stack sizes, worker counts, operation counts, warmups,
+3. Go-inspired backend-native tests cover span/slot/cache invariants, accounting,
+   synchronization, guard protection, and shutdown cleanup.
+4. Run the Go-inspired allocator and runtime integration benchmarks with
+   controlled workloads, stack sizes, worker counts, operation counts, warmups,
    repetitions, and machine conditions. Preserve raw samples and report
-   throughput, latency distributions, cache hits/misses/refills, and
-   allocation counts.
+   throughput, latency distributions, cache hits/misses/refills, and allocation
+   counts.
 5. Resolve and explain any regression against either backend's established
    workloads before acceptance.
 6. F3/F4 behavior and acceptance tests remain unchanged and green.
