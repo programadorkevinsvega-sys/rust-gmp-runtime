@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 
 use crate::stack::StackLease;
@@ -75,12 +76,67 @@ impl RoutineLifecycle {
         self.transition(requested, completion, blocking_reason)
     }
 
+    /// Applies a lifecycle transition and an external publication while the
+    /// lifecycle lock remains held. If publication fails, restore the complete
+    /// pre-transition snapshot before another worker can claim the routine.
+    pub(super) fn transition_from_with_rollback<F>(
+        &mut self,
+        expected: RoutineState,
+        requested: RoutineState,
+        completion: Option<RoutineCompletion>,
+        blocking_reason: Option<BlockingReason>,
+        publish: F,
+    ) -> Result<(), RoutineError>
+    where
+        F: FnOnce() -> Result<(), String>,
+    {
+        let previous_state = self.state;
+        let previous_scheduling = self.scheduling;
+        self.transition_from(expected, requested, completion, blocking_reason)?;
+        if let Err(message) = publish() {
+            self.state = previous_state;
+            self.scheduling = previous_scheduling;
+            return Err(RoutineError::ContextTransfer { message });
+        }
+        Ok(())
+    }
+
     pub(super) fn abandon(&mut self) -> Result<(), RoutineError> {
         self.transition(RoutineState::Dead, Some(RoutineCompletion::Abandoned), None)
     }
 }
 
+/// RAII exclusion for the short interval in which a stackful context is
+/// executing or transferring, including the lifecycle transition immediately
+/// before the assembly switch and the saved-context update immediately after it.
+pub(crate) struct ContextTransferGuard<'a> {
+    active: &'a std::sync::atomic::AtomicBool,
+}
+
+impl Drop for ContextTransferGuard<'_> {
+    fn drop(&mut self) {
+        self.active.store(false, Ordering::Release);
+    }
+}
+
 impl RoutineInner {
+    pub(crate) fn begin_context_transfer(&self) -> Result<ContextTransferGuard<'_>, RoutineError> {
+        match self.context_transfer_active.compare_exchange(
+            false,
+            true,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => Ok(ContextTransferGuard {
+                active: &self.context_transfer_active,
+            }),
+            Err(already_active) => {
+                debug_assert!(already_active);
+                Err(RoutineError::ContextUnavailableWhileRunning)
+            }
+        }
+    }
+
     pub(super) fn lock_lifecycle(&self) -> Result<MutexGuard<'_, RoutineLifecycle>, RoutineError> {
         match self.lifecycle.lock() {
             Ok(lifecycle) => Ok(lifecycle),
@@ -99,7 +155,7 @@ impl RoutineInner {
         }
     }
 
-    pub(crate) fn lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
+    pub(super) fn lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
         match self.context.lock() {
             Ok(context) => Ok(context),
             Err(error) => Err(RoutineError::ContextLockPoisoned {
@@ -108,7 +164,7 @@ impl RoutineInner {
         }
     }
 
-    pub(crate) fn try_lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
+    pub(super) fn try_lock_context(&self) -> Result<MutexGuard<'_, RoutineContext>, RoutineError> {
         match self.context.try_lock() {
             Ok(context) => Ok(context),
             Err(TryLockError::WouldBlock) => Err(RoutineError::ContextUnavailableWhileRunning),

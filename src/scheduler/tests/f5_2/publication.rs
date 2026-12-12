@@ -23,7 +23,6 @@ fn stale_routine_entry_is_consumed_without_running_its_payload() -> Result<(), B
 
     scheduler.submit(item)?;
     routine.discard()?;
-    assert!(scheduler.dispatch_one()?);
     assert!(completion.join().is_err());
     assert_eq!(executions.load(Ordering::SeqCst), 0);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
@@ -58,7 +57,6 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
                 .is_ok()
         );
     }
-    assert_eq!(scheduler.run_until_idle(8)?, 8);
     for completion in completions {
         assert!(completion.join().is_ok());
     }
@@ -67,39 +65,66 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
+fn worker_ingress_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
+    use std::sync::Barrier;
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 1, 1, 1)?;
-    let processor = scheduler
+    let ingress_owner = scheduler
         .processor_ids()
         .next()
-        .ok_or("processor missing")?;
+        .ok_or("worker ingress owner missing")?;
+
+    // Occupy the only worker so the bounded injector cannot be drained while
+    // the test fills its one available slot.
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let task_entered = Arc::clone(&entered);
+    let task_release = Arc::clone(&release);
+    let mut blocker = WorkItem::new(published(&stacks)?, move || {
+        task_entered.wait();
+        task_release.wait();
+    });
+    let blocker_completion = blocker
+        .take_completion_handle()
+        .ok_or("blocker completion missing")?;
+    scheduler.submit(blocker)?;
+    entered.wait();
+
     let first = published(&stacks)?;
     let second = published(&stacks)?;
+    let mut first_item = WorkItem::new(first.clone(), || {});
+    let first_completion = first_item
+        .take_completion_handle()
+        .ok_or("first completion missing")?;
+    scheduler.enqueue_local(ingress_owner, first_item)?;
 
-    scheduler.enqueue_local(processor, WorkItem::without_payload(first.clone()))?;
-    let rejection =
-        match scheduler.enqueue_local(processor, WorkItem::without_payload(second.clone())) {
-            Err(rejection) => rejection,
-            Ok(()) => return Err("expected local queue overflow".into()),
-        };
+    let second_item = WorkItem::new(second.clone(), || {});
+    let Err(rejection) = scheduler.enqueue_local(ingress_owner, second_item) else {
+        release.wait();
+        return Err("worker ingress overflow did not reject the work item".into());
+    };
     assert!(matches!(
         rejection.error(),
-        crate::queue::QueueError::Full { capacity: 1 }
+        crate::queue::QueueError::WorkerUnavailable(message)
+            if message.contains("worker ingress capacity is exhausted")
     ));
+    let returned = rejection.into_item();
     assert_eq!(
-        rejection.into_item().routine().state()?,
+        returned.routine().state()?,
         crate::routine::RoutineState::Runnable
     );
-    assert_eq!(scheduler.queued_len()?, 1);
-    assert!(scheduler.dispatch_one()?);
+
+    release.wait();
+    assert!(blocker_completion.join().is_ok());
+    assert!(first_completion.join().is_ok());
     assert_eq!(first.state()?, crate::routine::RoutineState::Dead);
     assert_eq!(second.state()?, crate::routine::RoutineState::Runnable);
     Ok(())
 }
 
 #[test]
-fn scheduler_pump_dispatches_concurrently_up_to_machine_capacity() -> Result<(), Box<dyn Error>> {
+fn workers_dispatch_concurrently_up_to_machine_capacity_without_a_pump()
+-> Result<(), Box<dyn Error>> {
     use std::sync::Barrier;
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
@@ -116,7 +141,6 @@ fn scheduler_pump_dispatches_concurrently_up_to_machine_capacity() -> Result<(),
         scheduler.submit(item)?;
     }
 
-    assert_eq!(scheduler.run_until_idle(2)?, 2);
     for completion in completions {
         assert!(completion.join().is_ok());
     }

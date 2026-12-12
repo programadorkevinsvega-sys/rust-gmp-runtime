@@ -28,13 +28,15 @@ fn parked_worker_wakes_executes_and_reports_consistent_metrics() -> Result<(), B
         .ok_or("completion handle missing")?;
     scheduler.submit(item)?;
 
-    let queued = scheduler.metrics_snapshot()?;
-    assert_eq!(queued.queues.injection, 1);
-    assert_eq!(queued.queues.total, 1);
-    assert_eq!(queued.dispatches.attempted, 0);
-
-    assert!(scheduler.dispatch_one()?);
+    // Publication wakes the parked worker and it executes the item
+    // autonomously. Completion is the synchronization point.
     assert!(completion.join().is_ok());
+    let parked_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while scheduler.metrics_snapshot()?.workers.parked != 1
+        && std::time::Instant::now() < parked_deadline
+    {
+        std::thread::yield_now();
+    }
     assert_eq!(executions.load(Ordering::SeqCst), 1);
 
     let completed = scheduler.metrics_snapshot()?;
@@ -54,8 +56,11 @@ fn parked_worker_wakes_executes_and_reports_consistent_metrics() -> Result<(), B
 #[test]
 fn idle_scheduler_does_not_generate_worker_wakeups() -> Result<(), Box<dyn Error>> {
     let scheduler = super::super::super::Scheduler::new(2, 2, 2, 2)?;
+    // Repeated observation of an idle pool must not manufacture wakeups.
     for _ in 0..16 {
-        assert!(!scheduler.dispatch_one()?);
+        let observed = scheduler.metrics_snapshot()?;
+        assert_eq!(observed.queues.total, 0);
+        std::thread::yield_now();
     }
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.workers.parked, 2);

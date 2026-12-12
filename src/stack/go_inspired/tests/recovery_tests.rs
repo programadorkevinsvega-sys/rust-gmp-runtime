@@ -24,6 +24,70 @@ fn failed_span_release_restores_slots_and_counts_cleanup_failure() -> Result<(),
 }
 
 #[test]
+fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<(), Box<dyn Error>>
+{
+    let manager = manager()?;
+
+    // Keep the first lease live so the next allocation must activate a
+    // distinct, previously unenabled slot.
+    let initial = manager.allocate()?;
+    let before = manager.metrics()?;
+    assert_eq!(before.active_stacks, 1);
+
+    manager.fail_next_span_protection_for_test()?;
+    assert!(matches!(
+        manager.allocate(),
+        Err(StackError::SystemCall {
+            operation: "mprotect(Go-inspired stack slot)",
+            ..
+        })
+    ));
+
+    let after_protection_failure = manager.metrics()?;
+    assert_eq!(after_protection_failure.active_stacks, 1);
+    assert_eq!(after_protection_failure.quarantined_slots, 1);
+    assert_eq!(
+        after_protection_failure.reserved_virtual_bytes,
+        before.reserved_virtual_bytes
+    );
+    assert_eq!(
+        after_protection_failure.accessible_virtual_bytes,
+        before.accessible_virtual_bytes
+    );
+
+    // The pre-existing lease remains valid; releasing it makes the span
+    // eligible for cleanup without ever reusing the quarantined slot.
+    drop(initial);
+    assert_eq!(manager.metrics()?.active_stacks, 0);
+
+    // A subsequent unmap failure must leave the span reservation and its
+    // accounting intact; retrying cleanup must then reclaim it completely.
+    manager.fail_next_span_release_for_test()?;
+    assert!(manager.release_empty_spans().is_err());
+    let after_cleanup_failure = manager.metrics()?;
+    assert_eq!(
+        after_cleanup_failure.reserved_virtual_bytes,
+        before.reserved_virtual_bytes
+    );
+    assert_eq!(
+        after_cleanup_failure.cleanup_failures,
+        before.cleanup_failures + 1
+    );
+    assert_eq!(
+        after_cleanup_failure.quarantined_slots,
+        after_protection_failure.quarantined_slots
+    );
+
+    assert_eq!(manager.release_empty_spans()?, 1);
+    let recovered = manager.metrics()?;
+    assert_eq!(recovered.active_stacks, 0);
+    assert_eq!(recovered.quarantined_slots, 0);
+    assert_eq!(recovered.reserved_virtual_bytes, 0);
+    assert_eq!(recovered.accessible_virtual_bytes, 0);
+    Ok(())
+}
+
+#[test]
 fn flush_all_caches_rejects_foreign_cache_without_flushing_it() -> Result<(), Box<dyn Error>> {
     let primary = manager()?;
     let foreign = manager()?;

@@ -1,10 +1,16 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Condvar, Mutex};
 use std::thread::ThreadId;
 
+#[path = "control/lifecycle.rs"]
+mod lifecycle;
+#[path = "control/queue_metrics.rs"]
+mod queue_metrics;
+
 use super::super::error::MachineError;
 use super::super::identity::MachineId;
-use super::super::representation::{MachineSnapshot, MachineState};
-use crate::routine::RoutineId;
+use super::super::representation::MachineState;
+use queue_metrics::WorkerQueueMetrics;
 
 #[derive(Debug)]
 struct WorkerStatus {
@@ -22,10 +28,17 @@ pub(in crate::machine) struct WorkerControl {
     id: MachineId,
     status: Mutex<WorkerStatus>,
     changed: Condvar,
+    accepting: AtomicBool,
+    queue_metrics: WorkerQueueMetrics,
 }
 
 impl WorkerControl {
+    #[cfg(test)]
     pub(super) fn new(id: MachineId) -> Self {
+        Self::new_with_worker_count(id, 1)
+    }
+
+    pub(super) fn new_with_worker_count(id: MachineId, worker_count: usize) -> Self {
         Self {
             id,
             status: Mutex::new(WorkerStatus {
@@ -38,6 +51,8 @@ impl WorkerControl {
                 completed_dispatches: 0,
             }),
             changed: Condvar::new(),
+            accepting: AtomicBool::new(true),
+            queue_metrics: WorkerQueueMetrics::new(worker_count),
         }
     }
 
@@ -47,6 +62,7 @@ impl WorkerControl {
         tls_machine_id: Option<MachineId>,
     ) -> Result<(), MachineError> {
         let mut status = self.lock()?;
+        let was_starting = matches!(&status.state, MachineState::Starting);
         if matches!(&status.state, MachineState::Running { .. }) {
             status.completed_dispatches = status.completed_dispatches.saturating_add(1);
         }
@@ -58,103 +74,45 @@ impl WorkerControl {
             status.park_transitions = status.park_transitions.saturating_add(1);
             MachineState::Idle
         };
-        self.changed.notify_all();
+        if was_starting {
+            self.changed.notify_all();
+        }
         Ok(())
     }
 
-    pub(super) fn mark_failed(&self, message: String) -> Result<(), MachineError> {
-        let mut status = self.lock()?;
-        status.state = MachineState::Failed { message };
-        self.changed.notify_all();
-        Ok(())
+    pub(super) fn record_local_pop(&self) {
+        self.queue_metrics.record_local_pop();
     }
 
-    pub(super) fn mark_terminated(&self) -> Result<(), MachineError> {
-        let mut status = self.lock()?;
-        status.state = MachineState::Terminated;
-        self.changed.notify_all();
-        Ok(())
+    pub(super) fn record_injector_batch(&self) {
+        self.queue_metrics.record_injector_batch();
     }
 
-    pub(super) fn mark_running(&self, routine_id: RoutineId) -> Result<(), MachineError> {
-        let mut status = self.lock()?;
-        status.wake_transitions = status.wake_transitions.saturating_add(1);
-        status.state = MachineState::Running { routine_id };
-        self.changed.notify_all();
-        Ok(())
+    pub(super) fn record_steal_attempt(&self) {
+        self.queue_metrics.record_steal_attempt();
     }
 
-    pub(super) fn wait_started(&self) -> Result<(), MachineError> {
-        let mut status = self.lock()?;
-        while status.state == MachineState::Starting {
-            status = self
-                .changed
-                .wait(status)
-                .map_err(|error| self.poisoned(error.to_string()))?;
-        }
-        match &status.state {
-            MachineState::Idle => Ok(()),
-            MachineState::Stopping if status.thread_id.is_some() => Ok(()),
-            MachineState::Failed { message } => Err(MachineError::WorkerFailed {
-                machine_id: self.id,
-                message: message.clone(),
-            }),
-            state @ (MachineState::Starting
-            | MachineState::Running { .. }
-            | MachineState::Stopping
-            | MachineState::Terminated) => Err(MachineError::WorkerFailed {
-                machine_id: self.id,
-                message: format!("unexpected startup state {state:?}"),
-            }),
-        }
+    pub(super) fn record_steal_success(&self) {
+        self.queue_metrics.record_steal_success();
     }
 
-    pub(super) fn request_stop(&self) -> Result<bool, MachineError> {
-        let mut status = match self.status.lock() {
-            Ok(status) => status,
-            Err(error) => {
-                let mut status = error.into_inner();
-                status.stop_requested = true;
-                status.state = MachineState::Stopping;
-                self.changed.notify_all();
-                return Err(self.poisoned("stop requested after recovering poisoned state".into()));
-            }
-        };
-        match status.state {
-            MachineState::Terminated | MachineState::Failed { .. } => return Ok(false),
-            MachineState::Stopping => {}
-            MachineState::Starting | MachineState::Idle | MachineState::Running { .. } => {
-                status.state = MachineState::Stopping;
-            }
-        }
-        status.stop_requested = true;
-        self.changed.notify_all();
-        Ok(true)
+    pub(super) fn record_steal_failure(&self) {
+        self.queue_metrics.record_steal_failure();
     }
 
-    pub(super) fn snapshot(&self) -> Result<MachineSnapshot, MachineError> {
-        let status = self.lock()?;
-        Ok(MachineSnapshot {
-            id: self.id,
-            thread_id: status.thread_id,
-            tls_machine_id: status.tls_machine_id,
-            state: status.state.clone(),
-            park_transitions: status.park_transitions,
-            wake_transitions: status.wake_transitions,
-            completed_dispatches: status.completed_dispatches,
-        })
+    pub(super) fn record_stolen_work_items(&self, count: u64) {
+        self.queue_metrics.record_stolen_work_items(count);
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, WorkerStatus>, MachineError> {
-        self.status
-            .lock()
-            .map_err(|error| self.poisoned(error.to_string()))
+    pub(super) fn record_migration(&self, origin_worker: MachineId) {
+        self.queue_metrics.record_migration(origin_worker.index());
     }
 
-    fn poisoned(&self, message: String) -> MachineError {
-        MachineError::ControlPoisoned {
-            machine_id: self.id,
-            message,
-        }
+    pub(super) fn record_execution_time(&self, elapsed_ns: u64) {
+        self.queue_metrics.record_execution_time(elapsed_ns);
+    }
+
+    pub(super) fn record_runqueue_depth(&self, depth: usize) {
+        self.queue_metrics.record_runqueue_depth(depth);
     }
 }

@@ -13,6 +13,8 @@ use crate::stack::StackManager;
 
 #[path = "tests/dispatch.rs"]
 mod dispatch;
+#[path = "tests/stealing.rs"]
+mod stealing;
 
 pub(super) fn new_routine(manager: &StackManager) -> Result<Routine, Box<dyn Error>> {
     Ok(Routine::new(manager, RoutineMetadata::new())?)

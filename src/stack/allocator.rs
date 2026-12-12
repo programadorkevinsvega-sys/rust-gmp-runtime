@@ -86,7 +86,6 @@ impl StackManager {
     ///
     /// Clones of this manager share one lazily initialized backend, so legacy
     /// `Routine::new(&manager, ...)` calls reuse the same pools and worker caches.
-    /// Fixed allocation remains available through `StackBackend::fixed`.
     ///
     /// # Errors
     ///
@@ -102,10 +101,18 @@ impl StackManager {
         if let Some(backend) = shared.as_ref() {
             return Ok(backend.clone());
         }
-        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        let config = self.production_stack_config()?;
         let backend = StackBackend::production(config)?;
         *shared = Some(backend.clone());
         Ok(backend)
+    }
+
+    fn production_stack_config(&self) -> Result<StackConfig, StackError> {
+        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        Ok(match self.inner.vma_preflight {
+            Some(preflight) => config.with_vma_safety_margin(preflight.safety_margin),
+            None => config.without_vma_preflight(),
+        })
     }
 
     /// Returns the operating system's page size in bytes.
@@ -155,7 +162,3 @@ fn combine_failures(original: StackError, cleanup: StackError) -> StackError {
         cleanup: Box::new(cleanup),
     }
 }
-
-#[cfg(test)]
-#[path = "allocator_tests.rs"]
-mod tests;

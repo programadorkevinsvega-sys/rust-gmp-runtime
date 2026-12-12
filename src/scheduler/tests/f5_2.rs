@@ -21,7 +21,7 @@ fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
 }
 
 #[test]
-fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
+fn worker_ingress_is_drained_and_dispatched() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -40,8 +40,6 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
     let completion = item.take_completion_handle().ok_or("completion missing")?;
 
     scheduler.enqueue_local(processor, item)?;
-    assert_eq!(scheduler.queued_len()?, 1);
-    assert_eq!(scheduler.run_until_idle(4)?, 1);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
@@ -49,7 +47,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<dyn Error>> {
+fn worker_pool_executes_targeted_ingress_work_exactly_once() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -66,9 +64,13 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
     let completion = item.take_completion_handle().ok_or("completion missing")?;
 
     scheduler.enqueue_local(victim, item)?;
-    assert_eq!(scheduler.run_until_idle(1)?, 1);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
+    let workers = scheduler.worker_snapshots()?;
+    let completed = workers
+        .iter()
+        .fold(0_u64, |total, worker| total + worker.completed_dispatches);
+    assert_eq!(completed, 1);
     Ok(())
 }
 
@@ -89,13 +91,6 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     let first_completion = first
         .take_completion_handle()
         .ok_or("first completion missing")?;
-    scheduler.enqueue_local(
-        scheduler
-            .processor_ids()
-            .next()
-            .ok_or("processor missing")?,
-        first,
-    )?;
 
     let second_count = Arc::clone(&executions);
     let mut second = WorkItem::new(routine.clone(), move || {
@@ -104,39 +99,44 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     let second_completion = second
         .take_completion_handle()
         .ok_or("second completion missing")?;
-    scheduler.submit(second)?;
 
+    let ingress_owner = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("processor missing")?;
     let barrier = Arc::new(Barrier::new(3));
     let first_scheduler = Arc::clone(&scheduler);
     let first_barrier = Arc::clone(&barrier);
     let first_thread = std::thread::spawn(move || {
         first_barrier.wait();
-        first_scheduler.dispatch_one()
+        first_scheduler.enqueue_local(ingress_owner, first).is_ok()
     });
     let second_scheduler = Arc::clone(&scheduler);
     let second_barrier = Arc::clone(&barrier);
     let second_thread = std::thread::spawn(move || {
         second_barrier.wait();
-        second_scheduler.dispatch_one()
+        second_scheduler.submit(second).is_ok()
     });
 
+    // Two independent producers race to publish the same Routine. The runtime
+    // must claim it exclusively and execute at most one payload.
     barrier.wait();
     assert!(
-        first_thread.join().map_err(|payload| format!(
-            "first dispatcher panicked: {}",
-            panic_message(payload)
-        ))??
+        first_thread.join().map_err(|payload| {
+            format!("first producer panicked: {}", panic_message(payload))
+        })?
     );
     assert!(
-        second_thread.join().map_err(|payload| format!(
-            "second dispatcher panicked: {}",
-            panic_message(payload)
-        ))??
+        second_thread.join().map_err(|payload| {
+            format!("second producer panicked: {}", panic_message(payload))
+        })?
     );
+
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    scheduler.shutdown()?;
     Ok(())
 }
 
@@ -149,15 +149,10 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
 
     let routine = published(&stacks)?;
     let item = WorkItem::without_payload(routine);
-    let rejection = match scheduler.submit(item) {
-        Err(rejection) => rejection,
-        Ok(()) => return Err("expected admission to reject after shutdown".into()),
+    let Err(rejection) = scheduler.submit(item) else {
+        return Err("shutdown admission accepted a work item".into());
     };
     assert!(matches!(rejection.error(), QueueError::AdmissionClosed));
-    assert!(matches!(
-        scheduler.dispatch_one(),
-        Err(super::super::SchedulerError::Shutdown)
-    ));
     Ok(())
 }
 
@@ -170,20 +165,31 @@ fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn
     let scheduler = super::super::Scheduler::new(1, 4, 4, 4)?;
     let global_executions = Arc::new(AtomicUsize::new(0));
 
+    let mut completions = Vec::with_capacity(3);
     for _ in 0..2 {
-        let routine = published(&stacks)?;
-        let item = WorkItem::new(routine, || {});
+        let mut item = WorkItem::new(published(&stacks)?, || {});
+        completions.push(item.take_completion_handle().ok_or("completion missing")?);
         scheduler.submit(item)?;
     }
 
     let observed = Arc::clone(&global_executions);
-    let global = WorkItem::new(published(&stacks)?, move || {
+    let mut global = WorkItem::new(published(&stacks)?, move || {
         observed.fetch_add(1, Ordering::SeqCst);
     });
+    completions.push(
+        global
+            .take_completion_handle()
+            .ok_or("completion missing")?,
+    );
     scheduler.publish(global)?;
 
-    assert_eq!(scheduler.run_until_idle(3)?, 3);
+    for completion in completions {
+        assert!(completion.join().is_ok());
+    }
     assert_eq!(global_executions.load(Ordering::SeqCst), 1);
+    let snapshot = scheduler.metrics_snapshot()?;
+    assert_eq!(snapshot.selected.injection, 2);
+    assert_eq!(snapshot.selected.global, 1);
     Ok(())
 }
 

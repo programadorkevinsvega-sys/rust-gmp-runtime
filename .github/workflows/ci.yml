@@ -1,119 +1,385 @@
 name: Rust GMP Runtime CI
 
 on:
+  # Feature-branch commits are validated by pull_request, avoiding a duplicate
+  # full CI run for every push to an open PR. Keep push CI for mainline updates.
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
-
-concurrency:
-  # Pushes and pull_request events for the same branch share one cancellation group.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
-jobs:
-  format:
-    name: Formatting
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-          components: rustfmt
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+# Cancel only superseded workflow runs for this branch. Do not use job-level
+# concurrency: sibling jobs and matrix shards in the same run must all execute.
+concurrency:
+  # PR-head pushes are handled only by pull_request; push runs are mainline-only.
+  # Keep superseded runs isolated while preserving all sibling jobs and matrix shards.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
-  forbidden:
-    name: Forbidden patterns
+jobs:
+  changes:
+    name: Detect documentation-only changes
     runs-on: ubuntu-latest
+    timeout-minutes: 9
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-      - name: Check forbidden patterns
+      - name: Classify changed paths
+        id: classify
         env:
-          GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
-        run: ./scripts/check-forbidden.sh
+          # For PRs, validate the complete PR diff against the exact base tip.
+          # For pushes, validate only commits introduced by that push.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A pull request is classified from its complete base...head diff,
+          # not from the latest event's commits. Otherwise a docs-only merge or
+          # synchronization commit can incorrectly skip validation of earlier
+          # implementation changes already present in the PR.
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ || "$BASE_SHA" == "$HEAD_SHA" ]] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              BASE_SHA="$(git rev-parse "$HEAD_SHA^" 2>/dev/null || true)"
+            fi
+          fi
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_paths="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          # A broken/empty comparison must fail open to the full CI, never skip
+          # validation. Fall back to the event's head commit before deciding.
+          if [[ -z "$changed_paths" ]]; then
+            changed_paths="$(git show --format= --name-only "$HEAD_SHA")"
+          fi
+          if [[ -z "$changed_paths" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          code=false
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+            case "$path" in
+              *.md|*.mdx|*.rst|*.adoc|*.txt|README|README.*|CHANGELOG*|CONTRIBUTING*|LICENSE*|docs/*)
+                ;;
+              *)
+                code=true
+                break
+                ;;
+            esac
+          done <<< "$changed_paths"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
-  architecture:
-    name: Architectural boundaries
-    runs-on: ubuntu-latest
+  actionlint:
+    name: Validate every GitHub Actions workflow with actionlint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Check architectural boundaries
-        run: bash scripts/check-architecture-boundaries.sh
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install and run pinned actionlint 1.7.12
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=/tmp/actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" -C /tmp actionlint
+          /tmp/actionlint .github/workflows/*.yml
 
-  formal-gate:
-    name: Formal project gate
-    runs-on: ubuntu-latest
+  prepare-release:
+    name: Prepare and publish verified optimized Rust executables
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: rustfmt, clippy
-      - name: Run the formal project checks
-        run: bash scripts/check.sh
+      - name: Validate preparation and consumer scripts
+        run: python3 -m py_compile scripts/prepare-release.py scripts/run-prepared.py scripts/audit-ci-orchestration.py
+      - name: Build all release variants and write manifest/checksums
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/prepare-release.py
+      - name: Publish immutable prepared executables and release docs
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            .prepared/**
+          if-no-files-found: error
+          retention-days: 90
+          include-hidden-files: true
+
+  documentation-only:
+    name: Documentation-only change (Rust checks skipped)
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    steps:
+      - run: echo "Only documentation changed; Rust builds, tests, lint, and benchmarks are intentionally skipped."
+  format:
+    name: Formatting
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+          components: rustfmt
+      - name: Verify formatting without modifying the candidate tree
+        run: cargo fmt --all -- --check
+
+  forbidden:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Forbidden patterns
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Check forbidden patterns
+        env:
+          GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
+        run: bash scripts/check-forbidden.sh
+
+  architecture:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Architectural boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Check architectural boundaries
+        run: bash scripts/check-architecture-boundaries.sh
 
   clippy:
     name: Clippy
-    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
           components: clippy
-      - name: Run library Clippy
-        run: cargo clippy --lib --all-features -- -D warnings
-      - name: Lint the F5 scheduler benchmark
-        run: cargo clippy --bench scheduler -- -D warnings
-      - name: Lint the stack backend integration benchmark
-        run: cargo clippy --bench stack_backend_integration -- -D warnings
+      - name: Run Clippy across all targets and feature combinations
+        run: cargo clippy --all-targets --all-features --release -- -D warnings
 
   tests:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Full test suite includes worker contention and bounded-wait stress coverage.
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Run complete test suite with all features
-        run: cargo test --all-features
+        run: python3 scripts/run-prepared.py test --all-features
+      - name: Repeat stackful worker-migration stress three times
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "migration_stress_attempt=$attempt"
+            python3 scripts/run-prepared.py test --all-features scheduler::tests::waiting::migration::scheduler_migrates_continuations_under_sustained_four_worker_load -- --exact --nocapture 2>&1 | tee "migration-stress-$attempt.txt"
+            grep -F "1 passed; 0 failed" "migration-stress-$attempt.txt"
+            echo "worker_runqueue_steal_attempt=$attempt"
+            python3 scripts/run-prepared.py test --all-features workers_steal_dispatches_from_a_loaded_peer_runqueue -- --nocapture 2>&1 | tee "stealing-stress-$attempt.txt"
+            grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "stealing-stress-$attempt.txt"
+            echo "wake_race_attempt=$attempt"
+            python3 scripts/run-prepared.py test --all-features wake_racing_with_wait_registration_is_published_once -- --nocapture 2>&1 | tee "wake-race-stress-$attempt.txt"
+            grep -E "test result: ok\. [1-9][0-9]* passed; 0 failed" "wake-race-stress-$attempt.txt"
+          done
+      - name: Preserve worker fairness stress evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: worker-fairness-stress-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            migration-stress-*.txt
+            stealing-stress-*.txt
+            wake-race-stress-*.txt
+          if-no-files-found: warn
+          retention-days: 90
 
-  docs:
-    name: Documentation
-    runs-on: ubuntu-latest
+
+  vma-preflight-ignored-tests:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired production VMA tests (explicit ignored tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Raise and record a safe VMA budget
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            uname -srmo
+            lscpu
+            free -h
+          } | tee vma-ignored-tests-environment.txt
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Run the real Go-inspired high-VMA preflight comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --release --all-features --lib high_vma_preflight_costs -- --ignored --nocapture 2>&1 | tee high-vma-preflight.txt
+          grep -F "high_vma_preflight_costs ... ok" high-vma-preflight.txt
+          grep -F "backend=GoInspired" high-vma-preflight.txt
+          grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" high-vma-preflight.txt
+      - name: Run the real Go-inspired VMA admission component benchmark
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --release --all-features --lib vma_preflight_component_costs -- --ignored --nocapture 2>&1 | tee vma-preflight-components.txt
+          grep -F "vma_preflight_component_costs ... ok" vma-preflight-components.txt
+          grep -F "backend=GoInspired" vma-preflight-components.txt
+          grep -F "test result: ok. 1 passed; 0 failed; 0 ignored;" vma-preflight-components.txt
+      - name: Preserve explicit VMA test evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-vma-tests-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            vma-ignored-tests-environment.txt
+            high-vma-preflight.txt
+            vma-preflight-components.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  docs:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
       - name: Build documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --no-deps
-
-  scheduler-benchmark-build:
-    name: Scheduler benchmark build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-      - name: Compile the reproducible F5 scheduler benchmark
-        run: cargo bench --bench scheduler --no-run
+        run: python3 scripts/run-prepared.py verify-docs
 
   scheduler-benchmark-execution:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Nine configurations and ninety measured samples need a realistic wall-clock budget.
     name: Scheduler benchmark execution
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -122,7 +388,7 @@ jobs:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -o pipefail
-          cargo bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
+          python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee scheduler-benchmark-raw.txt
       - name: Preserve raw scheduler benchmark output
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
@@ -131,22 +397,24 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  stack-backend-integration-build:
-    name: Stack backend integration benchmark build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
-        with:
-          toolchain: 1.85.0
-      - name: Compile the runtime stack backend integration benchmark
-        run: cargo bench --bench stack_backend_integration --no-run
-
   stack-backend-integration-execution:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
     name: Stack backend integration benchmark execution
     runs-on: ubuntu-latest
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -155,7 +423,7 @@ jobs:
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -o pipefail
-          cargo bench --bench stack_backend_integration 2>&1 | tee stack-backend-integration-raw.txt
+          python3 scripts/run-prepared.py bench --bench stack_backend_integration 2>&1 | tee stack-backend-integration-raw.txt
       - name: Preserve raw stack backend benchmark output
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
@@ -165,27 +433,699 @@ jobs:
           retention-days: 90
 
 
-  allocator-tournament-build:
-    name: Allocator tournament build
-    runs-on: ubuntu-latest
+  stackful-yield-resume-latency:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful yield-resume latency (Go-inspired production) · shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        include:
+          - shard: "01"
+            samples: 10
+          - shard: "02"
+            samples: 10
+          - shard: "03"
+            samples: 10
+          - shard: "04"
+            samples: 10
+          - shard: "05"
+            samples: 10
+          - shard: "06"
+            samples: 10
+          - shard: "07"
+            samples: 10
+          - shard: "08"
+            samples: 10
+          - shard: "09"
+            samples: 10
+          - shard: "10"
+            samples: 10
+          - shard: "11"
+            samples: 1
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Initialize durable evidence before validation
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=latency_without_byte_counting"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-yield-resume-environment.txt
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
-          components: clippy
-      - name: Compile Fixed Stack, Block/Arena, and Go-inspired tournament
-        run: cargo bench --bench allocator_tournament --features allocator-benchmark --no-run
-      - name: Compile the real VMA fragmentation benchmark
-        run: cargo bench --bench vma_fragmentation --features allocator-benchmark --no-run
-      - name: Lint the VMA fragmentation benchmark
-        run: cargo clippy --bench vma_fragmentation --features allocator-benchmark -- -D warnings
+      - name: Measure this uninstrumented latency shard
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_BENCH_SAMPLES: ${{ matrix.samples }}
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=latency_without_byte_counting"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-yield-resume-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume 2>&1 | tee stackful-yield-resume-latency.txt
+      - name: Preserve latency evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-yield-resume-latency-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.shard }}
+          path: |
+            stackful-yield-resume-environment.txt
+            stackful-yield-resume-latency.txt
+          if-no-files-found: warn
+          retention-days: 90
 
-  vma-fragmentation-benchmark:
-    name: VMA fragmentation measurements
+  stackful-allocation-calls:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful allocation calls (Go-inspired production)
     runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation call counting evidence
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_calls_without_byte_counting"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "routines=128"
+            echo "resume_mode=serial_single_continuation"
+            echo "samples=3"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-calls-environment.txt
+      - name: Measure allocation call counting
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
+          RUST_GMP_BENCH_SAMPLES: "3"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=allocation_calls_without_byte_counting"
+            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "resume_mode=serial_single_continuation"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            rustc --version
+            uname -srmo
+          } | tee stackful-allocation-calls-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume 2>&1 | tee stackful-allocation-calls.txt
+      - name: Preserve allocation call counting evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-calls-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-allocation-calls-environment.txt
+            stackful-allocation-calls.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-allocation-bytes:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful allocation bytes (Go-inspired production) · sample ${{ matrix.sample }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        sample: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation byte counting evidence
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_calls_and_bytes_with_worker_stage_attribution"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "routines=1024"
+            echo "resume_mode=serial_single_continuation"
+            echo "sample=${{ matrix.sample }}"
+            echo "samples_per_process=1"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-bytes-environment.txt
+      - name: Measure one allocation-byte sample
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "1024"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
+          RUST_GMP_BENCH_SAMPLES: "1"
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          echo "candidate_commit=$GIT_COMMIT" | tee -a stackful-allocation-bytes-environment.txt
+          echo "resume_mode=serial_single_continuation" | tee -a stackful-allocation-bytes-environment.txt
+          echo "sample=${{ matrix.sample }}" | tee -a stackful-allocation-bytes-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-bytes.txt
+      - name: Preserve allocation byte counting evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-bytes-${{ github.event.pull_request.head.sha || github.sha }}-sample-${{ matrix.sample }}
+          path: |
+            stackful-allocation-bytes-environment.txt
+            stackful-allocation-bytes.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  stackful-allocation-tracing:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful allocation tracing (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Initialize allocation backtrace tracing evidence
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "measurement=allocation_backtraces_with_worker_stage_attribution"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "routines=128"
+            echo "resume_mode=serial_single_continuation"
+            echo "samples=3"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-allocation-tracing-environment.txt
+      - name: Measure allocation backtrace tracing
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_YIELD_RESUME_ROUTINES: "128"
+          RUST_GMP_YIELD_RESUME_SERIAL: "1"
+          RUST_GMP_BENCH_SAMPLES: "3"
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+          RUST_GMP_TRACE_ALLOCATIONS: "1"
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+          RUST_LIB_BACKTRACE: "1"
+          RUST_BACKTRACE: "1"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "measurement=allocation_backtraces_with_calls_and_bytes"
+            echo "routines=$RUST_GMP_YIELD_RESUME_ROUTINES"
+            echo "resume_mode=serial_single_continuation"
+            echo "samples=$RUST_GMP_BENCH_SAMPLES"
+            rustc --version
+            uname -srmo
+          } | tee stackful-allocation-tracing-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_yield_resume --features allocation-instrumentation 2>&1 | tee stackful-allocation-tracing.txt
+      - name: Preserve allocation backtrace tracing evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-allocation-tracing-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-allocation-tracing-environment.txt
+            stackful-allocation-tracing.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-suspended-cardinality:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful suspended cardinality (Go-inspired production) · ${{ matrix.scale }} · run ${{ matrix.attempt }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      # Million-continuation runs are memory intensive; serialize enough to avoid
+      # runner contention invalidating the three independent measurements.
+      max-parallel: 2
+      matrix:
+        scale: [1000, 10000, 50000, 100000, 500000, 1000000]
+        attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Initialize durable evidence before validation
+        run: |
+          {
+            echo "backend=GoInspired"
+            echo "scale=${{ matrix.scale }}"
+            echo "independent_attempt=${{ matrix.attempt }}"
+            echo "stack_bytes=16384"
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-cardinality-environment.txt
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Raise and record runner VMA ceiling
+        run: |
+          set -euo pipefail
+          echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)" | tee -a stackful-cardinality-environment.txt
+          sudo sysctl -w vm.max_map_count=4194304
+          echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)" | tee -a stackful-cardinality-environment.txt
+      - name: Measure this suspended-routine scale
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_SUSPENDED_STACK_BYTES: "16384"
+          RUST_GMP_SUSPENDED_ROUTINE_SCALES: ${{ matrix.scale }}
+          RUSTFLAGS: "-C debuginfo=2 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "stack_bytes=$RUST_GMP_SUSPENDED_STACK_BYTES"
+            echo "scale=$RUST_GMP_SUSPENDED_ROUTINE_SCALES"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee -a stackful-cardinality-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_suspension_scale 2>&1 | tee stackful-suspended-cardinality.txt
+      - name: Preserve cardinality evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-suspended-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.scale }}-run-${{ matrix.attempt }}
+          path: |
+            stackful-cardinality-environment.txt
+            stackful-suspended-cardinality.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  stackful-suspend-wake-latency:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Stackful suspend/wake/resume latency distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Measure separate latency distributions
+        env:
+          RUST_GMP_SUSPEND_WAKE_SAMPLES: "10"
+          RUST_GMP_SUSPEND_WAKE_ROUTINES: "128"
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=$GIT_COMMIT"
+            echo "backend=GoInspired"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            lscpu
+            free -h
+          } | tee stackful-suspend-wake-environment.txt
+          python3 scripts/run-prepared.py bench --bench stackful_suspend_wake 2>&1 | tee stackful-suspend-wake-latency.txt
+      - name: Preserve raw latency evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-suspend-wake-latency-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            stackful-suspend-wake-environment.txt
+            stackful-suspend-wake-latency.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  go-inspired-high-vma-admission:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired high-VMA admission and component-cost regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and raise VMA ceiling for production-backend stress
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "base_stacks=400000"
+            echo "sample_stacks=100000"
+            echo "samples=10"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            rustc --version
+            uname -srmo
+            lscpu
+            free -h
+          } | tee go-inspired-high-vma-environment.txt
+      - name: Run the unchanged high-VMA cardinality and ten-sample matrix
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --lib -- --ignored high_vma_preflight_costs 2>&1 | tee go-inspired-high-vma-raw.txt
+          grep -q "backend=GoInspired high_vma_preflight base_stacks=400000 sample_stacks=100000 samples=10" go-inspired-high-vma-raw.txt
+          [[ "$(grep -c '^vma_cost backend=GoInspired high_vma_allocator ' go-inspired-high-vma-raw.txt)" = 20 ]]
+          [[ "$(grep -c '^vma_cleanup backend=GoInspired mode=' go-inspired-high-vma-raw.txt)" = 20 ]]
+      - name: Run VMA admission component-cost controls
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py test --lib -- --ignored vma_preflight_component_costs 2>&1 | tee go-inspired-vma-components-raw.txt
+          grep -q "backend=GoInspired vma_preflight_component_costs samples=10 operations=1000" go-inspired-vma-components-raw.txt
+      - name: Preserve Go-inspired VMA evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-high-vma-admission-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            go-inspired-high-vma-environment.txt
+            go-inspired-high-vma-raw.txt
+            go-inspired-vma-components-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  go-inspired-allocator-cardinality:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired allocator cache throughput · 1k–1m · three samples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and raise the VMA ceiling for million-slot matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "workers=4"
+            echo "samples_per_cardinality=3"
+            echo "cardinalities=1000,10000,100000,500000,1000000"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            rustc --version
+            uname -srmo
+            lscpu
+            free -h
+          } | tee go-inspired-allocator-environment.txt
+      - name: Measure direct allocate_cached and release_to_cache throughput
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench go_inspired_allocator 2>&1 | tee go-inspired-allocator-raw.txt
+          samples="$(grep -c '^go_inspired_allocator_sample ' go-inspired-allocator-raw.txt)"
+          summaries="$(grep -c '^go_inspired_allocator_summary ' go-inspired-allocator-raw.txt)"
+          [[ "$samples" = 15 ]] || { echo "::error::Expected 15 measured samples, found $samples."; exit 1; }
+          [[ "$summaries" = 5 ]] || { echo "::error::Expected five cardinality summaries, found $summaries."; exit 1; }
+          for cardinality in 1000 10000 100000 500000 1000000; do
+            count="$(grep -c "^go_inspired_allocator_sample .*cardinality=$cardinality " go-inspired-allocator-raw.txt)"
+            [[ "$count" = 3 ]] || { echo "::error::Expected three samples for $cardinality, found $count."; exit 1; }
+            grep -q "^go_inspired_allocator_summary .*cardinality=$cardinality " go-inspired-allocator-raw.txt
+          done
+          grep -q "backend=GoInspired" go-inspired-allocator-raw.txt
+      - name: Preserve allocator throughput evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-allocator-cardinality-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            go-inspired-allocator-environment.txt
+            go-inspired-allocator-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  work-stealing-metrics:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Three raw Go-inspired production work-stealing campaigns need time to finish.
+    name: Work-stealing metrics (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Measure local-queue steal attempts and outcomes
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench work_stealing --features scheduler-instrumentation 2>&1 | tee work-stealing-attempt-${{ matrix.attempt }}.txt
+      - name: Preserve work-stealing metrics
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: work-stealing-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.attempt }}
+          path: work-stealing-attempt-${{ matrix.attempt }}.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  stackful-migration:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Stackful migration metrics (Go-inspired production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Measure repeated worker migration and per-dispatch allocation costs
+        env:
+          RUST_GMP_COUNT_ALLOCATION_BYTES: "1"
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench stackful_migration 2>&1 | tee stackful-migration-attempt-${{ matrix.attempt }}.txt
+      - name: Preserve migration metrics
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-migration-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.attempt }}
+          path: stackful-migration-attempt-${{ matrix.attempt }}.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  stackful-memory-cycles:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Three one-million-routine lifecycle cycles and VMA inventories need a full audit window.
+    name: Stackful memory audit · cycle matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and VMA limits
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          } | tee memory-audit-environment.txt
+          sudo sysctl -w vm.max_map_count=4194304
+          {
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            uname -a
+            lscpu
+            free -h
+          } >> memory-audit-environment.txt
+      - name: Run three one-million-routine stackful cycles with VMA inventories
+        env:
+          RUST_GMP_MEMORY_CYCLE_ROUTINES: "1000000"
+          RUST_GMP_MEMORY_CYCLE_STACK_BYTES: "16384"
+          RUSTFLAGS: "-C debuginfo=1 -C force-frame-pointers=yes"
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench stackful_memory_cycles 2>&1 | tee memory-audit-raw.txt
+      - name: Preserve raw metrics and complete per-VMA inventories
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: stackful-memory-vma-audit-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            memory-audit-environment.txt
+            memory-audit-raw.txt
+            f6-memory-cycle-*-vmas.tsv
+          if-no-files-found: error
+          retention-days: 90
+
+  vma-fragmentation-benchmark:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: VMA fragmentation measurements
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
         with:
           toolchain: 1.85.0
@@ -202,12 +1142,609 @@ jobs:
         run: |
           set -euo pipefail
           printf 'candidate_commit=%s\n' "$GIT_COMMIT" | tee -a vma-fragmentation-raw.txt
-          cargo bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
+          python3 scripts/run-prepared.py bench --bench vma_fragmentation --features allocator-benchmark 2>&1 | tee -a vma-fragmentation-raw.txt
       - name: Preserve raw VMA measurements
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
         with:
           name: vma-fragmentation-${{ github.event.pull_request.head.sha || github.sha }}
           path: vma-fragmentation-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
+
+  stackful-worker-spin-ping-pong:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    # Documentation-only runs never enter this group and cannot cancel Rust jobs.
+    name: Worker spin/park ping-pong · spin ${{ matrix.spin }} · sample ${{ matrix.sample }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        spin: [0, 32, 128]
+        sample: [1, 2, 3]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and spin policy
+        run: |
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "spin_iterations=${{ matrix.spin }}"
+            echo "sample=${{ matrix.sample }}"
+            rustc --version
+            uname -srmo
+            lscpu
+          } | tee worker-spin-ping-pong-environment.txt
+      - name: Measure two-routine ping-pong
+        env:
+          RUST_GMP_WORKER_SPIN_ITERATIONS: ${{ matrix.spin }}
+          RUST_GMP_PING_PONG_HANDOFFS: "10000"
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench stackful_ping_pong 2>&1 | tee worker-spin-ping-pong.txt
+      - name: Preserve raw spin/park evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: worker-spin-ping-pong-${{ github.event.pull_request.head.sha || github.sha }}-spin-${{ matrix.spin }}-sample-${{ matrix.sample }}
+          path: |
+            worker-spin-ping-pong-environment.txt
+            worker-spin-ping-pong.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+
+
+
+  orchestration-audit:
+    name: Audit centralized CI and prepared executable consumers
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download and verify release manifest
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Inspect workflow definitions and reject compilation bypasses
+        run: python3 scripts/audit-ci-orchestration.py
+
+  benchmark-selector-tests:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes, prepare-release]
+    name: Benchmark cell selector tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Test Rust benchmark cell selection
+        run: python3 scripts/run-prepared.py test --test scheduler_benchmark_selection
+      - name: Test Go benchmark cell selection
+        run: GO111MODULE=off go test ./benchmarks/go-runtime-comparison
+
+  paired-comparison:
+    if: needs.changes.outputs.code == 'true'
+    name: Paired Rust-vs-Go comparison · repeat ${{ matrix.repeat }} · workers ${{ matrix.workers }} · tasks ${{ matrix.tasks }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    needs: [benchmark-selector-tests, changes, prepare-release]
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        repeat: [1, 2, 3]
+        workers: [1, 2, 4]
+        tasks: [32, 128, 512]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Pin CPUs and record isolated runner identity
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          command -v taskset >/dev/null
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "go_comparator=prepared SHA-verified executable"
+            echo "rust_toolchain=1.85.0"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+          } | tee comparison-environment.txt
+
+      - name: Measure this paired Rust and Go cell
+        shell: bash
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_BENCH_WORKERS: ${{ matrix.workers }}
+          RUST_GMP_BENCH_TASKS: ${{ matrix.tasks }}
+          CPU_SET: ${{ steps.cpus.outputs.list }}
+        run: |
+          set -euo pipefail
+          rust_output="rust-gmp-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt"
+          go_output="go-runtime-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt"
+          taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee "$rust_output"
+          test "$(grep -c '^scheduler sample ' "$rust_output")" -eq 10
+          test "$(grep -c '^scheduler summary ' "$rust_output")" -eq 1
+          grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$rust_output"
+          taskset -c "$CPU_SET" python3 scripts/run-prepared.py tool --tool go-runtime-comparison 2>&1 | tee "$go_output"
+          test "$(grep -c '^go comparison sample ' "$go_output")" -eq 10
+          test "$(grep -c '^go comparison summary ' "$go_output")" -eq 1
+          grep -q "^go comparison sample workers=${RUST_GMP_BENCH_WORKERS} tasks=${RUST_GMP_BENCH_TASKS} " "$go_output"
+          {
+            echo "repeat=${{ matrix.repeat }}"
+            echo "workers=${{ matrix.workers }}"
+            echo "tasks=${{ matrix.tasks }}"
+            echo "paired_cells_per_runtime=10"
+            echo "comparison_cells=isolated GitHub-hosted VM"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve this paired raw measurement and environment
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: rust-vs-go-runtime-${{ github.event.pull_request.head.sha || github.sha }}-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}
+          path: |
+            comparison-environment.txt
+            rust-gmp-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt
+            go-runtime-repeat-${{ matrix.repeat }}-workers-${{ matrix.workers }}-tasks-${{ matrix.tasks }}.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  paired-comparison-gate:
+    name: Verify all paired comparison cells
+    needs: [paired-comparison, changes, prepare-release]
+    if: always() && needs.changes.outputs.code == 'true' && needs.prepare-release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Require all 27 isolated pairs to pass
+        env:
+          MATRIX_RESULT: ${{ needs.paired-comparison.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$MATRIX_RESULT" != "success" ]]; then
+            echo "Paired comparison matrix result: $MATRIX_RESULT" >&2
+            exit 1
+          fi
+          echo "paired_comparisons=27" >> "$GITHUB_STEP_SUMMARY"
+          echo "samples_per_runtime=270" >> "$GITHUB_STEP_SUMMARY"
+
+  runtime-diagnostics:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes, prepare-release]
+    name: Runtime diagnostic ${{ matrix.benchmark }} (repeat ${{ matrix.repeat }})
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
+        benchmark:
+          - routine_lifecycle
+          - context_switching
+          - machine_dispatch_stabilized
+          - memory
+          - work_stealing
+          - allocator_high_cardinality
+          - heap_allocations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Select four available CPUs and record environment
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit=$CANDIDATE_SHA"
+            echo "repeat=${{ matrix.repeat }}"
+            echo "benchmark=${{ matrix.benchmark }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+          } > diagnostic-environment.txt
+
+      - name: Run isolated diagnostic benchmark
+        shell: bash
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          CPU_SET="${{ steps.cpus.outputs.list }}"
+          case "${{ matrix.benchmark }}" in
+            routine_lifecycle)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench routine_lifecycle 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^routine sample=' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^native-thread sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            context_switching)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench context_switching 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^context_switching sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            machine_dispatch_stabilized)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench machine_dispatch_stabilized 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^machine_dispatch_stabilized sample=' diagnostic-raw.txt)" -eq 270
+              test "$(grep -c '^dispatch_stage sample=' diagnostic-raw.txt)" -eq 30
+              ;;
+            memory)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench memory 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^stack sample=' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^native-thread sample=' diagnostic-raw.txt)" -eq 10
+              ;;
+            work_stealing)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench work_stealing 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^work_stealing scenario=.* sample=' diagnostic-raw.txt)" -eq 40
+              ;;
+            allocator_high_cardinality)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee diagnostic-raw.txt
+              if grep -q '^high_cardinality skipped ' diagnostic-raw.txt; then
+                echo "high-cardinality benchmark skipped by runner VMA preflight"
+              else
+                test "$(grep -c '^high_cardinality strategy=.* sample=' diagnostic-raw.txt)" -eq 160
+              fi
+              ;;
+            heap_allocations)
+              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench heap_allocations 2>&1 | tee diagnostic-raw.txt
+              test "$(grep -c '^heap_alloc sample=.* scenario=routine_create_discard_drop ' diagnostic-raw.txt)" -eq 10
+              test "$(grep -c '^heap_alloc sample=.* scenario=work_item_create_drop ' diagnostic-raw.txt)" -eq 10
+              ;;
+            *)
+              echo "unknown diagnostic benchmark: ${{ matrix.benchmark }}"
+              exit 2
+              ;;
+          esac
+
+      - name: Preserve diagnostic output
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: diagnostic-${{ matrix.benchmark }}-${{ github.event.pull_request.head.sha || github.sha }}-repeat-${{ matrix.repeat }}
+          path: |
+            diagnostic-environment.txt
+            diagnostic-raw.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  scheduler-cardinality-gate:
+    name: Verify all 45 cardinality samples
+    needs: [scheduler-cardinality, changes, prepare-release]
+    if: always() && needs.changes.outputs.code == 'true' && needs.prepare-release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Require all 15 cardinality-worker cells
+        env:
+          MATRIX_RESULT: ${{ needs.scheduler-cardinality.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$MATRIX_RESULT" != "success" ]]; then
+            echo "Scheduler cardinality matrix result: $MATRIX_RESULT" >&2
+            exit 1
+          fi
+          {
+            echo "cardinality_levels=5"
+            echo "worker_counts=3"
+            echo "samples_per_cell=3"
+            echo "samples_total=45"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  hosted-benchmark:
+    if: needs.changes.outputs.code == 'true'
+    needs: [changes, prepare-release]
+    name: GitHub-hosted Linux x86_64 benchmark
+    # Public repositories receive the standard 4-vCPU Linux hosted runner.
+    # Pin the image to make the OS generation explicit; timings remain subject
+    # to shared-host variance and are not a dedicated-hardware performance SLA.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout the exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Verify and record GitHub-hosted environment
+        id: host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          for tool in awk date grep lscpu python3 taskset tee; do
+            command -v "$tool" >/dev/null || { echo "::error::Required runner tool missing: $tool"; exit 1; }
+          done
+
+          cpu_count="$(nproc)"
+          if (( cpu_count < 4 )); then
+            echo "::error::F5.4 benchmark requires at least four available vCPUs; found $cpu_count."
+            exit 1
+          fi
+
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          benchmark_cpus="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4:
+              raise SystemExit("fewer than four CPUs are available in the runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+
+          governor_files=(/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor)
+          governors="unavailable"
+          if [[ -e "${governor_files[0]}" ]]; then
+            governors="$(for file in "${governor_files[@]}"; do [[ -r "$file" ]] && cat "$file" || echo unreadable; done | sort -u | paste -sd, -)"
+          fi
+
+          {
+            echo "timestamp_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "commit=$CANDIDATE_SHA"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "kernel=$(uname -srmo)"
+            echo "architecture=$(uname -m)"
+            echo "available_vcpus=$cpu_count"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$benchmark_cpus"
+            echo "cpu_governors=$governors"
+            echo "load_average=$(cat /proc/loadavg)"
+            echo
+            lscpu
+            echo
+            grep -m 1 -E '^(model name|Hardware)[[:space:]]*:' /proc/cpuinfo || true
+          } > hosted-benchmark-environment.txt
+
+          echo "cpus=$benchmark_cpus" >> "$GITHUB_OUTPUT"
+          echo "GitHub-hosted runner passed: Linux x86_64, $cpu_count vCPUs, cpus=$benchmark_cpus, governor=$governors"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Run all nine scheduler benchmark configurations
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          taskset -c "${{ steps.host.outputs.cpus }}" python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee scheduler-benchmark-hosted-raw.txt
+
+          samples="$(grep -c '^scheduler sample ' scheduler-benchmark-hosted-raw.txt)"
+          summaries="$(grep -c '^scheduler summary ' scheduler-benchmark-hosted-raw.txt)"
+          [[ "$samples" = 90 ]] || { echo "::error::Expected 90 measured samples, found $samples."; exit 1; }
+          [[ "$summaries" = 9 ]] || { echo "::error::Expected 9 configuration summaries, found $summaries."; exit 1; }
+          grep -q "commit=$CANDIDATE_SHA" scheduler-benchmark-hosted-raw.txt || {
+            echo "::error::Benchmark metadata does not identify the dispatched commit."
+            exit 1
+          }
+
+      - name: Preserve benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: f5-4-github-hosted-scheduler-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            hosted-benchmark-environment.txt
+            scheduler-benchmark-hosted-raw.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  scheduler-cardinality:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: ${{ matrix.cardinality }} routines · ${{ matrix.workers }} workers · three samples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        cardinality: [1000, 10000, 100000, 500000, 1000000]
+        workers: [1, 2, 4]
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+
+      - name: Select four CPUs and record environment
+        id: cpus
+        shell: bash
+        run: |
+          set -euo pipefail
+          allowed="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status)"
+          selected="$(python3 -c '
+          import sys
+          cpus=[]
+          for part in sys.argv[1].split(","):
+              bounds=part.split("-")
+              cpus.extend(range(int(bounds[0]), int(bounds[-1])+1))
+          if len(cpus) < 4: raise SystemExit("need at least four CPUs in runner cpuset")
+          print(",".join(map(str, cpus[:4])))
+          ' "$allowed")"
+          echo "list=$selected" >> "$GITHUB_OUTPUT"
+          {
+            echo "candidate_head_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "workflow_merge_commit=$GITHUB_SHA"
+            echo "cardinality=${{ matrix.cardinality }}"
+            echo "workers=${{ matrix.workers }}"
+            echo "rustc=$(rustc --version)"
+            echo "kernel=$(uname -srmo)"
+            echo "allowed_cpu_set=$allowed"
+            echo "benchmark_cpu_set=$selected"
+            echo "load_average=$(cat /proc/loadavg)"
+            lscpu
+            free -h
+            echo "vm_max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+          } | tee scheduler-cardinality-environment.txt
+
+      - name: Raise and record the host VMA limit for million-routine testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sysctl -w vm.max_map_count=4194304
+          actual="$(cat /proc/sys/vm/max_map_count)"
+          test "$actual" -ge 3000000
+          echo "vm_max_map_count_after=$actual" | tee -a scheduler-cardinality-environment.txt
+
+      - name: Run opt-in cardinality matrix (1k, 10k, 100k, 500k, 1m)
+        shell: bash
+        env:
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUST_GMP_RUN_SCHEDULER_SCALE: "1"
+          RUST_GMP_BENCH_TASKS: ${{ matrix.cardinality }}
+          RUST_GMP_BENCH_WORKERS: ${{ matrix.workers }}
+        run: |
+          set -euo pipefail
+          CPU_SET="${{ steps.cpus.outputs.list }}"
+          raw="scheduler-cardinality-${{ matrix.cardinality }}-workers-${{ matrix.workers }}.txt"
+          taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench scheduler 2>&1 | tee "$raw"
+          test "$(grep -c '^scheduler sample ' "$raw")" -eq 3
+          test "$(grep -c '^scheduler summary ' "$raw")" -eq 1
+          grep -q "^scheduler sample workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$raw"
+          grep -q "^scheduler summary workers=${RUST_GMP_BENCH_WORKERS} .* tasks=${RUST_GMP_BENCH_TASKS} " "$raw"
+          {
+            echo "cardinality=${RUST_GMP_BENCH_TASKS}"
+            echo "workers=${RUST_GMP_BENCH_WORKERS}"
+            echo "samples=3"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve raw results and environment
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: scheduler-cardinality-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.cardinality }}-workers-${{ matrix.workers }}
+          path: |
+            scheduler-cardinality-environment.txt
+            scheduler-cardinality-${{ matrix.cardinality }}-workers-${{ matrix.workers }}.txt
           if-no-files-found: error
           retention-days: 90
 

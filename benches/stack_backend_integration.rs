@@ -1,8 +1,7 @@
-//! Compares Fixed and Go-inspired allocators through the Routine runtime path.
+//! Measures the Go-inspired production allocator through the Routine runtime path.
 //!
-//! Both backends receive identical stack sizes, worker counts, operation counts,
-//! warmups, and repetitions. Each sample uses fresh native worker threads so
-//! their backend-owned local caches are flushed at thread exit.
+//! Each sample uses fresh native worker threads so Go-inspired backend-owned
+//! local caches are flushed at thread exit.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -11,8 +10,7 @@ use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::{
-    GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig, StackManager,
-    StackMetrics,
+    GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig,
 };
 
 const SAMPLE_COUNT: usize = 10;
@@ -40,12 +38,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::env::consts::ARCH
     );
     for workers in [1, 2, 4] {
-        let fixed = StackBackend::fixed(StackManager::new(StackConfig::new(STACK_SIZE)?)?);
         let go = StackBackend::go_inspired_with_options(
             StackConfig::new(STACK_SIZE)?,
             GoInspiredOptions::default().with_slots_per_span(1_024),
         )?;
-        benchmark_pair("fixed", &fixed, workers)?;
         benchmark_pair("go-inspired", &go, workers)?;
     }
     Ok(())
@@ -143,30 +139,15 @@ fn run_batch(
 }
 
 fn counters(backend: &StackBackend) -> Result<Counters, Box<dyn Error>> {
-    match backend {
-        StackBackend::Fixed(manager) => {
-            let metrics: StackMetrics = manager.metrics()?;
-            Ok(Counters {
-                allocations: metrics.successful_allocations,
-                releases: metrics.released_stacks,
-                active: metrics.active_stacks,
-                cache_hits: 0,
-                cache_misses: 0,
-                cache_refills: 0,
-                cache_refill_slots: 0,
-            })
-        }
-        StackBackend::GoInspired(manager) => {
-            let metrics: GoInspiredStackMetrics = manager.metrics()?;
-            Ok(Counters {
-                allocations: metrics.allocations,
-                releases: metrics.releases,
-                active: metrics.active_stacks,
-                cache_hits: metrics.cache_hits,
-                cache_misses: metrics.cache_misses,
-                cache_refills: metrics.cache_refills,
-                cache_refill_slots: metrics.cache_refill_slots,
-            })
-        }
-    }
+    let StackBackend::GoInspired(manager) = backend;
+    let metrics: GoInspiredStackMetrics = manager.metrics()?;
+    Ok(Counters {
+        allocations: metrics.allocations,
+        releases: metrics.releases,
+        active: metrics.active_stacks,
+        cache_hits: metrics.cache_hits,
+        cache_misses: metrics.cache_misses,
+        cache_refills: metrics.cache_refills,
+        cache_refill_slots: metrics.cache_refill_slots,
+    })
 }

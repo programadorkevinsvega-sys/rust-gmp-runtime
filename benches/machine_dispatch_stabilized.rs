@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rust_gmp_runtime::processor::ProcessorPool;
 use rust_gmp_runtime::runtime::MachineProcessorManager;
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 #[path = "machine_dispatch_stabilized/measure.rs"]
 mod measure;
@@ -78,7 +78,7 @@ struct TimingSample {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let stack_backend = StackBackend::go_inspired(StackConfig::new(STACK_SIZE)?)?;
     let mut worker_sets = Vec::with_capacity(WORKER_COUNTS.len());
     for count in WORKER_COUNTS {
         worker_sets.push(WorkerSet {
@@ -92,15 +92,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         std::env::consts::OS,
         std::env::consts::ARCH
     );
-    measure::warm_up(&worker_sets, &stack_manager)?;
+    measure::warm_up(&worker_sets, &stack_backend)?;
     for sample in 0..SAMPLE_COUNT {
-        measure::run_round(sample, &mut worker_sets, &stack_manager)?;
+        measure::run_round(sample, &mut worker_sets, &stack_backend)?;
     }
     for set in &mut worker_sets {
         set.manager.shutdown()?;
         measure::report_set(set);
     }
-    stages::measure_components(&stack_manager)?;
+    stages::measure_components(&stack_backend)?;
     measure::verify_entries()?;
     Ok(())
 }

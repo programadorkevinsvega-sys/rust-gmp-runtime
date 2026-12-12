@@ -103,3 +103,48 @@ Conteos por repetición: Rust 90 muestras/9 resúmenes; Go 90/9; ciclo de vida 1
 La instrumentación global `GlobalAlloc` sobre `System` registró, en cada repetición, 10.000 allocs y 3.840.000 bytes asignados/liberados para crear/destruir rutinas; y 20.000 allocs y 8.960.000 bytes asignados/liberados para WorkItem + rutina. El delta de bytes vivos fue cero en ambos escenarios. Las métricas de stacks/mappings y RSS se reportan separadamente.
 
 Los datos son diagnósticos del commit indicado. Cualquier modificación posterior del código o de la metodología exige ejecutar nuevamente CI y las tres repeticiones sobre el nuevo commit antes de considerar vigente esta tabla.
+
+## Repetición homogénea posterior (2026-12-05, PR #37)
+
+Workflow de comparación: `47493879155` (run #428), candidate commit
+`746eb82bb1ccc719fcf83b2105ce3e27a44644b3`. Se preservaron tres archivos
+independientes por motor, cada uno con 90 muestras (10 por configuración).
+Los tres pares usaron el mismo runner/VM y el mismo CPU set `0-3`.
+
+Entorno registrado: Intel Xeon 6975P-C, Linux kernel
+`7.0.0-1018-aws`, Rust 1.85.0, Go 1.26.11, cuatro CPUs visibles.
+El workload aplica el mismo kernel entero determinista de 64 iteraciones;
+ambos motores ejecutan 16 tareas de calentamiento y las configuraciones
+1/2/4 workers × 32/128/512 tareas.
+
+La tabla resume la mediana de las tres medianas end-to-end por configuración.
+Las cifras son microsegundos por lote; el ratio es Rust dividido por Go.
+
+| Workers | Tareas | Rust (µs) | Go (µs) | Rust / Go |
+|---:|---:|---:|---:|---:|
+| 1 | 32 | 202.1 | 11.6 | 17.50× |
+| 1 | 128 | 698.2 | 50.9 | 13.73× |
+| 1 | 512 | 4,455.1 | 194.1 | 22.96× |
+| 2 | 32 | 179.8 | 19.7 | 9.11× |
+| 2 | 128 | 672.8 | 71.1 | 9.46× |
+| 2 | 512 | 3,151.9 | 224.9 | 14.02× |
+| 4 | 32 | 148.4 | 18.3 | 8.13× |
+| 4 | 128 | 807.9 | 64.5 | 12.53× |
+| 4 | 512 | 2,379.0 | 205.1 | 11.60× |
+
+### Interpretación y límites
+
+En este workload one-shot, Go tuvo menor mediana end-to-end en las nueve
+configuraciones medidas. El resultado identifica un diferencial importante
+en el coste total de creación/preparación, admisión, despacho y finalización
+de este lote; no demuestra que Go sea universalmente más rápido ni permite
+inferir el rendimiento de las continuaciones stackful.
+
+La frontera temporal de lote es equivalente, pero la implementación no es
+semánticamente idéntica: Rust crea una Routine con stack administrado y un
+WorkItem, mientras Go crea una goroutine por tarea. La latencia interna por
+tarea y las métricas de memoria no son comparables directamente. No se deben
+usar estos números como comparación global del runtime ni como evidencia
+sobre yield/resume. Para eso se necesita un workload stackful equivalente
+con el mismo número de suspensiones/reanudaciones y el mismo trabajo útil.
+
