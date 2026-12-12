@@ -64,6 +64,7 @@ pub(super) fn run_scenario(
             let queue_depth_samples = Arc::clone(&queue_depth_samples);
             let sampler_started = Instant::now();
             let sampler = scope.spawn(move || {
+                let mut samples_since_report = 0usize;
                 while !sampler_stop_for_thread.load(Ordering::Acquire) {
                     if let Ok(workers) = scheduler.worker_snapshots() {
                         let depths = workers
@@ -72,6 +73,26 @@ pub(super) fn run_scenario(
                             .collect::<Vec<_>>();
                         if let Ok(mut samples) = queue_depth_samples.lock() {
                             samples.push((sampler_started.elapsed().as_nanos(), depths));
+                        }
+                        samples_since_report += 1;
+                        if samples_since_report >= 1_000 {
+                            eprintln!(
+                                "work_stealing progress scenario={name} sample={sample} stage=dispatch-watchdog elapsed_ms={} workers={:?}",
+                                sampler_started.elapsed().as_millis(),
+                                workers
+                                    .iter()
+                                    .map(|worker| (
+                                        worker.id.index(),
+                                        &worker.state,
+                                        worker.runqueue_depth,
+                                        worker.completed_dispatches,
+                                        worker.steal_attempts,
+                                        worker.steal_successes,
+                                        worker.steal_failures
+                                    ))
+                                    .collect::<Vec<_>>()
+                            );
+                            samples_since_report = 0;
                         }
                     }
                     std::thread::sleep(Duration::from_millis(1));
