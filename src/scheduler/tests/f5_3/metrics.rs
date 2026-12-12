@@ -13,7 +13,10 @@ fn metrics_report_worker_owned_ingress_and_peer_steals() -> Result<(), Box<dyn E
 
     // enqueue_local is a placement hint for a worker-owned Injector shard,
     // not publication into Processor::LocalQueue.
-    scheduler.enqueue_local(ingress_owner, WorkItem::without_payload(published(&stacks)?))?;
+    scheduler.enqueue_local(
+        ingress_owner,
+        WorkItem::without_payload(published(&stacks)?),
+    )?;
     scheduler.submit(WorkItem::without_payload(published(&stacks)?))?;
     scheduler.publish(WorkItem::without_payload(published(&stacks)?))?;
 
