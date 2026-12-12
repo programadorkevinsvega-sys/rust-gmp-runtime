@@ -56,7 +56,10 @@ pub(super) fn run_scenario(
                 scheduler.enqueue_local(processors[processor_index], item)?;
             }
         }
-        eprintln!("work_stealing progress scenario={name} sample={sample} stage=admission-complete tasks={}", completions.len());
+        eprintln!(
+            "work_stealing progress scenario={name} sample={sample} stage=admission-complete tasks={}",
+            completions.len()
+        );
         let sampler_stop = Arc::new(AtomicBool::new(false));
         let queue_depth_samples = Arc::new(Mutex::new(Vec::new()));
         let (dispatched, duration) = std::thread::scope(|scope| {
@@ -99,9 +102,14 @@ pub(super) fn run_scenario(
                 }
             });
             let started = Instant::now();
-            eprintln!("work_stealing progress scenario={name} sample={sample} stage=dispatch-start tasks={TASK_COUNT}");
+            eprintln!(
+                "work_stealing progress scenario={name} sample={sample} stage=dispatch-start tasks={TASK_COUNT}"
+            );
             let result = scheduler.run_until_idle(TASK_COUNT);
-            eprintln!("work_stealing progress scenario={name} sample={sample} stage=dispatch-return dispatched={:?}", result.as_ref().ok());
+            eprintln!(
+                "work_stealing progress scenario={name} sample={sample} stage=dispatch-return dispatched={:?}",
+                result.as_ref().ok()
+            );
             let duration = started.elapsed();
             sampler_stop.store(true, Ordering::Release);
             sampler
@@ -111,7 +119,10 @@ pub(super) fn run_scenario(
                 .map(|dispatched| (dispatched, duration))
                 .map_err(|error| Box::new(error) as Box<dyn Error>)
         })?;
-        eprintln!("work_stealing progress scenario={name} sample={sample} stage=join-start tasks={}", completions.len());
+        eprintln!(
+            "work_stealing progress scenario={name} sample={sample} stage=join-start tasks={}",
+            completions.len()
+        );
         for completion in completions {
             completion.join()?;
         }
