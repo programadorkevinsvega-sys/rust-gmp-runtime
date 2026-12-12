@@ -109,7 +109,7 @@ def main() -> None:
         r"^\s*(?:#\[(?:test|tokio::test|bench)\]|"
         r"(?:cargo\s+(?:test|bench)|nextest|pytest)\b|"
         r"(?:continue-on-error:\s*true|if:\s*false|--skip\b|--ignored\b|ignore\s*=\s*true)|"
-        r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions)",
+        r"(?:assert(?:_eq|_ne)?!\s*\(|threshold|sample_count|samples_per|repetitions))",
         re.IGNORECASE,
     )
     removed_gates = []
