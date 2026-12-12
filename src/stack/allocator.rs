@@ -102,10 +102,18 @@ impl StackManager {
         if let Some(backend) = shared.as_ref() {
             return Ok(backend.clone());
         }
-        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        let config = self.production_stack_config()?;
         let backend = StackBackend::production(config)?;
         *shared = Some(backend.clone());
         Ok(backend)
+    }
+
+    fn production_stack_config(&self) -> Result<StackConfig, StackError> {
+        let config = StackConfig::new(self.inner.requested_usable_size)?;
+        Ok(match self.inner.vma_preflight {
+            Some(preflight) => config.with_vma_safety_margin(preflight.safety_margin),
+            None => config.without_vma_preflight(),
+        })
     }
 
     /// Returns the operating system's page size in bytes.
