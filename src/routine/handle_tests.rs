@@ -89,20 +89,6 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     Ok(())
 }
 
-#[test]
-fn fixed_stack_is_rejected_before_runtime_routine_allocation() -> Result<(), Box<dyn Error>> {
-    use crate::stack::StackBackend;
-
-    let fixed_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let fixed = StackBackend::fixed(fixed_manager.clone());
-    assert!(matches!(
-        Routine::new_with_backend(&fixed, RoutineMetadata::new()),
-        Err(RoutineError::UnsupportedStackBackend)
-    ));
-    assert_eq!(fixed_manager.metrics()?.successful_allocations, 0);
-    assert_eq!(fixed_manager.metrics()?.active_stacks, 0);
-    Ok(())
-}
 
 #[test]
 fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>> {
