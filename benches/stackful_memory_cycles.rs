@@ -70,9 +70,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             "memory_audit progress cycle={cycle} stage=creation-complete created={count} creation_ns={creation_ns}"
         );
         let suspension_started = Instant::now();
-        eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}");
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}"
+        );
         let suspended = run_dispatch_with_watchdog(&scheduler, count, "suspend")?;
-        eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}");
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}"
+        );
         let suspension_ns = suspension_started.elapsed().as_nanos();
         let waiting = routines
             .iter()
@@ -101,10 +105,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         for r in &routines {
             r.wake()?;
         }
-        eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}");
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}"
+        );
         let resumed = run_dispatch_with_watchdog(&scheduler, count, "resume")?;
-        eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}");
-        eprintln!("memory_audit progress cycle={cycle} stage=completion-join-start routines={count}");
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}"
+        );
+        eprintln!(
+            "memory_audit progress cycle={cycle} stage=completion-join-start routines={count}"
+        );
         for c in completions {
             c.join()?;
         }
@@ -247,9 +257,9 @@ fn run_dispatch_with_watchdog(
         });
         let result = scheduler.run_until_idle(task_count);
         drop(stop_sender);
-        monitor
-            .join()
-            .map_err(|error| std::io::Error::other(format!("memory watchdog panicked: {error:?}")))?;
+        monitor.join().map_err(|error| {
+            std::io::Error::other(format!("memory watchdog panicked: {error:?}"))
+        })?;
         result.map_err(|error| Box::new(error) as Box<dyn Error>)
     })
 }
