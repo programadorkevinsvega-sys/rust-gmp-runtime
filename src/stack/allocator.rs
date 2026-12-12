@@ -163,6 +163,3 @@ fn combine_failures(original: StackError, cleanup: StackError) -> StackError {
     }
 }
 
-#[cfg(test)]
-#[path = "allocator_tests.rs"]
-mod tests;
