@@ -78,6 +78,7 @@ pub(super) fn take_next_task(
     {
         return Ok(None);
     }
+
     let injector_quota = if state.stopping {
         SOURCE_BATCH_SIZE
     } else if let Some(source) = work_source {
@@ -104,14 +105,15 @@ pub(super) fn take_next_task(
                 return Ok(Some(task));
             }
             if !state.stopping
-        && work_source.is_some()
-        && state.retry_steal
-        && !local.is_stealable_empty()
-    {
+                && work_source.is_some()
+                && state.retry_steal
+                && !local.is_stealable_empty()
+            {
                 return Ok(None);
             }
         }
     }
+
     if let Some(source) = work_source {
         source.prepare_selection(state.worker_id)?;
         let source_count = WorkerQueueSource::ALL.len();
@@ -129,25 +131,26 @@ pub(super) fn take_next_task(
             if filled > 0 {
                 control.record_runqueue_depth(local.depth());
                 if let Some(task) = pop_owner_and_offer(
-        state,
-        local,
-        control,
-        wake_signals,
-        !state.stopping,
-        work_source.is_some() && !state.stopping,
-    )? {
+                    state,
+                    local,
+                    control,
+                    wake_signals,
+                    !state.stopping,
+                    work_source.is_some() && !state.stopping,
+                )? {
                     return Ok(Some(task));
                 }
                 if !state.stopping
-        && work_source.is_some()
-        && state.retry_steal
-        && !local.is_stealable_empty()
-    {
+                    && work_source.is_some()
+                    && state.retry_steal
+                    && !local.is_stealable_empty()
+                {
                     return Ok(None);
                 }
             }
         }
     }
+
     let count = stealers.len();
     if count == 0 {
         return Ok(None);
@@ -174,6 +177,7 @@ pub(super) fn take_next_task(
         }
         control.record_steal_failure();
     }
+
     state.steal_cursor = (state.steal_cursor + 1) % count;
     if !local.is_stealable_empty()
         && state.retry_steal
@@ -185,18 +189,19 @@ pub(super) fn take_next_task(
         state.steal_retry_rounds += 1;
         return Ok(None);
     }
+
     state.retry_steal = false;
     state.steal_retry_rounds = 0;
     local.reclaim_stealable();
     control.record_runqueue_depth(local.depth());
     if let Some(task) = pop_owner_and_offer(
-                    state,
-                    local,
-                    control,
-                    wake_signals,
-                    !state.stopping,
-                    work_source.is_some() && !state.stopping,
-                )? {
+        state,
+        local,
+        control,
+        wake_signals,
+        !state.stopping,
+        work_source.is_some() && !state.stopping,
+    )? {
         return Ok(Some(task));
     }
     Ok(None)
