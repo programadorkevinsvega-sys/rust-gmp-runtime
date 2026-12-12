@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             elapsed.as_nanos() / TASK_COUNT as u128,
             metrics.reserved_virtual_bytes,
             metrics.accessible_virtual_bytes,
-            metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
+            metrics\n                .vma_snapshot\n                .as_ref()\n                .map(|snapshot| snapshot.current)
         );
     }
 
