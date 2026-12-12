@@ -1,4 +1,4 @@
-# ADR 011: Native ownership of selectable stack backends
+# ADR 011: Go-inspired runtime stack backend ownership
 
 - **Status:** Accepted as a mandatory integration constraint
 - **Date:** 2026-12-04
@@ -6,15 +6,15 @@
 
 ## Context
 
-The repository contains two allocator implementations with materially different
-memory layouts, allocation strategies, synchronization, reuse, accounting, and
-release behavior. Go-inspired owns spans, slots, pools, local caches, accounting, and release behavior. The production runtime uses Go-inspired exclusively.
+The repository retains a legacy standalone allocator implementation, but the
+production runtime exposes and uses only Go-inspired. Go-inspired owns spans,
+slots, pools, local caches, accounting, synchronization, and release behavior.
 
 ## Decision
 
-Share only the minimum integration contract: request a stack from a selected
-backend, obtain validated address bounds required for context initialization,
-and retain a native lease whose own backend performs reclamation.
+The runtime integration contract requests stacks from Go-inspired, obtains
+validated address bounds required for context initialization, and retains a
+native lease whose originating manager performs reclamation.
 
 Ownership is explicit:
 
@@ -27,9 +27,9 @@ Ownership is explicit:
 - **Scheduler** owns admission and scheduling policy, not allocation,
   caching, recycling, accounting, or reclamation.
 
-The common contract must not expose allocator internals or force either backend
-to emulate the other's policy. Backend selection occurs at allocation time,
-not on context-switch or scheduler-dispatch hot paths.
+The runtime contract must not expose allocator internals. Backend construction
+occurs before routine admission, not on context-switch or scheduler-dispatch
+hot paths.
 
 Local caches remain private to the backend that implements them. The runtime
 adapter selects one cache per native thread and calls the backend's existing
@@ -46,15 +46,14 @@ backends.
 
 ## Production default
 
-Go-inspired is the only stack backend exposed to runtime routines. `Routine::new(&StackManager, ...)` obtains and reuses a Go-inspired manager shared by clones of the supplied compatibility/configuration facade. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. The runtime backend type contains no alternate allocator variant or fallback. The legacy standalone allocator implementation is retained but is not connected to Routine, Scheduler, Machine, Processor, tests, or benchmarks.
+Go-inspired is the only stack backend exposed to runtime routines. `Routine::new(&StackManager, ...)` obtains and reuses a Go-inspired manager shared by clones of the supplied compatibility/configuration facade. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. The runtime backend type contains no alternate allocator variant or fallback. The legacy allocator implementation remains in source for now, but is not connected to Routine, Scheduler, Machine, Processor, tests, or benchmarks.
 
 ## Consequences
 
-- Each backend remains independently selectable, testable, and benchmarkable.
-- Shared conformance tests validate lifecycle and lease behavior without
-  replacing backend-native invariant tests.
-- Benchmark parity must use equivalent workloads, stack sizes, worker counts,
-  operation counts, warmups, repetitions, and machine conditions, retaining raw
+- Runtime construction and execution use Go-inspired exclusively.
+- Runtime conformance tests validate Go-inspired lifecycle, lease ownership,
+  migration, and release behavior.
+- Benchmarks measure Go-inspired allocator/runtime behavior only, retaining raw
   samples and throughput/latency distributions.
 - Any regression against established backend workloads blocks acceptance until
   explained and resolved.
