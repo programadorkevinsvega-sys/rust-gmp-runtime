@@ -8,6 +8,7 @@ impl fmt::Display for RoutineError {
         match self {
             Self::Identifier(error) => write!(formatter, "could not allocate routine id: {error}"),
             Self::Stack(error) => write!(formatter, "could not allocate routine stack: {error}"),
+            Self::UnsupportedStackBackend => formatter.write_str("Fixed Stack is not available to runtime routines; use the standalone allocator benchmark API"),
             Self::StateLockPoisoned { message } => {
                 write!(formatter, "routine lifecycle lock was poisoned: {message}")
             }
@@ -59,7 +60,8 @@ impl Error for RoutineError {
         match self {
             Self::Identifier(error) => Some(error),
             Self::Stack(error) => Some(error),
-            Self::StateLockPoisoned { .. }
+            Self::UnsupportedStackBackend
+            | Self::StateLockPoisoned { .. }
             | Self::StackLockPoisoned { .. }
             | Self::ContextLockPoisoned { .. }
             | Self::InvalidContextStackBound { .. }
