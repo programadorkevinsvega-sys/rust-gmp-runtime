@@ -13,8 +13,6 @@ pub enum RoutineError {
     Identifier(RoutineIdError),
     /// Stack allocation or configuration failed.
     Stack(StackError),
-    /// Fixed Stack is restricted to standalone allocator benchmarks and cannot create runtime routines.
-    UnsupportedStackBackend,
     /// The routine lifecycle lock was poisoned by a panic.
     StateLockPoisoned {
         /// Description of the panic that poisoned the lock.
