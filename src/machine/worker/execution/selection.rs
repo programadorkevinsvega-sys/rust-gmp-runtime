@@ -71,7 +71,7 @@ pub(super) fn take_next_task(
     )? {
         return Ok(Some(task));
     }
-    if !state.stopping && !local.is_stealable_empty() {
+    if !state.stopping && state.retry_steal && !local.is_stealable_empty() {
         return Ok(None);
     }
     let injector_quota = if state.stopping {
@@ -99,7 +99,7 @@ pub(super) fn take_next_task(
             )? {
                 return Ok(Some(task));
             }
-            if !state.stopping && !local.is_stealable_empty() {
+            if !state.stopping && state.retry_steal && !local.is_stealable_empty() {
                 return Ok(None);
             }
         }
@@ -130,7 +130,7 @@ pub(super) fn take_next_task(
                 )? {
                     return Ok(Some(task));
                 }
-                if !state.stopping && !local.is_stealable_empty() {
+                if !state.stopping && state.retry_steal && !local.is_stealable_empty() {
                     return Ok(None);
                 }
             }
