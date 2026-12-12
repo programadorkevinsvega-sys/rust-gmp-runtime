@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Enforce pull-request ancestry, dependency, and protected-file policies."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+
+def fail(message: str) -> None:
+    print(f"::error::{message}")
+    raise SystemExit(1)
+
+
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(["git", *args], text=True, capture_output=True)
+    if check and result.returncode:
+        fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result
+
+
+def api(path: str) -> object:
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/{path}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.load(response)
+    except (urllib.error.HTTPError, urllib.error.URLError) as error:
+        fail(f"GitHub API request failed for {path}: {error}")
+
+
+def main() -> None:
+    event_path = os.environ["GITHUB_EVENT_PATH"]
+    with open(event_path, encoding="utf-8") as event_file:
+        event = json.load(event_file)
+    pr = event.get("pull_request")
+    if not pr:
+        print("Not a pull_request event; governance check has nothing to enforce.")
+        return
+
+    number = pr["number"]
+    base_ref = pr["base"]["ref"]
+    base_sha = pr["base"]["sha"]
+    head_sha = pr["head"]["sha"]
+    author = pr["user"]["login"]
+    body = pr.get("body") or ""
+    labels = {label["name"] for label in pr.get("labels", [])}
+
+    # A direct PR must target main. A stacked PR must explicitly identify
+    # exactly one open parent whose head branch is precisely this PR's base.
+    dependencies = re.findall(r"(?im)^\s*Depends on\s+#(\d+)\s*$", body)
+    if base_ref == "main":
+        if dependencies:
+            fail("PR targets main but declares an open stacked dependency. Reconcile the dependency or target its parent branch.")
+        print("Base policy: direct PR to main.")
+    else:
+        if len(dependencies) != 1:
+            fail(f"Non-main base '{base_ref}' requires exactly one explicit 'Depends on #N' declaration.")
+        parent_number = int(dependencies[0])
+        if parent_number == number:
+            fail("A PR cannot depend on itself.")
+        parent = api(f"pulls/{parent_number}")
+        if parent["state"] != "open" or parent.get("merged_at"):
+            fail(f"Stacked parent #{parent_number} is not open; retarget/reconcile the child instead of relying on a closed parent.")
+        parent_head = parent["head"]["ref"]
+        if parent_head != base_ref:
+            fail(f"Declared parent #{parent_number} head is '{parent_head}', but child base is '{base_ref}'.")
+        if parent["head"]["repo"]["full_name"].lower() != os.environ["GITHUB_REPOSITORY"].lower():
+            fail("Stacked parent must be in the same repository.")
+        print(f"Base policy: stacked on explicitly declared open parent #{parent_number}.")
+
+    # Require the exact current base tip to be an ancestor of the PR head.
+    # This prevents integrating a stale branch after main/parent has advanced.
+    ancestry = git("merge-base", "--is-ancestor", base_sha, head_sha, check=False)
+    if ancestry.returncode != 0:
+        fail("PR head does not contain the exact current base SHA. Update the branch and rerun governance; do not retarget or discard commits.")
+    print(f"Ancestry policy: current base {base_sha} is an ancestor of head {head_sha}.")
+
+    # Protected deletion guard. Removing production tests, benchmarks, CI,
+    # scripts, ADRs, or governance policy requires a rationale plus a current
+    # approval from someone other than the PR author.
+    diff = git("diff", "--name-status", "--find-renames", f"{base_sha}...{head_sha}").stdout
+    protected = []
+    for line in diff.splitlines():
+        fields = line.split("\t")
+        if not fields or fields[0] not in {"D", "R"}:
+            continue
+        paths = fields[1:] if fields[0] == "R" else fields[1:2]
+        for path in paths:
+            if (
+                path.startswith(("tests/", "benches/", ".github/workflows/", "scripts/", "docs/adr/"))
+                or path in {".github/CODEOWNERS", "CODEOWNERS"}
+                or path.endswith((".github/workflows.yml",))
+            ):
+                protected.append(path)
+
+    if protected:
+        if "policy-exception-approved" not in labels:
+            fail("Protected files are being removed/renamed without the 'policy-exception-approved' label: " + ", ".join(protected))
+        if not re.search(r"(?im)^## Approved removals\s*\n(?:(?!^## ).)*\S", body):
+            fail("Protected-file exception requires a non-empty '## Approved removals' rationale in the PR body.")
+        reviews = api(f"pulls/{number}/reviews")
+        approved = any(
+            review.get("state") == "APPROVED"
+            and review.get("user", {}).get("login") != author
+            and review.get("commit_id") == head_sha
+        for review in reviews)
+        if not approved:
+            fail("Protected-file exception requires an APPROVED review from someone other than the PR author on the exact current head SHA.")
+        print("Protected-file policy: removals have an explicit exception, rationale, and current independent approval.")
+    else:
+        print("Protected-file policy: no protected tests, benches, workflows, scripts, or ADRs were removed/renamed.")
+
+    # Catch whitespace/conflict-marker damage in the proposed diff.
+    git("diff", "--check", f"{base_sha}...{head_sha}")
+    print("PR governance checks passed.")
+
+
+if __name__ == "__main__":
+    main()
