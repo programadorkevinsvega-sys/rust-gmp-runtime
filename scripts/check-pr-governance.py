@@ -148,16 +148,21 @@ def main() -> None:
                     break
             content = git("show", f"HEAD:{target}").stdout
             if source.startswith((".github/workflows/",)):
-                if target != ".github/workflows/ci.yml":
-                    valid = False
-                    break
-                if source.endswith("go-runtime-comparison.yml") and "paired-comparison:" not in content:
-                    valid = False
-                    break
-                if source.endswith("scheduler-cardinality.yml") and "stackful-suspended-cardinality:" not in content:
-                    valid = False
-                    break
-                if source.endswith("f5-4-controlled-benchmark.yml") and "scheduler-benchmark-execution:" not in content:
+                if source.endswith("scheduler-cardinality.yml") and target == "benches/stackful_suspension_scale.rs":
+                    if "GoInspired" not in content and "Go-inspired" not in content:
+                        valid = False
+                        break
+                elif target == ".github/workflows/ci.yml":
+                    if source.endswith("go-runtime-comparison.yml") and "paired-comparison:" not in content:
+                        valid = False
+                        break
+                    if source.endswith("scheduler-cardinality.yml") and "stackful-suspended-cardinality:" not in content:
+                        valid = False
+                        break
+                    if source.endswith("f5-4-controlled-benchmark.yml") and "scheduler-benchmark-execution:" not in content:
+                        valid = False
+                        break
+                else:
                     valid = False
                     break
             elif source.startswith("benches/"):
