@@ -3,7 +3,7 @@ use crate::queue::QueueLockMetrics;
 /// Cumulative queue-source selections and worker peer-steal operations.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct QueueSourceCounts {
-    /// Items selected from the legacy Processor-local source adapter; production workers use Injector.
+    /// Compatibility field for the retired Processor-local Scheduler source; always zero.
     pub local: u64,
     /// Items selected from external injection.
     pub injection: u64,
