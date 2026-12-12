@@ -30,8 +30,8 @@ fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<
     // Create a real span and return its first lease before injecting the
     // next activation's protection failure.
     let initial = manager.allocate()?;
-    drop(initial);
     let before = manager.metrics()?;
+    assert_eq!(before.active_stacks, 1);
 
     manager.fail_next_span_protection_for_test()?;
     assert!(matches!(
@@ -43,7 +43,7 @@ fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<
     ));
 
     let after_protection_failure = manager.metrics()?;
-    assert_eq!(after_protection_failure.active_stacks, 0);
+    assert_eq!(after_protection_failure.active_stacks, 1);
     assert_eq!(after_protection_failure.quarantined_slots, 1);
     assert_eq!(
         after_protection_failure.reserved_virtual_bytes,
@@ -53,6 +53,11 @@ fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<
         after_protection_failure.accessible_virtual_bytes,
         before.accessible_virtual_bytes
     );
+
+    // The pre-existing lease remains valid; releasing it makes the span
+    // eligible for cleanup without ever reusing the quarantined slot.
+    drop(initial);
+    assert_eq!(manager.metrics()?.active_stacks, 0);
 
     // A subsequent unmap failure must leave the span reservation and its
     // accounting intact; retrying cleanup must then reclaim it completely.
