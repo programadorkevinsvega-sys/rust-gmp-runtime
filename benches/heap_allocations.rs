@@ -12,20 +12,20 @@ mod allocator;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackConfig, StackManager};
+use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackConfig, StackBackend};
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 10_000;
 const STACK_SIZE: usize = 32 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let stacks = StackBackend::production(StackConfig::new(STACK_SIZE)?)?;
     println!(
         "heap_allocations scope=process_global_allocator samples={SAMPLES} operations_per_sample={OPERATIONS} stack_bytes={STACK_SIZE} counts=alloc,dealloc,realloc,requested_bytes,freed_bytes,live_bytes rss=procfs stack_mapping_metrics=separate"
     );
     run_scenario("routine_create_discard_drop", &stacks, |stacks| {
         for _ in 0..OPERATIONS {
-            let routine = Routine::new(stacks, RoutineMetadata::new())?;
+            let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
             routine.discard()?;
             black_box(routine);
         }
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     run_scenario("work_item_create_drop", &stacks, |stacks| {
         for _ in 0..OPERATIONS {
-            let routine = Routine::new(stacks, RoutineMetadata::new())?;
+            let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
             routine.publish()?;
             let mut item = WorkItem::new(routine, || {
                 black_box(7_u64);
@@ -60,8 +60,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 fn run_scenario(
     name: &str,
-    stacks: &StackManager,
-    mut operation: impl FnMut(&StackManager) -> Result<(), Box<dyn Error>>,
+    stacks: &StackBackend,
+    mut operation: impl FnMut(&StackBackend) -> Result<(), Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
     for sample in 0..SAMPLES {
         let rss_before = process_rss_bytes()?;
@@ -110,7 +110,7 @@ fn process_rss_bytes() -> Result<u64, Box<dyn Error>> {
         .parse::<u64>()?;
     Ok(kib.saturating_mul(1024))
 }
-fn production_metrics(stacks: &StackManager) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
+fn production_metrics(stacks: &StackBackend) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
     let backend = stacks.production_backend()?;
     let manager = match backend {
         rust_gmp_runtime::stack::StackBackend::GoInspired(manager) => manager,
