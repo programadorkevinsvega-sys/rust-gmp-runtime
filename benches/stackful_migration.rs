@@ -134,29 +134,37 @@ fn main() -> Result<(), Box<dyn Error>> {
     let transitions = ids.windows(2).filter(|pair| pair[0] != pair[1]).count();
     let same_worker = YIELDS.saturating_sub(transitions);
 
+    let is_migration = |index: usize, sample: &ResumeSample| {
+        ids.get(index + 1)
+            .is_some_and(|previous_resume_worker| previous_resume_worker != &sample.worker)
+    };
     let migration_allocations: usize = samples
         .iter()
         .enumerate()
-        .filter(|(index, sample)| ids[index] != sample.worker)
-        .map(|(_, sample)| sample.allocation_calls)
+        .filter_map(|(index, sample)| {
+            is_migration(index, sample).then_some(sample.allocation_calls)
+        })
         .sum();
     let migration_bytes: usize = samples
         .iter()
         .enumerate()
-        .filter(|(index, sample)| ids[index] != sample.worker)
-        .map(|(_, sample)| sample.allocation_bytes)
+        .filter_map(|(index, sample)| {
+            is_migration(index, sample).then_some(sample.allocation_bytes)
+        })
         .sum();
     let migration_reallocs: usize = samples
         .iter()
         .enumerate()
-        .filter(|(index, sample)| ids[index] != sample.worker)
-        .map(|(_, sample)| sample.reallocations)
+        .filter_map(|(index, sample)| {
+            is_migration(index, sample).then_some(sample.reallocations)
+        })
         .sum();
     let mut migration_latency: Vec<u128> = samples
         .iter()
         .enumerate()
-        .filter(|(index, sample)| ids[index] != sample.worker)
-        .map(|(_, sample)| sample.latency_ns)
+        .filter_map(|(index, sample)| {
+            is_migration(index, sample).then_some(sample.latency_ns)
+        })
         .collect();
     let mut resume_latency: Vec<u128> =
         samples.iter().map(|sample| sample.latency_ns).collect();
