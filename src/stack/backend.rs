@@ -31,7 +31,9 @@ impl StackBackend {
         config: StackConfig,
         options: GoInspiredOptions,
     ) -> Result<Self, StackError> {
-        Ok(Self::GoInspired(GoInspiredStackManager::with_options(config, options)?))
+        Ok(Self::GoInspired(GoInspiredStackManager::with_options(
+            config, options,
+        )?))
     }
 
     /// Flushes this backend's cache on the current native thread.
@@ -46,7 +48,10 @@ impl StackBackend {
             Self::GoInspired(manager) => {
                 let stack =
                     with_go_inspired_cache(manager, |cache| manager.allocate_cached(cache))?;
-                Ok(StackLease { stack, manager: manager.clone() })
+                Ok(StackLease {
+                    stack,
+                    manager: manager.clone(),
+                })
             }
         }
     }
