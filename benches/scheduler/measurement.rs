@@ -5,7 +5,7 @@ use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 #[path = "measurement/support.rs"]
 mod support;
-use support::{Sample, report_summary};
+use support::report_summary;
 #[path = "measurement/scaling.rs"]
 mod scaling;
 use scaling::{
