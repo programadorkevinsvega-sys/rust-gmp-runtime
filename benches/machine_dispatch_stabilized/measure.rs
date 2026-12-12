@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::runtime::MachineProcessorManager;
-use rust_gmp_runtime::stack::StackManager;
+use rust_gmp_runtime::stack::StackBackend;
 
 use super::{
     ENTRY_COUNT, SAMPLE_COUNT, TASK_COUNT, TimingSample, WARMUP_COUNT, WORKER_COUNTS, WorkerSet,
@@ -12,7 +12,7 @@ use super::{
 
 pub(super) fn warm_up(
     worker_sets: &[WorkerSet],
-    stack_manager: &StackManager,
+    stack_backend: &StackBackend,
 ) -> Result<(), Box<dyn Error>> {
     for set in worker_sets {
         for workload in Workload::ALL {
@@ -25,7 +25,7 @@ pub(super) fn warm_up(
 pub(super) fn run_round(
     sample_index: usize,
     worker_sets: &mut [WorkerSet],
-    stack_manager: &StackManager,
+    stack_backend: &StackBackend,
 ) -> Result<(), Box<dyn Error>> {
     for worker_offset in 0..worker_sets.len() {
         let worker_index = (sample_index + worker_offset) % worker_sets.len();
@@ -61,11 +61,11 @@ struct BatchTiming {
 
 fn run_batch(
     manager: &MachineProcessorManager,
-    stack_manager: &StackManager,
+    stack_backend: &StackBackend,
     count: usize,
     workload: Workload,
 ) -> Result<BatchTiming, Box<dyn Error>> {
-    let routines = prepare_routines(stack_manager, count)?;
+    let routines = prepare_routines(stack_backend, count)?;
     let machine_ids = manager.machine_ids().collect::<Vec<_>>();
     let started = Instant::now();
     let mut handles = Vec::with_capacity(count);
@@ -95,7 +95,7 @@ fn prepare_routines(
 ) -> Result<Vec<Routine>, Box<dyn Error>> {
     let mut routines = Vec::with_capacity(count);
     for _ in 0..count {
-        routines.push(Routine::new(stack_manager, RoutineMetadata::new())?);
+        routines.push(Routine::new_production(stack_backend, RoutineMetadata::new())?);
     }
     Ok(routines)
 }

@@ -4,19 +4,20 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rust_gmp_runtime::processor::ProcessorPool;
+use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::StackManager;
+use rust_gmp_runtime::scheduler::Scheduler;
+use rust_gmp_runtime::stack::StackBackend;
 
 use super::{SAMPLE_COUNT, TASK_COUNT};
 
-pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box<dyn Error>> {
-    let processors = ProcessorPool::new(1)?;
-    let processor = processors
-        .iter()
-        .next()
-        .ok_or_else(|| std::io::Error::other("benchmark Processor missing"))?;
-    let mut binding = processor.bind_current()?;
+pub(super) fn measure_components(stack_backend: &StackBackend) -> Result<(), Box<dyn Error>> {
+    let scheduler = Scheduler::new(
+        1,
+        TASK_COUNT.saturating_add(8),
+        TASK_COUNT.saturating_add(8),
+        TASK_COUNT.saturating_add(8),
+    )?;
     let mut publish_samples = Vec::with_capacity(SAMPLE_COUNT);
     let mut queue_samples = Vec::with_capacity(SAMPLE_COUNT);
     let mut permit_samples = Vec::with_capacity(SAMPLE_COUNT);
@@ -26,30 +27,31 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
     let mut channel_samples = Vec::with_capacity(SAMPLE_COUNT);
 
     for sample_index in 0..SAMPLE_COUNT {
-        let routines = prepare_routines(stack_manager, TASK_COUNT)?;
+        let routines = prepare_routines(stack_backend, TASK_COUNT)?;
         let started = Instant::now();
         for routine in &routines {
             routine.publish()?;
         }
         let publish_elapsed = started.elapsed();
 
+        // Measure the real Scheduler -> worker-owned runqueue -> Machine path.
+        // Processor no longer owns a queue and is intentionally absent here.
         let queue_started = Instant::now();
-        for routine in &routines {
-            processor.enqueue(routine)?;
+        let mut completions = Vec::with_capacity(TASK_COUNT);
+        for routine in prepare_published_routines(stack_backend, TASK_COUNT)? {
+            let mut item = WorkItem::new(routine, || {});
+            completions.push(
+                item.take_completion_handle()
+                    .ok_or("scheduler benchmark completion handle missing")?,
+            );
+            scheduler.submit(item).map_err(|rejected| {
+                std::io::Error::other(rejected.error().to_string())
+            })?;
         }
-        let mut queued = Vec::with_capacity(TASK_COUNT);
-        while let Some(routine) = binding.dequeue()? {
-            queued.push(routine);
-        }
-        if queued.len() != TASK_COUNT {
-            return Err(format!(
-                "expected {TASK_COUNT} queued routines, got {}",
-                queued.len()
-            )
-            .into());
+        for completion in completions {
+            completion.join()?;
         }
         let queue_elapsed = queue_started.elapsed();
-        drop(queued);
 
         let permit_started = Instant::now();
         for routine in &routines {
@@ -57,14 +59,14 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
         }
         let permit_elapsed = permit_started.elapsed();
 
-        let terminal_routines = prepare_published_routines(stack_manager, TASK_COUNT)?;
+        let terminal_routines = prepare_published_routines(stack_backend, TASK_COUNT)?;
         let completion_started = Instant::now();
         for routine in &terminal_routines {
             routine.try_start()?.complete()?;
         }
         let completion_elapsed = completion_started.elapsed();
 
-        let context_routines = prepare_published_routines(stack_manager, TASK_COUNT)?;
+        let context_routines = prepare_published_routines(stack_backend, TASK_COUNT)?;
         let context_started = Instant::now();
         for routine in &context_routines {
             routine.run_once(|| {})?;
@@ -87,7 +89,7 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
         selection_samples.push(selection_elapsed);
         channel_samples.push(channel_elapsed);
         println!(
-            "dispatch_stage sample={sample_index} routines={TASK_COUNT} publish_batch_ns={} processor_queue_roundtrip_ns={} permit_claim_yield_ns={} terminal_lifecycle_ns={} one_shot_context_ns={} caller_target_selection_ns={} cross_thread_channel_roundtrip_ns={}",
+            "dispatch_stage sample={sample_index} routines={TASK_COUNT} publish_batch_ns={} scheduler_dispatch_completion_ns={} permit_claim_yield_ns={} terminal_lifecycle_ns={} one_shot_context_ns={} caller_target_selection_ns={} cross_thread_channel_roundtrip_ns={}",
             publish_elapsed.as_nanos(),
             queue_elapsed.as_nanos(),
             permit_elapsed.as_nanos(),
@@ -98,8 +100,9 @@ pub(super) fn measure_components(stack_manager: &StackManager) -> Result<(), Box
         );
     }
 
+    scheduler.shutdown()?;
     report("publish", &mut publish_samples);
-    report("processor_queue_roundtrip", &mut queue_samples);
+    report("scheduler_dispatch_completion", &mut queue_samples);
     report("permit_claim_yield", &mut permit_samples);
     report("terminal_lifecycle", &mut completion_samples);
     report("one_shot_context", &mut context_samples);
@@ -147,21 +150,24 @@ fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
 }
 
 fn prepare_routines(
-    stack_manager: &StackManager,
+    stack_backend: &StackBackend,
     count: usize,
 ) -> Result<Vec<Routine>, Box<dyn Error>> {
     let mut routines = Vec::with_capacity(count);
     for _ in 0..count {
-        routines.push(Routine::new(stack_manager, RoutineMetadata::new())?);
+        routines.push(Routine::new_production(
+            stack_backend,
+            RoutineMetadata::new(),
+        )?);
     }
     Ok(routines)
 }
 
 fn prepare_published_routines(
-    stack_manager: &StackManager,
+    stack_backend: &StackBackend,
     count: usize,
 ) -> Result<Vec<Routine>, Box<dyn Error>> {
-    let routines = prepare_routines(stack_manager, count)?;
+    let routines = prepare_routines(stack_backend, count)?;
     for routine in &routines {
         routine.publish()?;
     }
