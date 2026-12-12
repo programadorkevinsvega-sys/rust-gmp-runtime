@@ -70,7 +70,9 @@ fn failed_go_inspired_snapshot_refresh_wakes_waiters_and_allows_retry()
     let leader = thread::spawn(move || {
         leader_admission.snapshot_using(|| {
             started_tx.send(()).map_err(channel_error)?;
-            release_rx.recv_timeout(Duration::from_secs(5)).map_err(channel_error)?;
+            release_rx
+                .recv_timeout(Duration::from_secs(5))
+                .map_err(channel_error)?;
             Err(StackError::MalformedVmaMaps { line: 0 })
         })
     });

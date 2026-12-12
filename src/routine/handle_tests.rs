@@ -89,7 +89,6 @@ fn execution_permit_cannot_run_a_different_routine() -> Result<(), Box<dyn Error
     Ok(())
 }
 
-
 #[test]
 fn failed_wake_publication_restores_waiting_state() -> Result<(), Box<dyn Error>> {
     use crate::routine::{WaitReason, WakeNotifier};

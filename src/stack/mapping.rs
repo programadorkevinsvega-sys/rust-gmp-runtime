@@ -84,4 +84,3 @@ impl Stack {
 // virtual address. Access to stack contents is reserved for the routine's
 // exclusive execution permit, and public methods expose only integer bounds.
 unsafe impl Send for Stack {}
-

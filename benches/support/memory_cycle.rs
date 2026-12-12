@@ -34,7 +34,7 @@ pub(super) fn run_cycle(
                 "memory_audit progress cycle={cycle} stage=creation created={index} target={count}"
             );
         }
-        let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
+        let routine = Routine::new_production(backend, RoutineMetadata::new())?;
         routine.publish()?;
         let mut item = WorkItem::new(routine.clone(), || {
             if ExecutionPermit::wait_current(WaitReason::External).is_err() {
@@ -97,7 +97,7 @@ pub(super) fn run_cycle(
     eprintln!("memory_audit progress cycle={cycle} stage=completion-join-complete");
     drop(routines);
     let resume_ns = resume_started.elapsed().as_nanos();
-    stack_idle::wait_for_no_active_stacks(&manager, "memory audit")?;
+    stack_idle::wait_for_no_active_stacks(manager, "memory audit")?;
     let shutdown_started = Instant::now();
     eprintln!("memory_audit progress cycle={cycle} stage=shutdown-start");
     scheduler.shutdown()?;

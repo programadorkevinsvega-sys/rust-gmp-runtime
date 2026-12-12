@@ -4,6 +4,9 @@ use std::error::Error;
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
+#[path = "support/process_memory.rs"]
+mod process_memory;
+
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig};
 
@@ -48,13 +51,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         let elapsed = started.elapsed();
         thread_samples.push(elapsed);
         let metrics = production_metrics(&manager)?;
+        let memory = process_memory::snapshot();
         println!(
-            "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize={:?} rss={:?} vmas={:?}",
+            "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize_kib={:?} rss_kib={:?} vmas={:?}",
             elapsed.as_nanos(),
             elapsed.as_nanos() / TASK_COUNT as u128,
-            metrics.process_virtual_bytes,
-            metrics.process_resident_bytes,
-            metrics.process_vma_count
+            memory.virtual_kib,
+            memory.rss_kib,
+            metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
         );
     }
 

@@ -162,4 +162,3 @@ fn combine_failures(original: StackError, cleanup: StackError) -> StackError {
         cleanup: Box::new(cleanup),
     }
 }
-

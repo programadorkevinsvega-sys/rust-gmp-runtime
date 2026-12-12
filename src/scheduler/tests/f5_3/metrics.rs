@@ -30,7 +30,10 @@ fn metrics_report_worker_owned_ingress_and_peer_steals() -> Result<(), Box<dyn E
     assert!(scheduler.dispatch_one()?);
     assert!(scheduler.dispatch_one()?);
 
-    scheduler.enqueue_local(ingress_owner, WorkItem::without_payload(published(&stacks)?))?;
+    scheduler.enqueue_local(
+        ingress_owner,
+        WorkItem::without_payload(published(&stacks)?),
+    )?;
     assert!(scheduler.dispatch_one()?);
 
     let snapshot = scheduler.metrics_snapshot()?;
