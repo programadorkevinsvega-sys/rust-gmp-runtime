@@ -158,12 +158,18 @@ pub(super) fn run_cycle(
     } else {
         "vma_cycle_comparison=baseline_unavailable".to_owned()
     };
-    let rss_growth =
-        previous_post_purge.and_then(|p| Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
-    let pss_growth =
-        previous_post_purge.and_then(|p| Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
-    let vmsize_growth = previous_post_purge
-        .and_then(|p| Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
+    let rss_growth = memory_cycle_validation::growth(
+        previous_post_purge.as_ref().and_then(|memory| memory.rss_kib),
+        mem_after_libc.rss_kib,
+    );
+    let pss_growth = memory_cycle_validation::growth(
+        previous_post_purge.as_ref().and_then(|memory| memory.pss_kib),
+        mem_after_libc.pss_kib,
+    );
+    let vmsize_growth = memory_cycle_validation::growth(
+        previous_post_purge.as_ref().and_then(|memory| memory.virtual_kib),
+        mem_after_libc.virtual_kib,
+    );
     memory_cycle_validation::ensure_post_warmup_growth(
         cycle,
         cycles,

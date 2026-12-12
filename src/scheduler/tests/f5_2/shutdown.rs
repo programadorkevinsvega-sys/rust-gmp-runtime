@@ -149,14 +149,14 @@ fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
 
     let (drop_started_tx, drop_started_rx) = mpsc::channel();
     let dropper = std::thread::spawn(move || {
-        drop(drop_started_tx.send(()));
+        let _send_result = drop_started_tx.send(());
         drop(scheduler);
     });
     drop_started_rx.recv_timeout(std::time::Duration::from_secs(5))?;
 
     let (completion_tx, completion_rx) = mpsc::channel();
     let joiner = std::thread::spawn(move || {
-        drop(completion_tx.send(completion.join()));
+        let _send_result = completion_tx.send(completion.join());
     });
     let cancelled = matches!(
         completion_rx.recv_timeout(std::time::Duration::from_secs(5)),

@@ -36,7 +36,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
         let release_worker = Arc::clone(&release);
         let entered_worker = entered_tx.clone();
         let mut blocker = WorkItem::new(super::published(&stacks)?, move || {
-            drop(entered_worker.send(()));
+            let _send_result = entered_worker.send(());
             while !release_worker.load(Ordering::Acquire) {
                 std::thread::yield_now();
             }
