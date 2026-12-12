@@ -699,3 +699,23 @@ The following are implementation/verification tasks derived from the code gaps a
 6. C-07: rerun and inspect final ABI, allocator, memory, cardinality and performance evidence after implementation changes.
 
 No item above is closed by this appendix. The existing Appendix A source PR descriptions remain verbatim and unchanged. All F6.1 gates remain OPEN.
+
+
+## C.4 Root-cause evidence extracted from failed job logs
+
+The following are confirmed from the raw job logs for run 48954073301, not inferred from job names:
+
+| Failed job | Log evidence | Required correction / task |
+|---|---|---|
+| Forbidden patterns | `./scripts/check-forbidden.sh: Permission denied`, exit 126. | C-08: invoke with `bash scripts/check-forbidden.sh` or commit executable mode; verify mode in Git and rerun. Do not skip the check. |
+| Go-inspired production VMA tests | The two filtered test invocations report `running 0 tests`, `191 filtered out`; the workflow expected `vma_preflight_component_costs ... ok` and one passing test. | C-06/C-08: reconcile exact test names and registration against the compiled prepared binary. Fail if zero tests match; execute the intended ignored tests rather than changing expected counts. |
+| GitHub-hosted Linux x86_64 benchmark | Benchmark produced samples, but audit failed with `Benchmark metadata does not identify the dispatched commit.` | C-08: ensure the prepared runner emits the candidate SHA in the required metadata format and the audit parser validates the actual field. Retain same-SHA proof. |
+| VMA fragmentation measurements | Prepared consumer reports `prepared bench executable missing for variant=allocator-benchmark`; no fallback compilation is allowed. | C-06/C-08: build and publish the required production VMA fragmentation executable in the one prepare-release step, or replace the campaign with an existing Go-inspired target while preserving its full measurement contract. Do not reintroduce Fixed allocator targets. |
+| Audit centralized CI and prepared executable consumers | The audit reports missing prepared executables for `vma_fragmentation` and `allocator_high_cardinality` under `allocator-benchmark`. | C-08: align producer manifest, variant naming, Cargo bench targets and all consumer references. Preserve the one-build-per-SHA/no-consumer-rebuild contract. |
+| Work-stealing metrics (three attempts) and runtime diagnostic work_stealing (three repeats) | Balanced workload dispatched across all four workers, but reports `migrated_dispatches=0` and `migration_matrix_total=0`; the benchmark then fails its origin→destination accounting requirement. | C-03/C-05/C-08: inspect why the workload contains no continuation migration/origin accounting. Keep actual migration and worker distribution separate; do not manufacture migrations or lower the gate. Ensure the scenario actually yields/resumes stackful continuations if migration is what it intends to measure. |
+| Runtime diagnostic allocator_high_cardinality (three repeats) | `prepared bench executable missing for variant=allocator-benchmark`; no fallback compilation is allowed. | C-06/C-08: same producer/consumer mismatch as VMA fragmentation; either provide the intended Go-inspired benchmark executable through prepare-release or map the full required campaign to a valid registered target. |
+| Runtime diagnostic memory (three repeats) | The prepared `memory` benchmark emits ten Go-inspired stack and ten native-thread samples, then the prepared command exits 1 without a descriptive assertion in the captured tail. | C-07/C-08: inspect the complete raw artifact and benchmark exit path; add a precise failure diagnostic, correct the actual failing condition, and preserve the ten-sample measurement. Do not treat emitted samples as a passing benchmark. |
+
+**Important distinction:** some failures are orchestration/invocation defects (permission bit, zero-test filter, missing prepared executable, missing commit metadata); the work-stealing zero-migration failure is a substantive measurement/behavior mismatch; the memory diagnostic's cause is not yet established. These must not be collapsed into one generic “CI flaky” explanation.
+
+At the time of this update the run remained `in_progress`, with 81 successful jobs, 17 failed jobs, one skipped job and one still running. Its final conclusion must be refreshed before any status statement.
