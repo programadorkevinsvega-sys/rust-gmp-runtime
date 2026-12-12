@@ -1,4 +1,4 @@
-# F6.1 — Consolidated PR debt ledger (PR #45)
+# F6.1 — Consolidated PR debt ledger (PR #46)
 
 **Status: tracking specification only. No implementation gate is closed by this document.**
 
@@ -12,7 +12,7 @@ This ledger transfers every explicitly outstanding implementation, verification,
 4. **No weakened gates:** Do not delete, skip, quarantine, loosen, reduce thresholds, lower cardinality, reduce repetitions, or replace a failing test/benchmark with a weaker check to obtain green CI. If a test is obsolete because it exclusively tested Fixed internals, document why and provide a Go-inspired contract test whenever the underlying production contract still applies.
 5. **Real implementation before claims:** Documentation, declarations, compilation, or a green subset of CI do not close a gate. Every acceptance item requires implementation (where missing), execution on the exact final candidate SHA, raw artifacts, and inspection of those artifacts.
 6. **No artificial scheduling evidence:** Never force worker alternation, destination selection, migration rates, affinity, or synthetic steals to satisfy a metric. Distinguish injector draining from actual runqueue stealing and actual continuation migration.
-7. **No main changes or premature integration:** Work only on the follow-up branch until reviewed. Do not merge #45 or any source PR without explicit authorization and all gates satisfied. Keep #37/#40/#41/#43 open until their remaining work is either completed in this follow-up and its evidence accepted, or explicitly dispositioned with proof.
+7. **No main changes or premature integration:** Work only on the follow-up branch until reviewed. Do not merge #46 or any source PR without explicit authorization and all gates satisfied. Keep #37/#40/#41/#43 open until their remaining work is either completed in this follow-up and its evidence accepted, or explicitly dispositioned with proof.
 8. **Reproducibility:** Every benchmark artifact must identify commit SHA, backend, toolchain, kernel, CPU, memory, configuration, sample count, and command/environment. Keep raw samples, not only summaries. Re-run all affected checks after the final code change.
 
 ## 2. Debt transferred from PR #37 — resumable stackful lifecycle and ABI
