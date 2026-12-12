@@ -849,6 +849,70 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  go-inspired-allocator-cardinality:
+    needs: [changes, prepare-release]
+    if: needs.changes.outputs.code == 'true'
+    name: Go-inspired allocator cache throughput · 1k–1m · three samples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Download SHA-bound prepared release executables
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: release-binaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: .prepared
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8
+        with:
+          toolchain: 1.85.0
+      - name: Record host and raise the VMA ceiling for million-slot matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "candidate_commit=${{ github.event.pull_request.head.sha || github.sha }}"
+            echo "backend=GoInspired"
+            echo "workers=4"
+            echo "samples_per_cardinality=3"
+            echo "cardinalities=1000,10000,100000,500000,1000000"
+            echo "vm.max_map_count_before=$(cat /proc/sys/vm/max_map_count)"
+            sudo sysctl -w vm.max_map_count=4194304
+            echo "vm.max_map_count_after=$(cat /proc/sys/vm/max_map_count)"
+            rustc --version
+            uname -srmo
+            lscpu
+            free -h
+          } | tee go-inspired-allocator-environment.txt
+      - name: Measure direct allocate_cached and release_to_cache throughput
+        run: |
+          set -euo pipefail
+          python3 scripts/run-prepared.py bench --bench go_inspired_allocator 2>&1 | tee go-inspired-allocator-raw.txt
+          samples="$(grep -c '^go_inspired_allocator_sample ' go-inspired-allocator-raw.txt)"
+          summaries="$(grep -c '^go_inspired_allocator_summary ' go-inspired-allocator-raw.txt)"
+          [[ "$samples" = 15 ]] || { echo "::error::Expected 15 measured samples, found $samples."; exit 1; }
+          [[ "$summaries" = 5 ]] || { echo "::error::Expected five cardinality summaries, found $summaries."; exit 1; }
+          for cardinality in 1000 10000 100000 500000 1000000; do
+            count="$(grep -c "^go_inspired_allocator_sample .*cardinality=$cardinality " go-inspired-allocator-raw.txt)"
+            [[ "$count" = 3 ]] || { echo "::error::Expected three samples for $cardinality, found $count."; exit 1; }
+            grep -q "^go_inspired_allocator_summary .*cardinality=$cardinality " go-inspired-allocator-raw.txt
+          done
+          grep -q "backend=GoInspired" go-inspired-allocator-raw.txt
+      - name: Preserve allocator throughput evidence
+        if: always()
+        uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08
+        with:
+          name: go-inspired-allocator-cardinality-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            go-inspired-allocator-environment.txt
+            go-inspired-allocator-raw.txt
+          if-no-files-found: error
+          retention-days: 90
+
   work-stealing-metrics:
     needs: [changes, prepare-release]
     if: needs.changes.outputs.code == 'true'
