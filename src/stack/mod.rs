@@ -40,7 +40,6 @@ pub use mapping::{Stack, StackBounds};
 pub use metrics::StackMetrics;
 pub use vma::VmaSnapshot;
 
-
 #[cfg(test)]
 #[path = "backend_tests.rs"]
 mod backend_tests;
