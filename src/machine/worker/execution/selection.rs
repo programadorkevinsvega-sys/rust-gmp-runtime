@@ -61,7 +61,14 @@ pub(super) fn take_next_task(
         local.reclaim_stealable();
         control.record_runqueue_depth(local.depth());
     }
-    if let Some(task) = pop_owner_and_offer(state, local, control, wake_signals, !state.stopping)? {
+    if let Some(task) = pop_owner_and_offer(
+        state,
+        local,
+        control,
+        wake_signals,
+        !state.stopping,
+        work_source.is_some() && !state.stopping,
+    )? {
         return Ok(Some(task));
     }
     if !state.stopping && !local.is_stealable_empty() {
