@@ -14,6 +14,7 @@ use super::{process_memory, stack_idle, vma_snapshot};
 
 pub(super) fn run_cycle(
     cycle: usize,
+    cycles: usize,
     count: usize,
     manager: &GoInspiredStackManager,
     backend: &StackBackend,
@@ -165,6 +166,7 @@ pub(super) fn run_cycle(
         .and_then(|p| Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
     memory_cycle_validation::ensure_post_warmup_growth(
         cycle,
+        cycles,
         rss_growth,
         pss_growth,
         vmsize_growth,
