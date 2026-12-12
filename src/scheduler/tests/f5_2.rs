@@ -91,13 +91,6 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     let first_completion = first
         .take_completion_handle()
         .ok_or("first completion missing")?;
-    scheduler.enqueue_local(
-        scheduler
-            .processor_ids()
-            .next()
-            .ok_or("processor missing")?,
-        first,
-    )?;
 
     let second_count = Arc::clone(&executions);
     let mut second = WorkItem::new(routine.clone(), move || {
@@ -106,7 +99,6 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     let second_completion = second
         .take_completion_handle()
         .ok_or("second completion missing")?;
-    scheduler.submit(second)?;
 
     let ingress_owner = scheduler
         .processor_ids()
@@ -126,8 +118,8 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
         second_scheduler.submit(second).is_ok()
     });
 
-    // Two independent worker-ingress producers race naturally. Workers claim
-    // the same Routine exclusively; only one payload may execute.
+    // Two independent producers race to publish the same Routine. The runtime
+    // must claim it exclusively and execute at most one payload.
     barrier.wait();
     assert!(first_thread.join().map_err(|payload| {
         format!("first producer panicked: {}", panic_message(payload))
@@ -135,10 +127,12 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     assert!(second_thread.join().map_err(|payload| {
         format!("second producer panicked: {}", panic_message(payload))
     })?);
+
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
     assert_eq!(executions.load(Ordering::SeqCst), 1);
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
+    scheduler.shutdown()?;
     Ok(())
 }
 
