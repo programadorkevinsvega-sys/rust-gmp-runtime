@@ -594,3 +594,108 @@ For each item above, maintain separate fields in future updates:
 - **Decision authority:** ADR and section that governs the current implementation.
 
 Do not mark a requirement “verified” merely because a PR body says “implemented”, a local test is reported green, an ADR says accepted, or a workflow was queued. Historical evidence remains historical. Keep #40/#41/#43 Draft/open and all F6.1 gates open until the final candidate SHA satisfies the applicable proof.
+
+
+---
+
+# Appendix C — Code-to-obligation audit (2026-12-12)
+
+**Audited source candidate:** PR #43 head `85a45e3218b2d2d43743e5f6a7c4573a7fae9e29`  
+**Source base:** PR #41 head `6bb382aa0b82574e7c10d233fb91b18b809618f1`  
+**Follow-up tracker:** PR #46 head before this audit update `f045861d02afac43028957c3bc30f8bc5fd30bb1`  
+**Runtime CI:** [run 48954073301](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48954073301)
+
+This appendix records direct source inspection, not a claim that the acceptance gates passed. The exact source paths below were read from the #43 candidate tree. CI results are tied only to the SHA shown above.
+
+## C.1 Findings from executable code
+
+| Obligation | Direct source evidence | Audit classification |
+|---|---|---|
+| Worker owns selection and dispatch loop | `src/machine/worker/execution/worker_loop.rs` calls `selection::take_next_task`, prepares the claim and calls `lifecycle::execute_task` in the worker thread. | Implemented in this candidate; exact-head tests still required. |
+| Worker-local owner fast path | `src/machine/worker/runqueue.rs`: owner `VecDeque<WorkItem>`, `push_owner`, `pop_owner`; separate peer-visible `StealableQueue`. | Implemented; mutex/steal cost and fairness remain unverified. |
+| Actual steal path | `src/machine/worker/execution/selection/next_task.rs` probes peer queues, records attempts/success/failure and stolen item count. `runqueue.rs::steal_batch` transfers a batch. | Implemented as a path; benchmark failures mean acceptance is not verified. |
+| Worker ingress shards | `src/machine/worker/injector.rs` has one owned shard per handle and rotating cross-shard drain; each shard is `Mutex<VecDeque<WorkItem>>`. | Implemented; do not describe as lock-free. |
+| Worker claim and exclusive permit | `src/machine/worker/execution/prepare.rs` calls `Routine::try_start()` only after a worker removes/stole the item; scheduler bridge receives the permit afterward. | Implemented in the inspected path; race/exactly-once tests remain required. |
+| Yield/Waiting execution outcomes | `src/machine/worker/execution/lifecycle.rs` dispatches Completed/Yielded/Waiting outcomes from worker execution. | Implemented in the inspected path; full race/shutdown proof remains open. |
+| Scheduler's remaining role | `src/scheduler/worker_source/dispatch.rs` performs completion bookkeeping after worker claim; `src/scheduler/selection/sources.rs` extracts Global and Continuation items. | Partial separation; audit every admission and terminal path. |
+| Processor local queue | `src/processor/local_queue.rs` still wraps `crate::queue::LocalWorkQueue`; `src/processor/processor.rs` retains Processor ownership mutex and queue-facing enqueue/dequeue APIs. `src/machine/worker/work_source.rs` declares only Global and Continuation as worker selection sources. | OPEN: Processor-local queue is not shown as a worker runqueue source. Trace every producer/consumer and remove dead/parallel execution semantics or connect it to the owner-runqueue design without duplicating policy. |
+| Pump | `src/scheduler/pump.rs` describes `run_until_idle` as a compatibility barrier and explicitly says it does not drain queues or dispatch WorkItems; `run_until_shutdown` likewise documents coordination, not pumping. | The old direct-dispatch role is not present in the inspected methods. OPEN: prove complete production call graph and that no other pump/selection path drives work; do not delete a compatibility barrier blindly. |
+| Go-inspired-only runtime type | `src/stack/backend.rs` contains only `StackBackend::GoInspired`; allocate/release call `allocate_cached` and `release_to_cache`. `src/stack/backend/production.rs` constructs production backend via Go-inspired. | Implemented in inspected adapter; still require whole-tree import/call-path and acceptance-target audit. |
+| Allocator ownership boundary | `docs/decisions/011-stack-backend-ownership.md` assigns spans, slots, pools, caches, accounting and release to Go-inspired; Processor/Machine/Scheduler do not own stack memory. | Decision authority confirmed; implementation conformance must be checked across all call sites. |
+| ADR 014 topology | `docs/decisions/014-worker-local-dispatch-and-wakeup.md` authorizes std-only owner-local queues plus per-worker mutex-backed ingress/stealable stores; explicitly rejects claims of lock-free behavior and leaves lock/performance evidence gated. | Current topology decision; acceptance remains OPEN. |
+
+## C.2 Concrete work items — do not duplicate completed code
+
+The following are implementation/verification tasks derived from the code gaps above. Each item remains OPEN until its own acceptance evidence is attached.
+
+### C-01 — Trace and reconcile Processor admission with worker-owned runqueues
+- **Source debt:** #41 and #43; ADR 014 ownership and queue topology.
+- **Inspect:** `src/processor/local_queue.rs`, `src/processor/processor.rs`, `src/processor/processor/queue_ops.rs`, `src/machine/worker/work_source.rs`, `src/scheduler/selection/sources.rs`, all Processor enqueue/dequeue call sites.
+- **Required implementation:** establish one authoritative production route for every admitted WorkItem. A Processor compatibility queue must not silently retain runnable work outside worker selection. Either connect it through an explicit bounded external-publication/owner-runqueue handoff or remove the obsolete route only after proving all producers/consumers have migrated. Preserve admission backpressure and error/rollback semantics. Do not add another scheduler-side queue or stack allocator.
+- **Tests:** producer admission from every public entry point; worker consumes each admitted item; rejected publication returns the original item; shutdown drains/reconciles all pending work; no item remains stranded in Processor-local storage.
+- **Acceptance:** source-to-worker call graph plus concurrent integration tests on the Go-inspired production backend; zero unexplained pending Processor items after drain/shutdown.
+- **Status:** OPEN.
+
+### C-02 — Prove pump disconnection by production call graph
+- **Source debt:** #41 and #43; ADR 014.
+- **Inspect:** `src/scheduler/pump.rs`, `src/scheduler/selection/`, `src/scheduler/lifecycle/`, `src/machine/worker/execution/`, every call site of `run_until_idle`, `run_until_shutdown`, `take_next_work` and equivalent methods.
+- **Required implementation:** worker loop remains the only production selector/claimer/executor. Pump/compatibility methods may coordinate worker progress or shutdown only. Remove any remaining central selection/dispatch path if reachable; retain a compatibility barrier only if its non-execution role is proven and tested.
+- **Tests:** static architecture/call-graph assertion and integration test proving dispatch progresses with worker selection while pump only waits/coordinates; assert no pump path claims ExecutionPermit or dequeues a WorkItem.
+- **Acceptance:** forbidden-call-path check passes on final SHA; exact production call graph and tests attached.
+- **Status:** OPEN (direct pump methods inspected are barriers, not dispatch engines; repository-wide reachability is not yet proven).
+
+### C-03 — Validate worker queue correctness and real stealing
+- **Source debt:** #41/#43; ADR 014.
+- **Inspect:** `src/machine/worker/runqueue.rs`, `injector.rs`, `execution/selection/next_task.rs`, `execution/selection/owner.rs`, `execution/selection/notifications.rs`.
+- **Required implementation:** preserve owner-only local fast path, per-worker independent ingress shards and peer-visible stealable stores. Do not call Injector drain a steal. Ensure steal batch ownership, depth accounting, wake/retry and reclaim cannot lose, duplicate or strand a WorkItem.
+- **Tests:** exactly-once under concurrent publish/pop/steal/reclaim; queue-depth accounting under contention; owner progress and peer progress; shutdown with queued and stealable batches; balanced, 90/10 and 100/0 backlog; fairness/starvation stress.
+- **Acceptance:** successful tests and three independent raw benchmark runs; separate local pops, Injector drains, steal probes, successful steals, stolen item counts, worker execution time and queue depth time series.
+- **Status:** OPEN; current CI work-stealing jobs failed.
+
+### C-04 — Complete causal lock/wake/spin attribution
+- **Source debt:** #41; ADR 014.
+- **Required implementation:** separately measure lock wait and hold time for Injector push/drain, stealable push/steal/reclaim, queue push/pop, worker notification, park/unpark, spin duration and wasted spin; capture publication-to-dispatch latency and atomic publication/claim stages. Instrumentation must not add a shared lock or hot-path allocation.
+- **Tests/benchmarks:** spin 0/32/128, at least ten samples per cell and three independent processes; same workload and environment; p50/p95/p99, throughput, CPU-seconds, effective utilization and spin-waste.
+- **Acceptance:** raw per-sample artifacts and analysis demonstrate whether spinning improves tail latency without unacceptable CPU waste. Keep default spin zero absent evidence.
+- **Status:** OPEN.
+
+### C-05 — Verify full continuation lifecycle and race closure in workers
+- **Source debt:** #37/#41/#43; ADR 013 and ADR 014.
+- **Required implementation:** trace create → dispatch → yield → Waiting → wake → republish → worker claim → resume → terminal completion/cancel/panic. Preserve exactly-once continuation publication, exclusive permit, completion notification and origin metadata; no locks across context switch.
+- **Tests:** wake-before-registration, wake-before-park, duplicate wake, concurrent wake, double claim, cancellation racing wake, panic, worker failure/exit, shutdown and repeated cross-worker migration. Verify no lost/duplicated/stranded continuation and no double finalization.
+- **Acceptance:** race/stress suites execute on exact final SHA; each state transition is tied to worker-owned source code and raw results.
+- **Status:** OPEN.
+
+### C-06 — Reconcile backend isolation and removed coverage
+- **Source debt:** #43; ADR 011.
+- **Required implementation:** Go-inspired remains the only runtime backend and only backend for F6.1 tests/benchmarks. Fixed source may remain disconnected. Prove runtime types, imports, feature flags, tests, benches and workflows do not instantiate or call Fixed. Do not restore Fixed tests.
+- **Coverage migration:** create a complete inventory of removed/unregistered test and benchmark targets. Map every production-relevant behavior to a Go-inspired contract/recovery/admission test; list genuinely Fixed-internal-only exclusions with rationale. Preserve VMA parser/admission/pending-reservation tests, guard/alignment/lease/cache/recovery/failure-injection/trim tests and runtime integration coverage.
+- **Acceptance:** whole-tree static scan + Cargo target/workflow consistency check + all Go-inspired replacement tests executed. No missing workflow target or silently dropped campaign.
+- **Status:** OPEN; current CI Forbidden patterns and Go-inspired VMA jobs failed.
+
+### C-07 — Revalidate F6.1 ABI, unsafe, memory and scale evidence
+- **Source debt:** #37/#40; ADR 013.
+- **Required implementation:** re-audit final code for Linux x86_64/System V AMD64 callee-saved registers, x87, MXCSR, DF, red zone, stack alignment, stable frame, TLS bridge, pointer provenance/aliasing/lifetime, lease ownership across migration and panic containment.
+- **Tests/benchmarks:** real ABI regressions, repeated migration, 1k/10k/50k/100k/500k/1M actually Waiting continuations; three one-million-routine memory cycles; full RSS/PSS/VmSize/VMA/mallinfo2 phases; allocation calls/bytes/reallocations with exact per-stage/per-worker reconciliation; no mmap/mprotect on non-terminal resume.
+- **Acceptance:** manual audit tied to source lines and exact SHA; raw artifacts inspected; no inference from historical #37/#40 runs.
+- **Status:** OPEN. Historical artifacts remain useful background but do not validate #43 head.
+
+### C-08 — Repair current #43 CI failures without weakening gates
+- **Candidate SHA:** `85a45e3218b2d2d43743e5f6a7c4573a7fae9e29`.
+- **Workflow:** [48954073301](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48954073301).
+- **Observed job summary at audit time:** 81 success, 17 failure, 1 in progress, 1 skipped (100 jobs).
+- **Failed jobs:** Forbidden patterns; Go-inspired production VMA tests; GitHub-hosted Linux x86_64 benchmark; VMA fragmentation measurements; Audit centralized CI and prepared executable consumers; all three Work-stealing metrics attempts; Runtime diagnostic memory repeats 1–3; Runtime diagnostic work_stealing repeats 1–3; Runtime diagnostic allocator_high_cardinality repeats 1–3.
+- **Required implementation:** retrieve each failed job's failing step/log, identify root cause, correct code/workflow/scripts, and retain the original thresholds and required campaign. Do not merely rerun failures until green; first determine whether the failure is deterministic, environmental or a real regression.
+- **Acceptance:** new final candidate SHA; complete required workflow green; failed-job root causes and fixes recorded; artifacts inspected. A partial green run or retry without root-cause resolution does not close this item.
+- **Status:** OPEN; run was still in progress at the time of this snapshot.
+
+## C.3 Immediate execution order and dependencies
+
+1. C-08: resolve current failing checks and establish a valid exact-SHA CI baseline; do not change thresholds.
+2. C-01 and C-02: finish the Processor-to-worker topology and prove pump is not a dispatch engine.
+3. C-03 and C-05: prove exactly-once worker lifecycle, steal/reclaim, races and shutdown.
+4. C-04: obtain causal latency/lock/spin attribution after the queue topology is stable.
+5. C-06: finish backend isolation and replacement/exclusion matrix for every removed test/benchmark.
+6. C-07: rerun and inspect final ABI, allocator, memory, cardinality and performance evidence after implementation changes.
+
+No item above is closed by this appendix. The existing Appendix A source PR descriptions remain verbatim and unchanged. All F6.1 gates remain OPEN.
