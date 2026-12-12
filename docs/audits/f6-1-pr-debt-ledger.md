@@ -742,3 +742,18 @@ GitHub commit comparison confirms the discrepancy is structural, not merely a st
 - **Status:** OPEN — confirmed 70-commit gap.
 
 This finding blocks any statement that the current #43 branch is a fully integrated #37 → #40 → #41 → #43 chain. It does not by itself prove that every #40 code change is absent from #43's tree; that requires the C-09 content-level reconciliation. It does prove the 70 commits are not ancestors of #43 and must be individually dispositioned.
+
+
+## C.6 Consolidation action requested by repository owner — PR #40 merged into #37
+
+On 2026-12-12, PR #40 was marked ready for review and merged into its declared base branch, PR #37's branch `feat/f6-1-resumable-routines`.
+
+- PR #40: merged; merge commit `45b74915a308efd24983b220218ea172a2d80fc7`.
+- PR #40 HEAD validated before merge: `f6fdb05491b95c67b6d66bc0c08595cfa5dcac88`; its 65 GitHub check-runs were all successful.
+- PR #37 head now advances to merge commit `45b74915a308efd24983b220218ea172a2d80fc7`, so the #40 changes are consolidated into #37's branch.
+- PR #37 remains open/Draft and is still reported `dirty` against `main`; it has no checks yet for the new merge commit. Do not merge it into main until its conflict state is resolved and checks run on this exact head.
+- PR #41 remains `dirty`; its base branch reference is `feat/f6-1-complete-evidence-audit`, but its recorded base SHA is still `2f4ea285...`, not PR #40's head `f6fdb054...`. Reconcile this stale/diverged ancestry before merging #41.
+- PR #43 remains `unstable`; its latest inspected candidate has 11 failing check-runs (and the workflow run previously inspected had multiple failed jobs). Do not merge it yet.
+- PR #46 remains the sole follow-up/debt continuation PR based on `main`; continue implementation and verification work on its branch after consolidating the source PRs, and keep the original source obligations intact.
+
+This is an actual merge action, not a closure of F6.1. All remaining F6.1 acceptance gates remain OPEN.
