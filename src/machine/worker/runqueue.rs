@@ -106,6 +106,10 @@ impl WorkerRunQueue {
     }
 
     pub(super) fn offer_stealable(&mut self) -> usize {
+        self.offer_stealable_with_minimum(false)
+    }
+
+    pub(super) fn offer_stealable_with_minimum(&mut self, minimum_one: bool) -> usize {
         if self.local.is_empty() {
             return 0;
         }
@@ -115,7 +119,8 @@ impl WorkerRunQueue {
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let available = SOURCE_BATCH_SIZE.saturating_sub(guard.len());
-        let offered_count = (self.local.len() / 2 + self.local.len() % 2).min(available);
+        let half = self.local.len() / 2;
+        let offered_count = if minimum_one { half.max(1) } else { half }.min(available);
         if offered_count == 0 {
             return 0;
         }
