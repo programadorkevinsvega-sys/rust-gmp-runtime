@@ -8,6 +8,8 @@ use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend};
 
 use super::WORKERS;
 use super::memory_watchdog::run_dispatch_with_watchdog;
+#[path = "memory_cycle_validation.rs"]
+mod memory_cycle_validation;
 use super::{process_memory, stack_idle, vma_snapshot};
 
 pub(super) fn run_cycle(
@@ -161,6 +163,12 @@ pub(super) fn run_cycle(
         previous_post_purge.and_then(|p| Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
     let vmsize_growth = previous_post_purge
         .and_then(|p| Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
+    memory_cycle_validation::ensure_post_warmup_growth(
+        cycle,
+        rss_growth,
+        pss_growth,
+        vmsize_growth,
+    )?;
     *previous_post_purge = Some(mem_after_libc);
     *previous_vma_path = Some(libc_path.clone());
     println!(

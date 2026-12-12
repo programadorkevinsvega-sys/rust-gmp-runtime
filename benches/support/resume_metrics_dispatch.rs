@@ -5,9 +5,9 @@ use std::time::Instant;
 use rust_gmp_runtime::scheduler::Scheduler;
 
 use super::super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
-use crate::counting_allocator::{
-    ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, maybe_start_allocation_trace,
-};
+#[cfg(feature = "allocation-instrumentation")]
+use crate::counting_allocator::maybe_start_allocation_trace;
+use crate::counting_allocator::{ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS};
 
 pub(super) struct DispatchMetrics {
     pub(super) initial_dispatches: usize,
@@ -28,7 +28,7 @@ pub(super) struct DispatchMetrics {
 pub(super) fn run_dispatches(
     scheduler: &Scheduler,
     sample: usize,
-    routines: usize,
+    _routines: usize,
     expected_dispatches: usize,
     mut resume_latency_ns: Option<Vec<u128>>,
 ) -> Result<DispatchMetrics, Box<dyn Error>> {
@@ -43,6 +43,7 @@ pub(super) fn run_dispatches(
     let mut nonterminal_reallocations = 0usize;
     let mut terminal_reallocations = 0usize;
     let mut terminal_dispatches = 0usize;
+    #[cfg(feature = "allocation-instrumentation")]
     let mut allocation_trace_started = false;
     let mut resume_elapsed_ns = 0u128;
 
@@ -50,10 +51,11 @@ pub(super) fn run_dispatches(
         let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
         let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
         let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
+        #[cfg(feature = "allocation-instrumentation")]
         maybe_start_allocation_trace(
             sample,
             starts_before,
-            routines,
+            _routines,
             resumes_before,
             &mut allocation_trace_started,
         );
