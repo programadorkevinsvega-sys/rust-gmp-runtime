@@ -90,7 +90,10 @@ fn wait_for_waiters(admission: &Admission, expected: usize) -> Result<(), Box<dy
     let deadline = Instant::now() + Duration::from_secs(5);
     while admission.refresh_waiters_for_test() != expected {
         if Instant::now() >= deadline {
-            return Err(format!(\n                "timed out waiting for {expected} Go-inspired admission waiters"\n            )\n            .into());
+            return Err(format!(
+                "timed out waiting for {expected} Go-inspired admission waiters"
+            )
+            .into());
         }
         thread::yield_now();
     }
