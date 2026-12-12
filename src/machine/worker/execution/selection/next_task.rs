@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
 use super::super::WorkerInjector;
-use super::super::control::WorkerControl;
-use super::super::dispatch::WorkerWakeSignal;
-use super::super::runqueue::{SOURCE_BATCH_SIZE, StealableQueue, WorkerRunQueue};
+use super::super::super::control::WorkerControl;
+use super::super::super::dispatch::WorkerWakeSignal;
+use super::super::super::runqueue::{SOURCE_BATCH_SIZE, StealableQueue, WorkerRunQueue};
 use super::owner::pop_owner_and_offer;
 use super::notifications;
 use super::super::MachineWorkerWorkSource;
-use super::{WorkerSelectionState, notify_peer_stealers, STEAL_RETRY_ROUNDS_PER_WORKER};
+use super::{WorkerSelectionState, STEAL_RETRY_ROUNDS_PER_WORKER};
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
 
-pub(super) fn take_next_task(
+pub(in crate::machine::worker::execution) fn take_next_task(
     state: &mut WorkerSelectionState,
     local: &mut WorkerRunQueue,
     injector: &WorkerInjector,
