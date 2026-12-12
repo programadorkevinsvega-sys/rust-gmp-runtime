@@ -137,3 +137,6 @@ fn concurrent_admissions_do_not_overbook_synthetic_budget() -> Result<(), std::i
     assert_eq!(admitted, 5);
     Ok(())
 }
+
+#[path = "admission_pending_tests.rs"]
+mod pending;
