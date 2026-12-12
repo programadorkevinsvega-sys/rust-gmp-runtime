@@ -6,7 +6,6 @@ use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn autonomous_workers_observe_publications_without_lost_wakeups() -> Result<(), Box<dyn Error>> {
-    use std::sync::Arc;
     use std::sync::mpsc;
     use std::time::Duration;
 
