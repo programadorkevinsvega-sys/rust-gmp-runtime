@@ -86,7 +86,6 @@ impl StackManager {
     ///
     /// Clones of this manager share one lazily initialized backend, so legacy
     /// `Routine::new(&manager, ...)` calls reuse the same pools and worker caches.
-    /// Fixed allocation remains available through `StackBackend::fixed`.
     ///
     /// # Errors
     ///
