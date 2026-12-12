@@ -770,3 +770,17 @@ On 2026-12-12, PR #41's base was changed from the stale branch `feat/f6-1-comple
 - GitHub still reports PR #41 `dirty`; no merge was attempted. Retargeting alone is not a conflict resolution and no CI evidence exists for a reconciled candidate.
 
 **Next required work:** enumerate the divergent commits on both sides; map each to changed files, tests, workflows, ADRs and artifacts; identify exact overlap/duplicate implementation versus genuinely missing changes; then create a conflict-resolved integration candidate preserving all required changes and validate it. Do not force-update either source head, drop commits, or merge #37/#41 until that evidence and exact-SHA CI exist. PR #46 remains the canonical debt ledger; all gates stay OPEN.
+
+
+## E. Worker-owned execution and pump decoupling — 2026-12-12
+
+Source-level implementation changes are tracked in [the autonomous worker dispatch audit](f6-1-worker-autonomous-dispatch-review.md).
+
+- Processor is now a worker-binding resource only; the duplicate Processor-local queue files are removed from the production module tree.
+- RunState defaults to enabled/unbounded at Scheduler construction; accepted admission directly wakes workers. `run_until_idle`/ `run_until_shutdown` remain compatibility observation/lifecycle APIs, not the production dispatch engine.
+- F6.1 scheduler tests and the stackful migration/ping-pong/suspend-wake/yield-resume benchmarks were converted to autonomous worker execution and completion-handle synchronization.
+- VMA benchmark and Go-inspired ignored test filters were restored earlier in this branch.
+- C-01/C-02 implementation changes are present but their call-graph proof, stress and exact-SHA execution remain OPEN. C-03 true stealing/migration evidence remains OPEN. The benchmark conversion is source-only until final CI and artifact review.
+- As explicitly directed, CI failure remediation remains deferred to the final stage in #46.
+
+**No acceptance gate is closed by the source changes recorded here.**

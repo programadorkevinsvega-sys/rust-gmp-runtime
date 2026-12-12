@@ -150,3 +150,8 @@ Estos son exactamente los 71 commits que estaban en la línea #37/#40 desde el a
 | `45b74915a308efd24983b220218ea172a2d80fc7` | 2026-12-12 | Merge pull request #40 from programadorkevinsvega-sys/feat/f6-1-complete-evidence-audit |
 
 **Cierre:** #46 es ahora el punto que contiene ambas líneas históricas (#37/#40 y #41/#43). Los PR fuente pueden cerrarse como integrados en #46, pero no se cierra ningún gate de aceptación F6.1 y no se fusiona #46 a `main`.
+
+
+## 8. Worker-owned execution follow-up in the consolidated branch
+
+Processor-local scheduling state was removed; worker-owned autonomous dispatch was enabled by default; selected lifecycle tests and stackful benchmarks were migrated away from pump-driven dispatch. Full source map and open verification requirements are recorded in [f6-1-worker-autonomous-dispatch-review.md](f6-1-worker-autonomous-dispatch-review.md). The 71-commit ancestry merge remains valid; this follow-up does not close the ABI, stealing, race, memory, or CI gates.

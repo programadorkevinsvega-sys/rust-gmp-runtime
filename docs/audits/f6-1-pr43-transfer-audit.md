@@ -740,3 +740,8 @@ Esta tabla preserva el diff del PR fuente antes del retarget a #46 (229 rutas).
 - La corrección de los fallos de CI sigue diferida hasta el final, directamente en #46. La campaña final aún debe restaurar/sustituir el benchmark Go-inspired VMA y reemplazar los filtros de tests obsoletos sin reducir cobertura.
 
 **Estado actualizado:** transferencias de historia y código integradas en #46; revisión funcional exhaustiva, fixes finales de CI y aceptación F6.1 pendientes. No declarar ningún gate cerrado.
+
+
+## 11. Worker-owned execution and benchmark follow-up
+
+See [f6-1-worker-autonomous-dispatch-review.md](f6-1-worker-autonomous-dispatch-review.md) for the source-level map of Processor queue removal, autonomous worker dispatch, test migration, benchmark migration, and remaining gates. These changes are in the #46 branch; they have not yet been compile/test/benchmark validated on the final SHA. Work-stealing source attribution and C-03 remain open. CI fixes remain intentionally deferred until the final #46 validation stage.
