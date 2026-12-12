@@ -13,7 +13,8 @@ fn go_backend() -> Result<StackBackend, Box<dyn Error>> {
 }
 
 #[test]
-fn go_inspired_finalizes_panicking_routines_and_releases_their_leases() -> Result<(), Box<dyn Error>> {
+fn go_inspired_finalizes_panicking_routines_and_releases_their_leases() -> Result<(), Box<dyn Error>>
+{
     let go = go_backend()?;
     let routine = Routine::new_with_backend(&go, RoutineMetadata::new())?;
     routine.publish()?;
@@ -47,10 +48,13 @@ fn go_inspired_supports_concurrent_independent_routine_ownership() -> Result<(),
         }));
     }
     for worker in workers {
-        worker.join().map_err(|panic_payload| {
-            drop(panic_payload);
-            std::io::Error::other("worker thread panicked")
-        })?.map_err(std::io::Error::other)?;
+        worker
+            .join()
+            .map_err(|panic_payload| {
+                drop(panic_payload);
+                std::io::Error::other("worker thread panicked")
+            })?
+            .map_err(std::io::Error::other)?;
     }
     let StackBackend::GoInspired(manager) = backend.as_ref();
     assert_eq!(manager.metrics()?.active_stacks, 0);
@@ -70,10 +74,13 @@ fn routine_stack_migration_reuses_the_receiving_workers_go_cache() -> Result<(),
             .map_err(|error| error.to_string())?;
         drop(next);
         Ok(())
-    }).join().map_err(|panic_payload| {
+    })
+    .join()
+    .map_err(|panic_payload| {
         drop(panic_payload);
         std::io::Error::other("worker thread panicked")
-    })?.map_err(std::io::Error::other)?;
+    })?
+    .map_err(std::io::Error::other)?;
 
     let metrics = manager.metrics()?;
     assert_eq!(metrics.allocations, 2);
