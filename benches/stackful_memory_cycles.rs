@@ -40,6 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for cycle in 1..=CYCLES {
         memory_cycle::run_cycle(
             cycle,
+            CYCLES,
             count,
             &manager,
             &backend,
