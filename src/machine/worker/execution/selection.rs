@@ -4,8 +4,6 @@ const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 
 #[path = "selection/owner.rs"]
 mod owner;
-use owner::pop_owner_and_offer;
-
 #[path = "selection/notifications.rs"]
 mod notifications;
 mod next_task;
