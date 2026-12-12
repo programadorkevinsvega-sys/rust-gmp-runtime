@@ -60,6 +60,10 @@ name = "stackful_memory_cycles"
 harness = false
 
 [[bench]]
+name = "vma_fragmentation"
+harness = false
+
+[[bench]]
 name = "stackful_migration"
 harness = false
 
