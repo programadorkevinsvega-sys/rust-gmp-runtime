@@ -30,17 +30,27 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
     for &(task_count, load_name) in &loads {
         let workers = worker_counts(task_count)?;
         for worker_count in select_worker_counts(&workers, worker_filter)? {
-            eprintln!("scheduler progress stage=create workers={worker_count} load={load_name} tasks={task_count}");
+            eprintln!(
+                "scheduler progress stage=create workers={worker_count} load={load_name} tasks={task_count}"
+            );
             let scheduler = Scheduler::new(worker_count, task_count, task_count, task_count)?;
-            eprintln!("scheduler progress stage=warmup-start workers={worker_count} load={load_name} tasks={task_count} warmup_tasks={WARMUP_TASKS}");
+            eprintln!(
+                "scheduler progress stage=warmup-start workers={worker_count} load={load_name} tasks={task_count} warmup_tasks={WARMUP_TASKS}"
+            );
             run_batch(&scheduler, &stacks, WARMUP_TASKS)?;
-            eprintln!("scheduler progress stage=warmup-complete workers={worker_count} load={load_name} tasks={task_count}");
+            eprintln!(
+                "scheduler progress stage=warmup-complete workers={worker_count} load={load_name} tasks={task_count}"
+            );
             let mut samples = Vec::with_capacity(sample_count);
 
             for sample_index in 0..sample_count {
-                eprintln!("scheduler progress stage=sample-start workers={worker_count} load={load_name} tasks={task_count} sample={sample_index}");
+                eprintln!(
+                    "scheduler progress stage=sample-start workers={worker_count} load={load_name} tasks={task_count} sample={sample_index}"
+                );
                 let sample = measure_batch(&scheduler, &stacks, task_count)?;
-                eprintln!("scheduler progress stage=sample-complete workers={worker_count} load={load_name} tasks={task_count} sample={sample_index}");
+                eprintln!(
+                    "scheduler progress stage=sample-complete workers={worker_count} load={load_name} tasks={task_count} sample={sample_index}"
+                );
                 println!(
                     "scheduler sample workers={worker_count} load={load_name} tasks={task_count} index={sample_index} prepare_ns={} submit_ns={} dispatch_ns={} end_to_end_ns={} ns_per_task={} tasks_per_second={:.2} process_cpu_ticks={} process_peak_rss_kib={} task_latency_ns_p50={} task_latency_ns_p95={} task_latency_ns_p99={} task_latency_ns_max={} sources=local:{},injection:{},global:{} peer_steal_ops={} workers={:?} local_queue_locks={:?} injection_queue_locks={:?} global_queue_locks={:?}",
                     sample.prepare.as_nanos(),
@@ -68,9 +78,13 @@ pub(super) fn run() -> Result<(), Box<dyn Error>> {
             }
 
             report_summary(worker_count, load_name, task_count, &samples);
-            eprintln!("scheduler progress stage=shutdown-start workers={worker_count} load={load_name} tasks={task_count}");
+            eprintln!(
+                "scheduler progress stage=shutdown-start workers={worker_count} load={load_name} tasks={task_count}"
+            );
             scheduler.shutdown()?;
-            eprintln!("scheduler progress stage=shutdown-complete workers={worker_count} load={load_name} tasks={task_count}");
+            eprintln!(
+                "scheduler progress stage=shutdown-complete workers={worker_count} load={load_name} tasks={task_count}"
+            );
         }
     }
     Ok(())
@@ -89,7 +103,9 @@ fn run_batch(
     }
     eprintln!("scheduler progress stage=warmup-dispatch-start tasks={task_count}");
     let dispatched = run_dispatch_with_watchdog(scheduler, task_count, "warmup")?;
-    eprintln!("scheduler progress stage=warmup-dispatch-complete tasks={task_count} dispatched={dispatched}");
+    eprintln!(
+        "scheduler progress stage=warmup-dispatch-complete tasks={task_count} dispatched={dispatched}"
+    );
     if dispatched != task_count {
         return Err(format!("warm-up dispatched {dispatched}/{task_count} tasks").into());
     }
@@ -240,17 +256,17 @@ fn run_dispatch_with_watchdog(
                             ))
                             .collect::<Vec<_>>()
                     ),
-                    Err(error) => eprintln!(
-                        "scheduler watchdog stage={stage} snapshot_error={error}"
-                    ),
+                    Err(error) => {
+                        eprintln!("scheduler watchdog stage={stage} snapshot_error={error}")
+                    }
                 }
             }
         });
         let result = scheduler.run_until_idle(task_count);
         drop(stop_sender);
-        monitor
-            .join()
-            .map_err(|error| std::io::Error::other(format!("scheduler watchdog panicked: {error:?}")))?;
+        monitor.join().map_err(|error| {
+            std::io::Error::other(format!("scheduler watchdog panicked: {error:?}"))
+        })?;
         result.map_err(|error| Box::new(error) as Box<dyn Error>)
     })
 }
