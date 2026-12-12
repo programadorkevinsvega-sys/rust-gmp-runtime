@@ -1,5 +1,7 @@
 use std::error::Error;
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{StackBackend, StackConfig};
@@ -87,7 +89,7 @@ fn run_batch(
         admit(scheduler, item, admission)?;
     }
     eprintln!("scheduler progress stage=warmup-dispatch-start tasks={task_count}");
-    let dispatched = scheduler.run_until_idle(task_count)?;
+    let dispatched = run_dispatch_with_watchdog(scheduler, task_count, "warmup")?;
     eprintln!("scheduler progress stage=warmup-dispatch-complete tasks={task_count} dispatched={dispatched}");
     if dispatched != task_count {
         return Err(format!("warm-up dispatched {dispatched}/{task_count} tasks").into());
@@ -118,7 +120,7 @@ fn measure_batch(
     }
     let submit = submit_started.elapsed();
     let dispatch_started = Instant::now();
-    let dispatched = scheduler.run_until_idle(task_count)?;
+    let dispatched = run_dispatch_with_watchdog(scheduler, task_count, "sample")?;
     let dispatch = dispatch_started.elapsed();
     if dispatched != task_count {
         return Err(format!("scheduler dispatched {dispatched}/{task_count} tasks").into());
@@ -205,5 +207,52 @@ fn measure_batch(
         local_lock_metrics,
         injection_lock_metrics,
         global_lock_metrics,
+    })
+}
+
+fn run_dispatch_with_watchdog(
+    scheduler: &Scheduler,
+    task_count: usize,
+    stage: &'static str,
+) -> Result<usize, Box<dyn Error>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        let stop_monitor = Arc::clone(&stop);
+        let monitor = scope.spawn(move || {
+            let started = Instant::now();
+            while !stop_monitor.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_secs(1));
+                if stop_monitor.load(Ordering::Acquire) {
+                    break;
+                }
+                match scheduler.worker_snapshots() {
+                    Ok(workers) => eprintln!(
+                        "scheduler watchdog stage={stage} elapsed_ms={} workers={:?}",
+                        started.elapsed().as_millis(),
+                        workers
+                            .iter()
+                            .map(|worker| (
+                                worker.id.index(),
+                                &worker.state,
+                                worker.runqueue_depth,
+                                worker.completed_dispatches,
+                                worker.steal_attempts,
+                                worker.steal_successes,
+                                worker.steal_failures
+                            ))
+                            .collect::<Vec<_>>()
+                    ),
+                    Err(error) => eprintln!(
+                        "scheduler watchdog stage={stage} snapshot_error={error}"
+                    ),
+                }
+            }
+        });
+        let result = scheduler.run_until_idle(task_count);
+        stop.store(true, Ordering::Release);
+        monitor
+            .join()
+            .map_err(|error| std::io::Error::other(format!("scheduler watchdog panicked: {error:?}")))?;
+        result.map_err(|error| Box::new(error) as Box<dyn Error>)
     })
 }
