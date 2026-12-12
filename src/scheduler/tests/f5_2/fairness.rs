@@ -46,7 +46,6 @@ fn workers_service_local_injection_and_global_queues() -> Result<(), Box<dyn Err
         }
     }
 
-
     for completion in completions {
         assert!(completion.join().is_ok());
     }
