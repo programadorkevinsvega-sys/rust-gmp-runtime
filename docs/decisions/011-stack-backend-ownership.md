@@ -8,11 +8,7 @@
 
 The repository contains two allocator implementations with materially different
 memory layouts, allocation strategies, synchronization, reuse, accounting, and
-release behavior. Fixed Stack uses individual mappings and guard pages with
-VMA admission/preflight. Go-inspired uses spans, slots, pools, and backend-owned
-local caches. Only Go-inspired participates in runtime routine execution; Fixed
-is retained as a standalone allocator for native tests and allocator-only
-benchmarks. No shared runtime selector may admit Fixed into Routine or Scheduler.
+release behavior. Go-inspired owns spans, slots, pools, local caches, accounting, and release behavior. The production runtime uses Go-inspired exclusively.
 
 ## Decision
 
@@ -23,8 +19,7 @@ and retain a native lease whose own backend performs reclamation.
 Ownership is explicit:
 
 - **Routine** owns the lease during the routine lifecycle.
-- **Fixed Stack** owns its mappings, guard pages, admission/preflight,
-  accounting, and release policy.
+
 - **Go-inspired** owns its spans, slots, pools, local caches, synchronization,
   accounting, and release policy.
 - **Processor** owns execution coordination and queues, not stack memory.
@@ -51,7 +46,7 @@ backends.
 
 ## Production default
 
-Go-inspired is the production stack backend. `Routine::new(&StackManager, ...)` lazily initializes and reuses a Go-inspired manager shared by clones of the supplied `StackManager`. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. Fixed Stack remains available only as a standalone `StackManager` allocator for its native tests and allocator-only benchmarks. `Routine::new_with_backend()` rejects it with `RoutineError::UnsupportedStackBackend` before allocation. Go-inspired is the only backend allowed to create runtime routines. Neither allocator implementation is deleted, rewritten, or routed through the other's allocator.
+Go-inspired is the only stack backend exposed to runtime routines. `Routine::new(&StackManager, ...)` obtains and reuses a Go-inspired manager shared by clones of the supplied compatibility/configuration facade. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. The runtime backend type contains no alternate allocator variant or fallback. The legacy standalone allocator implementation is retained but is not connected to Routine, Scheduler, Machine, Processor, tests, or benchmarks.
 
 ## Consequences
 
