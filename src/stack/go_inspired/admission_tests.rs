@@ -6,8 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 #[test]
-fn concurrent_go_inspired_snapshots_share_one_inflight_procfs_read()
--> Result<(), Box<dyn std::error::Error>> {
+fn concurrent_go_inspired_snapshots_share_one_inflight_procfs_read() -> Result<(), Box<dyn std::error::Error>> {
     const WAITERS: usize = 4;
     let admission = Arc::new(Admission::new(Some(0)));
     let reads = Arc::new(AtomicUsize::new(0));
@@ -40,10 +39,10 @@ fn concurrent_go_inspired_snapshots_share_one_inflight_procfs_read()
 
     wait_for_waiters(&admission, WAITERS)?;
     release_tx.send(())?;
-    let leader_snapshot = leader.join().map_err(|_| "snapshot leader panicked")??;
+    let leader_snapshot = leader.join().map_err(|panic| format!("snapshot leader panicked: {panic:?}"))??;
     for waiter in waiters {
         assert_eq!(
-            waiter.join().map_err(|_| "snapshot waiter panicked")??,
+            waiter.join().map_err(|panic| format!("snapshot waiter panicked: {panic:?}"))??,
             leader_snapshot
         );
     }
@@ -54,8 +53,7 @@ fn concurrent_go_inspired_snapshots_share_one_inflight_procfs_read()
 }
 
 #[test]
-fn failed_go_inspired_snapshot_refresh_wakes_waiters_and_allows_retry()
--> Result<(), Box<dyn std::error::Error>> {
+fn failed_go_inspired_snapshot_refresh_wakes_waiters_and_allows_retry() -> Result<(), Box<dyn std::error::Error>> {
     let admission = Arc::new(Admission::new(Some(0)));
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -78,10 +76,10 @@ fn failed_go_inspired_snapshot_refresh_wakes_waiters_and_allows_retry()
     release_tx.send(())?;
 
     assert!(matches!(
-        leader.join().map_err(|_| "snapshot leader panicked")?,
+        leader.join().map_err(|panic| format!("snapshot leader panicked: {panic:?}"))?,
         Err(StackError::MalformedVmaMaps { line: 0 })
     ));
-    let recovered = waiter.join().map_err(|_| "snapshot waiter panicked")??;
+    let recovered = waiter.join().map_err(|panic| format!("snapshot waiter panicked: {panic:?}"))??;
     assert_eq!(recovered.limit, 200);
     assert_eq!(recovered.current, 20);
     assert_eq!(admission.refresh_waiters_for_test(), 0);
@@ -92,7 +90,7 @@ fn wait_for_waiters(admission: &Admission, expected: usize) -> Result<(), Box<dy
     let deadline = Instant::now() + Duration::from_secs(5);
     while admission.refresh_waiters_for_test() != expected {
         if Instant::now() >= deadline {
-            return Err(format!("timed out waiting for {expected} Go-inspired admission waiters").into());
+            return Err(format!(\n                "timed out waiting for {expected} Go-inspired admission waiters"\n            )\n            .into());
         }
         thread::yield_now();
     }
