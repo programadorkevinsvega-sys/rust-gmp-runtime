@@ -138,6 +138,13 @@ fn update_trim_metrics(inner: &Inner, span: &Span, free_slots: usize) -> Result<
         to_u64(free_slots, "trimmed global stack slots")?,
     )?;
     AtomicMetrics::subtract(
+        &inner.metrics.quarantined_slots,
+        to_u64(
+            span.quarantined.load(Ordering::Acquire),
+            "trimmed quarantined stack slots",
+        )?,
+    )?;
+    AtomicMetrics::subtract(
         &inner.metrics.reserved_virtual_bytes,
         to_u64(inner.layout.span_size, "trimmed span bytes")?,
     )?;
