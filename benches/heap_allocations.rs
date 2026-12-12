@@ -12,7 +12,7 @@ mod allocator;
 
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackConfig, StackBackend};
+use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig};
 
 const SAMPLES: usize = 10;
 const OPERATIONS: usize = 10_000;
