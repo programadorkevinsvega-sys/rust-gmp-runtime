@@ -160,7 +160,6 @@ impl Worker {
     }
 }
 
-
 fn panic_message(payload: &(dyn Any + Send)) -> String {
     if let Some(message) = payload.downcast_ref::<String>() {
         return message.clone();
