@@ -105,9 +105,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         for r in &routines {
             r.wake()?;
         }
-        eprintln!(
-            "memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}"
-        );
+        eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}");
         let resumed = run_dispatch_with_watchdog(&scheduler, count, "resume")?;
         eprintln!(
             "memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}"
