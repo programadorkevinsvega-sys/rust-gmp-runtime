@@ -17,8 +17,11 @@ const SAMPLE_COUNT: usize = 10;
 const SCALE_SAMPLE_COUNT: usize = 3;
 const WARMUP_TASKS: usize = 16;
 
+#[path = "measurement/sample.rs"]
 mod sample;
+#[path = "measurement/warmup.rs"]
 mod warmup;
+#[path = "measurement/watchdog.rs"]
 mod watchdog;
 
 use sample::measure_batch;
