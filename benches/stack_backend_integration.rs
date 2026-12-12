@@ -9,7 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig};
+use rust_gmp_runtime::stack::{
+    GoInspiredOptions, GoInspiredStackMetrics, StackBackend, StackConfig,
+};
 
 const SAMPLE_COUNT: usize = 10;
 const WARMUP_OPERATIONS: usize = 256;
