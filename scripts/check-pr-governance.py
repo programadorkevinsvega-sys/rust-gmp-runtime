@@ -131,13 +131,21 @@ def main() -> None:
             continue
         valid = True
         for target in targets:
-            if not isinstance(target, str) or changed_status.get(target) not in {"A", "M", "R"}:
+            if not isinstance(target, str):
                 valid = False
                 break
             exists = git("cat-file", "-e", f"HEAD:{target}", check=False)
             if exists.returncode != 0:
                 valid = False
                 break
+            # A replacement may already exist on the current base. In that
+            # case it is still a valid target, provided the exact base also
+            # contains it; newly introduced replacements must be in this diff.
+            if target not in changed_status:
+                existed_on_base = git("cat-file", "-e", f"{base_sha}:{target}", check=False)
+                if existed_on_base.returncode != 0:
+                    valid = False
+                    break
             content = git("show", f"HEAD:{target}").stdout
             if source.startswith((".github/workflows/",)):
                 if target != ".github/workflows/ci.yml":
