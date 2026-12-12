@@ -157,3 +157,210 @@ A row may move from OPEN only when:
 6. The evidence and disposition are recorded in this PR.
 
 **Final rule:** no source PR is considered complete merely because its remaining debt is listed here. No PR is merged and no F6.1 gate is declared closed until all applicable rows are implemented, independently verified, and explicitly accepted. F6.2/F6.3 work must not begin while F6.1 gates remain open.
+
+
+---
+
+# Appendix A — Original PR descriptions preserved verbatim
+
+The following sections preserve the complete PR descriptions as retrieved from GitHub at the time this ledger was expanded. They are snapshots of the source PR bodies, not rewritten summaries. Historical validation claims remain historical and do not prove the same result on this follow-up branch.
+
+## A.1 Original PR #37 description
+
+## F6.1 — contexto stackful reanudable e integración con Scheduler
+
+### Implementación en esta rama
+
+- Contexto CPU reanudable con frame estable y stack persistente.
+- Transferencias repetidas Machine ↔ Routine; yield/wait devuelven outcomes tipados al Scheduler.
+- Continuaciones republicadas exactamente una vez y permisos exclusivos nuevos en cada reanudación.
+- Waiting/wake con reconciliación wake-before-registration y protección contra lost wakeups.
+- Migración entre Machines/workers sin mover el stack ni compartir referencias mutables.
+- Panic capturado dentro del trampoline; shutdown/cancelación resuelven continuaciones pendientes.
+- Benchmark stackful específico: `benches/stackful_yield_resume.rs`.
+- Benchmark de cardinalidad stackful real: `benches/stackful_suspension_scale.rs`.
+- Auditoría manual Linux/AMD64 y pruebas reales x87/MXCSR, DF y red zone.
+
+### Validación integrada sobre el candidato stack F6.1
+
+La validación final se ejecutó sobre la rama apilada de F6.1 en el commit `dff0ef9fc00c26ca838824d6269a2eff049d329f`:
+
+- Runtime CI: success.
+- Rust/Go diagnostics: success, sin afirmar equivalencia global de throughput.
+- Scheduler cardinality audit: success.
+- 1.000.000 de continuaciones stackful realmente Waiting y 1.000.000 reanudadas con cuatro workers.
+- Tres procesos independientes de 1.024 rutinas × 32 yields: cero allocations, cero bytes y cero reallocations en reanudaciones no terminales.
+- 101 muestras batch de yield/resume; p50/p95/p99 publicados.
+- Stress de migración repetido tres veces.
+- Auditoría manual de ABI/unsafe completada para Linux x86_64/System V AMD64.
+
+### Jerarquía de integración actual
+
+- PR #38 está **merged dentro de esta rama**: API de política de memoria, purge/reclamación y pruebas/documentación asociadas.
+- PR #39 está **merged dentro de esta rama**: atribución de asignaciones por worker/etapa y gate de cero allocations no terminales.
+- PR #40 es la rama hija de evidencia completa y ahora tiene como base el HEAD actual de esta PR. Su commit de integración conserva ambas historias.
+- PR #41 depende de #40; debe incorporar el HEAD actualizado de #40 antes de cerrar su CI.
+- No fusionar esta PR a `main` hasta que #40 y #41 estén validadas y la evidencia F6.1 esté auditada.
+
+### Resultado de memoria a 1M
+
+Tras shutdown y pressure trim, la reserva virtual del stack allocator y los slots libres llegan a cero. RSS permanece en aproximadamente 1,20 GiB hasta `malloc_trim(0)`, que lo reduce a 18,6 MiB. La evidencia atribuye el residual al heap/arenas del allocator de proceso, no a stacks vivos. No se invoca `malloc_trim` automáticamente en el camino caliente. MADV_COLD/PAGEOUT siguen deshabilitados y MADV_DONTNEED sigue prohibido para continuaciones vivas.
+
+### Evidencia consolidada
+
+- `docs/benchmarks/results/2026-12-08-f6-1-stackful-final-evidence.md`
+- `docs/audits/f6-1-resumable-abi-unsafe-audit.md`
+- `docs/decisions/013-resumable-context-switching.md`
+
+**Estado:** mantener Draft hasta que el CI del commit de documentación finalice y las dependencias #38/#39 sean revisadas e integradas. No iniciar F6.2/F6.3 ni mergear parcialmente F6.1.
+
+## A.2 Original PR #40 description
+
+## F6.1 evidence completion — stacked on allocation instrumentation
+
+This draft extends the Go-inspired production backend validation without changing backend selection or merging any existing PR.
+
+### Implemented in this branch
+- Dedicated three-cycle, one-million-routine stackful lifecycle benchmark with separate creation, suspension, resume, shutdown, default trim, pressure trim and libc trim timings.
+- Process RSS/PSS, Anonymous RSS, Pss_Anon/Pss_File/Pss_Shmem, private/shared clean/dirty, swap, VmSize and glibc mallinfo2 arena/allocated/free/mmapped accounting at each memory phase.
+- Complete per-VMA TSV inventories with address range, permissions, backing identity, size, RSS/PSS, anonymous/private/shared accounting and swap.
+- Exact Go-inspired stack-span address ranges classify stack guard/inaccessible reservations versus usable/retained stack pages. VMA comparisons are streaming and bounded-memory, with added/removed/resized ranges and net virtual/RSS/PSS attribution.
+- CI job preserves all raw VMA inventories from three one-million-routine memory cycles.
+- Suspended-continuation cardinality matrix includes 1k, 10k, 50k, 100k, 500k and 1M.
+- Repeated stackful migration benchmark records worker distribution, actual worker changes, same-worker resumes, per-dispatch latency, allocations/bytes/reallocations and scheduler steal probes.
+- Existing work-stealing benchmark now runs on Go-inspired production stacks and reports attempts, successful transfers, failed victim probes and worker distribution across skewed local-queue scenarios; three independent CI attempts.
+- Yield/resume sample reports include process CPU ticks, CPU nanoseconds, effective core utilization, throughput, per-dispatch/per-resume latency and allocation attribution.
+- Allocation attribution now resets after benchmark setup, suppresses snapshot self-counting, and fails unless per-stage/per-worker calls, bytes and reallocations exactly reconcile with global allocator counters.
+- Public stack-size, retention, coordinated purge and reserved-span-range APIs with reclamation regression tests.
+- Scheduler exposes cumulative steal-attempt/success/failure counters in metrics snapshots.
+
+### Attribution boundary
+Named heap, file-backed mappings, native thread stacks and Go-inspired stack-span VMAs are classified directly. Other anonymous mappings remain explicitly labelled unclassified; the benchmark does not falsely split glibc arenas from runtime metadata without allocator address ownership. glibc mallinfo2 accounting and runtime allocation-stage counters are reported separately. The stackful continuation benchmark distinguishes worker reassignment from actual local-queue work stealing.
+
+### Acceptance remains gated
+Keep this PR Draft. Do not merge until the latest CI passes, all raw artifacts are inspected, the three one-million-routine memory cycles complete, allocation-stage reconciliation is exact, and remaining anonymous mapping attribution is either instrumented or explicitly accepted. A green build alone does not close F6.1.
+
+### Base-branch reconciliation
+
+The current head contains a two-parent integration commit `18a027748e70ea95ebef6921430617a01d29679d` whose first parent is the previous evidence-audit head and whose second parent is the current F6.1 parent branch (#37). This preserves the complete #37/#38/#39 ancestry. The merge tree retains the VMA-rich #40 memory audit, adds the #38 reclamation regression coverage and ADR/docs, and restores benchmarked mmap/mprotect/munmap timing plus the 1 MiB post-warmup growth gate. CI must validate this integrated tree before merge.
+
+### Audited evidence — integrated code commit `f47c0ff6088a00f1690608837a0a8b104b889ea3`
+
+- Pull-request CI run [48409691831](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48409691831): **30/30 jobs successful**.
+- The `stackful-memory-vma-audit` artifact preserves all three cycles' raw VMA inventories. Waiting snapshots contain 2,000,055 / 2,000,054 / 2,000,054 VMAs in cycles 1 / 2 / 3: each has exactly 1,000,000 guard/inaccessible and 1,000,000 usable stack mappings; the remaining 55 / 54 / 54 are non-stack VMAs.
+- After shutdown, default trim leaves 64 free slots in one span; pressure trim releases the span and removes all stack VMAs (175 total VMAs before purge, 47 after pressure trim).
+- After explicit `malloc_trim(0)`, RSS/PSS are 19,640/17,919 KiB, 19,648/17,927 KiB and 19,664/17,943 KiB across cycles 1–3. The cycle-2-to-3 growth is +16 KiB RSS/PSS and +8 KiB VmSize.
+- The one-time cycle-1-to-2 VmSize increase (+131,620 KiB) is now attributed by per-VMA inventory and `mallinfo2` to libc heap/arena growth, not retained Go-inspired stack mappings. The full breakdown is recorded in `docs/benchmarks/f6-1-memory-reclamation.md`.
+
+The latest documentation/workflow-only commits are being revalidated separately; the above benchmark artifact is tied to the stated code commit and is not misrepresented as an artifact from a later SHA.
+
+## A.3 Original PR #41 description
+
+## Objetivo
+
+Optimizar de punta a punta el ciclo suspend → publish → wake → resume del backend Go-inspired de producción. Fixed Stack permanece disponible exclusivamente para comparación.
+
+## Base
+
+- Rama creada desde el head del PR #40, nunca desde `main`.
+- Base del PR: `feat/f6-1-complete-evidence-audit`.
+- No mergear ni cerrar esta etapa hasta que todos los gates estén implementados y validados.
+
+## Implementado en esta rama hasta ahora
+
+- ADR 014 define los límites de ownership G-P-M, las colas locales, el robo, spinning y los criterios de aceptación.
+- Se corrigió un error heredado de compilación en `GoInspiredStackManager::allocate_cached` (estado `LOCAL_FREE`).
+- Se añadió un camino de recepción con spinning acotado y configurable por `RUST_GMP_WORKER_SPIN_ITERATIONS`; el default es cero.
+- La espera final usa el mismo mutex/protocolo Condvar que la publicación, para cerrar el intervalo wake-before-park.
+- Se añadieron contadores por canal para intentos de spin, hits, park calls, tiempo acumulado en park y notificaciones; el worker los emite al cerrar.
+- Se añadieron pruebas del camino spin y un stress de 10.000 mensajes para detectar pérdida/duplicación.
+- Se añadió benchmark de ping-pong stackful de dos rutinas con p50/p95/p99, throughput y tiempo total.
+- CI compara presupuestos de spin 0/32/128 en tres muestras independientes.
+- Se amplió el benchmark de work-stealing para incluir carga equilibrada, skew 90/10 y ráfagas 100/0.
+- El benchmark yield/resume ahora falla si observa llamadas mmap o mprotect durante la fase medida de reanudaciones.
+
+## Gates que siguen abiertos — no declarar completado
+
+1. Sustituir el pump centralizado por run queues realmente propiedad de worker y fast path de propietario; el diseño actual aún selecciona desde el pump y las colas tienen Mutex.
+2. Work-stealing ejecutado por workers, con transferencia/claim exclusivo y pruebas de fairness/starvation.
+3. Medición desglosada de lock wait vs push/pop/steal, publicación atómica/orden de memoria y latencia de notificación hasta comienzo de dispatch. Los contadores de park/spin no bastan por sí solos para cerrar esta atribución.
+4. Demostrar que el spinning reduce p50/p95/p99 sin CPU waste inaceptable, comparando 0/32/128 con evidencia cruda.
+5. Ping-pong, carga equilibrada, ráfagas y migraciones ejecutados y auditados sobre el mismo commit.
+6. Cardinalidad real de continuaciones Waiting: 1k, 10k, 50k, 100k, 500k y 1M.
+7. Cero asignaciones, bytes y reallocations no terminales, en tres procesos independientes.
+8. Cero mmap/mprotect en resume, comprobado por contadores de syscalls del allocator durante la fase medida.
+9. Pruebas de ausencia de pérdida, duplicación, doble claim, lost wakeup, carreras, starvation y corrupción de contexto/stack durante migraciones y shutdown.
+10. Comparación final de throughput, tiempo total, p50/p95/p99, CPU-seconds y spin-waste con artifacts completos y reproducibles.
+
+## Criterio de cierre
+
+**Draft / no merge.** No se acepta cerrar el PR con documentación, compilación o CI verde solamente. Cada gate anterior debe estar implementado, ejecutado en el commit final y respaldado por artifacts auditados. El backend Go-inspired continúa siendo el único backend de producción; no duplicar ni modificar su allocator para resolver problemas del Scheduler.
+
+## A.4 Original PR #43 description
+
+## Objetivo
+
+Primera entrega ejecutable de la migración hacia scheduling propiedad de workers para el backend Go-inspired de producción.
+
+## Cambios implementados en esta rama
+
+- Se añadió publicación de rutinas y continuaciones sin un MachineId elegido por Scheduler.
+- **El ingreso está particionado por worker:** `MachineManager` crea un shard de `WorkerInjector` independiente por worker; cada handle publica exclusivamente en su shard.
+- Todos los workers pueden drenar cualquier shard mediante un sondeo rotativo, por lo que el worker elegido para publicar/notificar es solo un wake hint y no impone afinidad de ejecución.
+- `notify_target_and_peer()` despierta tanto al worker de referencia como a un peer, permitiendo que el peer consuma el shard mientras el destino está ocupado.
+- Si una publicación no puede notificarse, se elimina únicamente el WorkItem correspondiente del shard publicador; no se vacían ni descartan shards ajenos.
+- No existe un Injector global ni un Mutex global de ingreso. Cada shard tiene su propio `Mutex<VecDeque<WorkItem>>`; el fast path de la deque local propietaria sigue sin Mutex.
+- Scheduler dejó de calcular y pasar un destino a cada dispatch.
+- Se añadió prueba unitaria de shards independientes y drenaje cruzado, más una prueba de integración que bloquea al ejecutor inicial y exige que un peer ejecute trabajo publicado en su shard.
+- El runtime expone exclusivamente Go-inspired. Fixed no es una variante de `StackBackend` ni tiene rutas en Routine, Scheduler, Machine o Processor; sus tests y benchmarks heredados no se registran en esta rama.
+
+## Estado de la discrepancia ADR 014
+
+La discrepancia del Injector global queda corregida en el código de esta rama y recogida en ADR 014 y en `odd/tasks/pr43-worker-owned-f6-1.md`. La prueba CI del SHA actual y la medición de lock wait/distribución siguen pendientes; no se declara aceptada la fase hasta inspeccionar esa evidencia.
+
+## Gates que siguen abiertos — PR Draft, no merge
+
+1. Completar la selección de origen en el ciclo de workers para todas las fuentes de admisión y comprobar que no se reintroduce selección central.
+2. Reemplazar `Processor::queue/LocalQueue` basado en `WorkQueue+Mutex` por una runqueue con fast path del propietario y entrada externa separada.
+3. Mover el tratamiento completo de Yielded/Waiting/wake/re-publicación/claim/finalización fuera del pump.
+4. Retirar `run_until_idle`, `run_until_shutdown` y `take_next_work` como motor de ejecución.
+5. Completar pruebas y stress de exactly-once, wake-before-park, doble claim, stealing, migración, fairness 90/10 y 100/0, starvation y shutdown.
+6. Completar métricas por worker y desglose de push/pop/steal/lock-wait, junto con benchmarks y artefactos.
+7. Ejecutar CI completa y auditar todos los artefactos del commit final.
+
+## Gate adicional obligatorio: distribución y migración naturales
+
+La aceptación de F6.1 también exige evidencia por worker de:
+
+- **Distribución:** dispatches y tiempo efectivo de ejecución por worker.
+- **Work stealing:** steals exitosos, fallidos y cantidad de trabajo obtenido; distinguirlos del drenaje de Injector.
+- **Migración:** worker de origen y destino de cada continuación stackful en cada reanudación.
+- **Balanceo:** desviación entre workers y evolución temporal de las colas/runqueues.
+- **Equidad:** demostrar que ningún worker queda sistemáticamente sin trabajo mientras exista backlog robable.
+- **Saturación:** pruebas separadas con cargas equilibradas, skew 90/10 y ráfagas 100/0.
+- **Afinidad:** ninguna política artificial que fuerce destinos, alternancia o migraciones; la ejecución debe distribuirse naturalmente y cualquier worker disponible debe poder consumir continuaciones.
+- **Integridad:** pila, punteros, contexto de CPU, estado, ownership/lease y permiso exclusivo válidos después de migrar.
+
+La tasa mínima de migración del 12,5 % no demuestra por sí sola distribución ni balanceo. No se permite reducir umbrales ni fabricar migraciones para hacer pasar CI. Los resultados deben separar trabajo local, drenaje de Injector y stealing real, e incluir muestras crudas y artefactos por worker. Estos gates permanecen abiertos hasta su validación en CI.
+
+Documentación detallada: `odd/tasks/pr43-worker-owned-f6-1.md` y `docs/decisions/014-worker-local-dispatch-and-wakeup.md`.
+
+## Implementation work underway — natural distribution and continuation accounting
+
+The current implementation preserves the last executing Machine ID on yielded/waiting `WorkItem` continuations and carries it independently from the next dispatch target. Worker snapshots now expose execution nanoseconds, a destination-by-origin migration matrix, runqueue current depth/high-water mark, per-worker steal attempts/successes/failures and individual stolen item counts. The work-stealing benchmark records a time series of worker runqueue depths and dispatch imbalance (standard deviation/CV), and exercises balanced, 90/10 and 100/0 loads. The stackful migration test compares the observed thread sequence of one routine against the exact origin→destination matrix while checking stack address and terminal routine state.
+
+These are implementation changes and stricter acceptance checks, not a claim that the gates have passed. CI must compile, format and execute the new tests/benchmarks; any failures are to be fixed without weakening the gates. Backend under test remains Go-inspired production. No Fixed Stack test or benchmark target is registered.
+
+**Fast-path constraint:** runqueue depth telemetry now reads the owner-local length plus an atomic shared-stealable depth counter. It does not acquire the stealable queue mutex merely to measure depth; mutex acquisition remains confined to publication/steal/reclaim operations. The benchmark's timeline is diagnostic sampling, not a scheduler destination policy.
+
+## Stack backend isolation update
+
+- `StackBackend` and `StackLease` now represent Go-inspired only; the Fixed variant, constructor, allocation branch, release branch, and runtime rejection error were removed.
+- Routine, Scheduler, Machine, Processor, and runtime metrics no longer have a Fixed backend path.
+- Fixed allocator source is retained, but its standalone tests and allocator benchmark targets are no longer registered or executed. The runtime integration and heap-allocation benchmarks exercise Go-inspired only.
+- Go-inspired contract/recovery coverage now includes real backend-level test seams for one-shot `mprotect` and `munmap` failures (both gated by `cfg(test)`; no production API or runtime overhead).
+- The recovery test forces protection failure on a fresh slot, verifies quarantine and active-stack accounting, preserves a pre-existing live lease, then forces a cleanup failure and proves the span reservation/accounting are restored before a successful retry.
+- Span reclamation now subtracts reclaimed quarantined slots from the current quarantine gauge.
+- This replaces the missing failure-injection coverage without claiming that every internal detail of the removed Fixed allocator's VMA state machine is identical. CI for the new HEAD is still required; no gate is closed.
+
+No test or benchmark calls the legacy allocator's allocation/release API. The only stack backend represented by runtime types is Go-inspired. CI execution and result/artifact inspection remain mandatory.
