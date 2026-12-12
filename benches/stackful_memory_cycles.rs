@@ -1,6 +1,8 @@
 //! Three independent production stackful lifecycle cycles with per-VMA snapshots.
 use std::error::Error;
-use std::time::Instant;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 #[path = "support/process_memory.rs"]
 mod process_memory;
 #[path = "support/stack_idle.rs"]
@@ -70,7 +72,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         let suspension_started = Instant::now();
         eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}");
-        let suspended = scheduler.run_until_idle(count)?;
+        let suspended = run_dispatch_with_watchdog(&scheduler, count, "suspend")?;
         eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}");
         let suspension_ns = suspension_started.elapsed().as_nanos();
         let waiting = routines
@@ -101,7 +103,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             r.wake()?;
         }
         eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}");
-        let resumed = scheduler.run_until_idle(count)?;
+        let resumed = run_dispatch_with_watchdog(&scheduler, count, "resume")?;
         eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}");
         eprintln!("memory_audit progress cycle={cycle} stage=completion-join-start routines={count}");
         for c in completions {
@@ -205,4 +207,51 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     println!("memory_audit result=success cycles={CYCLES} routines_per_cycle={count}");
     Ok(())
+}
+
+fn run_dispatch_with_watchdog(
+    scheduler: &Scheduler,
+    task_count: usize,
+    stage: &'static str,
+) -> Result<usize, Box<dyn Error>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        let stop_monitor = Arc::clone(&stop);
+        let monitor = scope.spawn(move || {
+            let started = Instant::now();
+            while !stop_monitor.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_secs(1));
+                if stop_monitor.load(Ordering::Acquire) {
+                    break;
+                }
+                match scheduler.worker_snapshots() {
+                    Ok(workers) => eprintln!(
+                        "memory_audit watchdog stage={stage} elapsed_ms={} workers={:?}",
+                        started.elapsed().as_millis(),
+                        workers
+                            .iter()
+                            .map(|worker| (
+                                worker.id.index(),
+                                &worker.state,
+                                worker.runqueue_depth,
+                                worker.completed_dispatches,
+                                worker.steal_attempts,
+                                worker.steal_successes,
+                                worker.steal_failures
+                            ))
+                            .collect::<Vec<_>>()
+                    ),
+                    Err(error) => {
+                        eprintln!("memory_audit watchdog stage={stage} snapshot_error={error}")
+                    }
+                }
+            }
+        });
+        let result = scheduler.run_until_idle(task_count);
+        stop.store(true, Ordering::Release);
+        monitor
+            .join()
+            .map_err(|error| std::io::Error::other(format!("memory watchdog panicked: {error:?}")))?;
+        result.map_err(|error| Box::new(error) as Box<dyn Error>)
+    })
 }
