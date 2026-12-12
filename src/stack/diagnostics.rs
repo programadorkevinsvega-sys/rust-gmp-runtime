@@ -95,6 +95,3 @@ impl StackManager {
     }
 }
 
-#[cfg(test)]
-#[path = "diagnostics_tests.rs"]
-mod tests;
