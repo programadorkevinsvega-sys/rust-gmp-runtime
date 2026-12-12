@@ -24,11 +24,12 @@ fn failed_span_release_restores_slots_and_counts_cleanup_failure() -> Result<(),
 }
 
 #[test]
-fn protection_failure_quarantines_slot_and_partial_cleanup_recovers() -> Result<(), Box<dyn Error>> {
+fn protection_failure_quarantines_slot_and_partial_cleanup_recovers()
+-> Result<(), Box<dyn Error>> {
     let manager = manager()?;
 
-    // Create a real span and return its first lease before injecting the
-    // next activation's protection failure.
+    // Keep the first lease live so the next allocation must activate a
+    // distinct, previously unenabled slot.
     let initial = manager.allocate()?;
     let before = manager.metrics()?;
     assert_eq!(before.active_stacks, 1);
