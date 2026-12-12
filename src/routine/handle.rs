@@ -1,3 +1,4 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use super::context_storage::RoutineContext;
@@ -8,10 +9,13 @@ use super::metadata::RoutineMetadata;
 use super::permit::ExecutionPermit;
 use super::scheduling::RoutineSchedulingInfo;
 use super::state::{RoutineCompletion, RoutineState};
+use super::wake::WakeNotifier;
 use crate::stack::{StackBounds, StackLease};
 
 #[path = "handle/context.rs"]
 mod context;
+#[path = "handle/waiting.rs"]
+mod waiting;
 
 /// Shared handle to a routine's identity, lifecycle, metadata, and stack.
 #[derive(Clone, Debug)]
@@ -24,12 +28,17 @@ pub(crate) struct RoutineInner {
     pub(super) id: RoutineId,
     pub(super) metadata: RoutineMetadata,
     pub(super) stack: Mutex<StackLease>,
-    pub(crate) context: Mutex<RoutineContext>,
+    pub(super) context: Mutex<RoutineContext>,
     pub(super) lifecycle: Mutex<RoutineLifecycle>,
+    pub(super) context_transfer_active: AtomicBool,
+    pub(super) wake_notifier: Mutex<Option<Arc<WakeNotifier>>>,
 }
 
 #[path = "handle/production.rs"]
 mod production;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[path = "handle/resumable.rs"]
+mod resumable;
 
 impl Routine {
     /// Returns the process-unique routine identifier.
@@ -90,16 +99,6 @@ impl Routine {
     /// in `Created`.
     pub fn publish(&self) -> Result<(), RoutineError> {
         self.transition_from(RoutineState::Created, RoutineState::Runnable, None, None)
-    }
-
-    /// Makes a waiting routine eligible after its operation completes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is not
-    /// in `Waiting`.
-    pub fn wake(&self) -> Result<(), RoutineError> {
-        self.transition_from(RoutineState::Waiting, RoutineState::Runnable, None, None)
     }
 
     /// Returns a routine from a managed blocking system call to the runnable set.

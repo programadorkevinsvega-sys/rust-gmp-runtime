@@ -18,11 +18,6 @@ pub(crate) fn open_process_maps() -> Result<BufReader<File>, io::Error> {
     File::open(PROCESS_MAPS_PATH).map(BufReader::new)
 }
 
-#[cfg(test)]
-pub(crate) fn read_process_maps_contents() -> Result<String, io::Error> {
-    read_file(PROCESS_MAPS_PATH)
-}
-
 pub(crate) fn read_process_statm() -> Result<Option<String>, io::Error> {
     match fs::read_to_string(PROCESS_STATM_PATH) {
         Ok(contents) => Ok(Some(contents)),

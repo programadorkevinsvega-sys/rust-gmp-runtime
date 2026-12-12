@@ -6,7 +6,6 @@ impl StackBackend {
     ///
     /// Keep one instance for the runtime lifetime and pass it to every routine
     /// so backend-owned per-thread caches and global pools are shared.
-    /// Fixed remains available through `StackBackend::fixed`.
     ///
     /// # Errors
     ///

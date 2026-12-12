@@ -1,6 +1,16 @@
 use super::*;
 
 impl GoInspiredStackManager {
+    /// Returns the page-aligned usable stack capacity, excluding guard pages and padding.
+    pub fn stack_size(&self) -> usize {
+        self.inner.layout.usable_size
+    }
+
+    /// Returns the configured warm-span retention target for `trim()`.
+    pub fn retained_spans(&self) -> usize {
+        self.inner.layout.retained_spans
+    }
+
     /// Releases completely idle spans beyond the configured retention count.
     ///
     /// A span referenced by a lease or local cache is never released.
@@ -78,6 +88,43 @@ impl GoInspiredStackManager {
         self.release_empty_spans()
     }
 
+    /// Purges every fully idle span after flushing all supplied worker caches.
+    ///
+    /// The caller must coordinate a scheduler safe point and provide every live cache.
+    /// Active leases are never reclaimed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for foreign caches, cache transfer failures, or unsafe span release.
+    pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {
+        self.flush_all_caches_and_release_empty_spans(caches)
+    }
+
+    /// Returns the address ranges owned by the Go-inspired stack spans.
+    ///
+    /// These ranges let Linux VMA snapshots distinguish stack reservations from
+    /// unrelated anonymous mappings without guessing from pathname labels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pool lock is poisoned or a range overflows.
+    pub fn reserved_span_ranges(&self) -> Result<Vec<(usize, usize)>, StackError> {
+        let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
+        let mut ranges = Vec::new();
+        ranges
+            .try_reserve_exact(state.spans.len())
+            .map_err(|error| StackError::SystemCall {
+                operation: "reserve stack span range snapshot",
+                source: std::io::Error::other(error),
+            })?;
+        for span in &state.spans {
+            let (start, length) = span.mapping_bounds();
+            let end = start.checked_add(length).ok_or(StackError::SizeOverflow)?;
+            ranges.push((start, end));
+        }
+        Ok(ranges)
+    }
+
     /// Releases every span with no active or locally cached slots.
     ///
     /// Unlike [`Self::trim`], this ignores the configured warm-span retention
@@ -110,6 +157,19 @@ impl GoInspiredStackManager {
     /// Returns the page size used by the span layout.
     pub fn page_size(&self) -> usize {
         self.inner.layout.page_size
+    }
+
+    #[cfg(test)]
+    pub(in crate::stack::go_inspired) fn fail_next_span_protection_for_test(
+        &self,
+    ) -> Result<(), StackError> {
+        let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
+        let span = state.spans.first().ok_or(StackError::MetricsInvariant {
+            operation: "inject span protection failure",
+            observed: "no spans".to_owned(),
+        })?;
+        span.mapping.fail_next_protection_for_test();
+        Ok(())
     }
 
     #[cfg(test)]

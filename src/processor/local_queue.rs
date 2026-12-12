@@ -13,9 +13,6 @@ impl LocalQueue {
     pub(super) fn pop(&self) -> Result<Option<WorkItem>, QueueError> {
         self.0.try_pop()
     }
-    pub(super) fn steal(&self) -> Result<Option<WorkItem>, QueueError> {
-        self.0.try_steal()
-    }
     pub(super) fn len(&self) -> Result<usize, QueueError> {
         self.0.len()
     }

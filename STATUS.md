@@ -61,37 +61,24 @@ El último workflow del head actual, [run #919](https://github.com/programadorke
 - [ADR 004](./docs/decisions/004-scheduler-design.md), [ADR 008](./docs/decisions/008-processor-scheduler-boundary.md), [ADR 009](./docs/decisions/009-machine-processor-boundary.md) y [ADR 010](./docs/decisions/010-routine-scheduler-boundary.md).
 
 
-## Restricción arquitectónica vigente: stack backends
+## Restricción arquitectónica vigente: backend de stacks
 
-El desacoplamiento de Fixed Stack y Go-inspired está en desarrollo en el
-[PR #35](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/pull/35).
-La integración debe compartir solo un contrato mínimo y conservar las
-implementaciones y políticas nativas de cada motor. Scheduler, Machine y
-Processor no asumen responsabilidades de allocators o memoria de stacks;
-Routine conserva el lease. El PR permanece sujeto a CI y aceptación: no se
-declara integrado ni aprobado hasta completar esas verificaciones.
+El runtime productivo expone y utiliza exclusivamente Go-inspired. En el PR
+#43, `StackBackend` y `StackLease` fueron reducidos a Go-inspired; se retiraron
+las variantes, selectores, ramas de asignación/liberación y errores de rechazo
+del allocator Fixed. El código fuente del allocator legado se conserva aislado,
+sin rutas a Routine, Scheduler, Machine o Processor.
+
+Los tests y benchmarks heredados que construían o ejecutaban directamente el
+allocator legado fueron retirados del grafo de ejecución. Los benchmarks
+activos de integración y heap allocation miden Go-inspired exclusivamente.
+La cobertura eliminada no se declara sustituida hasta completar una revisión
+de cobertura y ejecutar CI sobre el SHA final.
+
+**Estado:** PR #43 sigue Draft. No se declara aceptada esta restricción ni
+cerrado ningún gate hasta disponer de CI verde, actionlint, pruebas, Clippy,
+docs y artefactos del SHA definitivo.
 
 Referencia normativa: [SPEC Parte XXIII](./SPEC.md),
 [reglas de backends](./agente_rules.d/55-stack-backends.md) y
 [documentación de integración](./docs/architecture/stack-backend-integration.md).
-
-### Integración de cachés Go-inspired en PR #35
-
-- El adaptador del backend conecta el ciclo de vida de `Routine` con las APIs
-  nativas `allocate_cached()` y `release_to_cache()`; no modifica algoritmos
-  internos del motor.
-- Cada hilo nativo usa su propia `ProcessorStackCache`, propiedad privada del
-  adaptador. Los leases migrados se devuelven a la caché del hilo que los libera,
-  sin afinidad ni cambios en Scheduler/Processor. Los workers vacían su caché al
-  salir; los hilos de aplicación de larga duración pueden llamar
-  `StackBackend::flush_current_thread_cache()`.
-- Se añadieron pruebas de concurrencia, migración entre hilos y work stealing
-  real mediante Scheduler, verificando reutilización de la caché receptora.
-- El benchmark `stack_backend_integration` compara Fixed y Go-inspired mediante
-  ejecución stackful de Routine, stacks de 8 KiB, 1/2/4 workers, warmup, 10 muestras de 2.000 operaciones por worker, throughput,
-  latencia p50/p95, asignaciones/liberaciones y contadores de caché. CI conserva
-  el output crudo como artifact. El workflow también ejecuta el torneo nativo
-  original Fixed/Go-inspired con 10 repeticiones y conserva su artifact.
-- **Pendiente:** CI del HEAD actual, auditoría del artifact y comparación medida
-  contra la referencia histórica superior a 1 millón de operaciones/s. No se
-  declara preservado ese rendimiento hasta medirlo en condiciones equivalentes.

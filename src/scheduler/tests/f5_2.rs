@@ -21,7 +21,7 @@ fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
 }
 
 #[test]
-fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
+fn worker_ingress_is_drained_and_dispatched() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -49,7 +49,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<dyn Error>> {
+fn worker_pool_executes_targeted_ingress_work_exactly_once() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -69,6 +69,11 @@ fn idle_processor_steals_one_item_from_another_local_queue() -> Result<(), Box<d
     assert_eq!(scheduler.run_until_idle(1)?, 1);
     assert!(completion.join().is_ok());
     assert_eq!(executions.load(Ordering::SeqCst), 1);
+    let workers = scheduler.worker_snapshots()?;
+    let completed = workers
+        .iter()
+        .fold(0_u64, |total, worker| total + worker.completed_dispatches);
+    assert_eq!(completed, 1);
     Ok(())
 }
 
@@ -149,9 +154,8 @@ fn shutdown_closes_admission_and_is_idempotent() -> Result<(), Box<dyn Error>> {
 
     let routine = published(&stacks)?;
     let item = WorkItem::without_payload(routine);
-    let rejection = match scheduler.submit(item) {
-        Err(rejection) => rejection,
-        Ok(()) => return Err("expected admission to reject after shutdown".into()),
+    let Err(rejection) = scheduler.submit(item) else {
+        return Err("shutdown admission accepted a work item".into());
     };
     assert!(matches!(rejection.error(), QueueError::AdmissionClosed));
     assert!(matches!(

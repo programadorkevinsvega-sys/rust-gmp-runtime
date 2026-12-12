@@ -51,9 +51,9 @@ de PR desde `.github/` en esta raíz.
 - R-013 Scheduler, Machine y Processor no asignan, cachean, reciclan ni liberan
   stacks. La asignación y reclamación pertenecen al backend seleccionado y a
   su lease nativo.
-- R-014 Fixed Stack y Go-inspired deben conservar sus algoritmos, invariantes,
-  métricas, estrategias de sincronización, cachés y rutas de liberación. Ningún
-  backend puede emular las políticas del otro para satisfacer la interfaz.
+- R-014 El runtime productivo expone y ejecuta exclusivamente Go-inspired.
+  Ninguna prueba o benchmark del runtime debe construir, seleccionar o ejecutar
+  el allocator legado; su código permanece aislado y sin integración.
 - R-015 Toda optimización que añada trabajo a context-switch, dispatch o hot
   paths requiere benchmark equivalente, evidencia de beneficio y revisión
   explícita de regresiones. No añadir locks, allocs, consultas de cache o
@@ -62,3 +62,4 @@ de PR desde `.github/` en esta raíz.
   establecido de F3/F4. Un tercer backend debe poder integrarse mediante el
   contrato sin cambios en Scheduler, Machine, Processor ni los backends
   existentes.
+- R-017 Toda validación CI se orquesta desde un único workflow coordinador por ejecución. Un solo job prepara el SHA exacto: aplica y verifica formato, ejecuta Clippy y compila los ejecutables optimizados requeridos; publica artefactos identificados por SHA, toolchain, target, features y flags. Todas las campañas dependen de esa preparación y ejecutan los binarios descargados directamente, sin volver a compilar ni invocar `cargo run`, `cargo test` o `cargo bench` para ejecutar pruebas o mediciones. Las campañas conservan sus runners aislados, matrices, repeticiones, muestras, métricas y gates. Workflows especializados deben ser reutilizables (`workflow_call`) o formar parte de la misma ejecución coordinada; nunca crear una preparación independiente por workflow. Esta regla aplica a todos los PR, ramas, pushes y campañas futuras (`agente_rules.d/90-ci-orquestacion.md`).

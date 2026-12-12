@@ -1,4 +1,4 @@
-//! Regression coverage for rotating all four scheduler work sources.
+//! Regression coverage for worker-owned queue-source fairness.
 
 use std::error::Error;
 use std::sync::Arc;
@@ -10,26 +10,25 @@ use crate::stack::{StackBackend, StackConfig};
 use super::super::published;
 
 #[test]
-fn source_rotation_services_local_injection_global_and_stealing() -> Result<(), Box<dyn Error>> {
+fn workers_service_local_injection_and_global_queues() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(2, 4, 4, 4)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     let owner = *processors.first().ok_or("owner processor missing")?;
+    let peer = *processors.get(1).ok_or("peer processor missing")?;
 
     let counts = (0..4)
         .map(|_| Arc::new(AtomicUsize::new(0)))
         .collect::<Vec<_>>();
     let mut completions = Vec::new();
 
-    // The first local item is consumed on selection 0; the second remains
-    // available on P0 so selection 3 must reach the stealing source from P1.
-    for source in [0, 3] {
+    for (source, processor) in [(0, owner), (3, peer)] {
         let observed = Arc::clone(&counts[source]);
         let mut item = WorkItem::new(published(&stacks)?, move || {
             observed.fetch_add(1, Ordering::SeqCst);
         });
         completions.push(item.take_completion_handle().ok_or("completion missing")?);
-        scheduler.enqueue_local(owner, item)?;
+        scheduler.enqueue_local(processor, item)?;
     }
 
     for (source, publish) in [
@@ -47,11 +46,7 @@ fn source_rotation_services_local_injection_global_and_stealing() -> Result<(), 
         }
     }
 
-    // Each call advances the first-choice source: local, injection, global,
-    // then stealing. The selected path must execute its own queued item.
-    for _ in 0..4 {
-        assert!(scheduler.dispatch_one()?);
-    }
+    assert_eq!(scheduler.run_until_idle(4)?, 4);
 
     for completion in completions {
         assert!(completion.join().is_ok());
@@ -60,6 +55,64 @@ fn source_rotation_services_local_injection_global_and_stealing() -> Result<(), 
         assert_eq!(count.load(Ordering::SeqCst), 1);
     }
     assert_eq!(scheduler.queued_len()?, 0);
+    Ok(())
+}
+
+#[test]
+fn worker_owned_stealing_avoids_scheduler_processor_steals() -> Result<(), Box<dyn Error>> {
+    let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let scheduler = super::super::super::Scheduler::new(2, 64, 64, 64)?;
+    let owner = scheduler
+        .processor_ids()
+        .next()
+        .ok_or("owner processor missing")?;
+    let executions = Arc::new(AtomicUsize::new(0));
+    let mut completions = Vec::with_capacity(64);
+
+    for _ in 0..64 {
+        let observed = Arc::clone(&executions);
+        let mut item = WorkItem::new(published(&stacks)?, move || {
+            observed.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_micros(100));
+        });
+        completions.push(
+            item.take_completion_handle()
+                .ok_or("completion handle missing")?,
+        );
+        scheduler.enqueue_local(owner, item)?;
+    }
+
+    assert_eq!(scheduler.run_until_idle(64)?, 64);
+    for completion in completions {
+        assert!(completion.join().is_ok());
+    }
+
+    let snapshot = scheduler.metrics_snapshot()?;
+    let machines = scheduler.worker_snapshots()?;
+    let worker_steals = machines
+        .iter()
+        .map(|worker| worker.steal_successes)
+        .sum::<u64>();
+    let worker_attempts = machines
+        .iter()
+        .map(|worker| worker.steal_attempts)
+        .sum::<u64>();
+    let worker_failures = machines
+        .iter()
+        .map(|worker| worker.steal_failures)
+        .sum::<u64>();
+    assert_eq!(executions.load(Ordering::SeqCst), 64);
+    assert_eq!(
+        snapshot.steals.attempted, worker_attempts,
+        "scheduler snapshot must aggregate worker steal attempts"
+    );
+    assert!(
+        worker_steals > 0,
+        "workers must steal the queued WorkItems from peer runqueues"
+    );
+    assert_eq!(snapshot.steals.successful, worker_steals);
+    assert_eq!(snapshot.steals.failed, worker_failures);
+    assert_eq!(snapshot.selected.stealing, worker_steals);
     Ok(())
 }
 

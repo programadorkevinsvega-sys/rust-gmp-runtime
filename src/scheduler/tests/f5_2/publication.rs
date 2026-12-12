@@ -67,25 +67,26 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn local_queue_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
+fn worker_ingress_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 1, 1, 1)?;
-    let processor = scheduler
+    let ingress_owner = scheduler
         .processor_ids()
         .next()
-        .ok_or("processor missing")?;
+        .ok_or("worker ingress owner missing")?;
     let first = published(&stacks)?;
     let second = published(&stacks)?;
 
-    scheduler.enqueue_local(processor, WorkItem::without_payload(first.clone()))?;
-    let rejection =
-        match scheduler.enqueue_local(processor, WorkItem::without_payload(second.clone())) {
-            Err(rejection) => rejection,
-            Ok(()) => return Err("expected local queue overflow".into()),
-        };
+    scheduler.enqueue_local(ingress_owner, WorkItem::without_payload(first.clone()))?;
+    let Err(rejection) =
+        scheduler.enqueue_local(ingress_owner, WorkItem::without_payload(second.clone()))
+    else {
+        return Err("worker ingress overflow did not reject the work item".into());
+    };
     assert!(matches!(
         rejection.error(),
-        crate::queue::QueueError::Full { capacity: 1 }
+        crate::queue::QueueError::WorkerUnavailable(message)
+            if message.contains("worker ingress capacity is exhausted")
     ));
     assert_eq!(
         rejection.into_item().routine().state()?,

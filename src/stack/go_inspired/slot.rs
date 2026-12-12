@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use super::span::Span;
 
-pub(super) const NEW: u8 = 0;
-pub(super) const GLOBAL_FREE: u8 = 1;
-pub(super) const LOCAL_FREE: u8 = 2;
-pub(super) const ACTIVATING: u8 = 3;
-pub(super) const LIVE: u8 = 4;
-pub(super) const QUARANTINED: u8 = 5;
+pub(in crate::stack::go_inspired) const NEW: u8 = 0;
+pub(in crate::stack::go_inspired) const GLOBAL_FREE: u8 = 1;
+pub(in crate::stack::go_inspired) const LOCAL_FREE: u8 = 2;
+pub(in crate::stack::go_inspired) const ACTIVATING: u8 = 3;
+pub(in crate::stack::go_inspired) const LIVE: u8 = 4;
+pub(in crate::stack::go_inspired) const QUARANTINED: u8 = 5;
 
 #[derive(Debug)]
 pub(super) struct SlotState {

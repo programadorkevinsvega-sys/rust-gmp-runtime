@@ -1,13 +1,14 @@
 //! Scheduler-owned admission policy and queue coordination.
 //!
 //! F5.2 builds on F5.1 admission and ownership-safe WorkItem transport with
-//! rotating source selection, bounded work stealing, exclusive Routine claims,
-//! one-shot Machine dispatch, a finite concurrent pump, and coordinated
-//! shutdown. Routine remains the sole lifecycle/claim authority; Processor
-//! owns its local queue; Scheduler owns global and injection queues.
+//! rotating worker-owned source selection, bounded work stealing, exclusive Routine
+//! claims, worker dispatch, and coordinated shutdown. Scheduler owns the shared
+//! global and continuation queues; each worker owns its ingress shard, runqueue,
+//! and stealable queue. Processor remains a resource-binding compatibility layer.
+//! Routine remains the lifecycle authority; the worker that removes an item claims it.
 //!
-//! F5.4 benchmarks remain separate. Yield, Waiting, suspension/resumption,
-//! wake-up, cooperative blocking, and preemption belong to F6.
+//! F6 adds stackful yield/resume: yielded continuations are deduplicated, republished,
+//! and eligible for dispatch on a different native worker without rerunning FnOnce.
 
 use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, WorkItem};
 
@@ -15,21 +16,31 @@ use crate::queue::{GlobalQueue, InjectionQueue, QueueError, RejectedWorkItem, Wo
 mod implementation;
 pub use implementation::{Scheduler, SchedulerError};
 
-/// Scheduler-owned shared admission queues. Capacity is explicit and bounded.
+/// Scheduler shared queues. Production external admission uses worker-owned Injectors.
 #[derive(Debug)]
 pub struct AdmissionQueues {
     global: GlobalQueue,
-    injection: InjectionQueue,
+    injection: Option<InjectionQueue>,
 }
 impl AdmissionQueues {
-    /// Creates global and external-injection queues with independent capacities.
+    /// Creates standalone global and external-injection queues with independent capacities.
+    /// The production Scheduler uses a global-only instance and its configured
+    /// external capacity for the worker-owned Injector shards.
     ///
     /// # Errors
     /// Returns InvalidCapacity if either capacity is zero.
     pub fn new(global_capacity: usize, injection_capacity: usize) -> Result<Self, QueueError> {
         Ok(Self {
             global: GlobalQueue::new(global_capacity)?,
-            injection: InjectionQueue::new(injection_capacity)?,
+            injection: Some(InjectionQueue::new(injection_capacity)?),
+        })
+    }
+
+    /// Creates only the shared global queue; external work is admitted by worker Injectors.
+    pub(crate) fn global_only(global_capacity: usize) -> Result<Self, QueueError> {
+        Ok(Self {
+            global: GlobalQueue::new(global_capacity)?,
+            injection: None,
         })
     }
     /// Admits work submitted by the scheduler's internal producers.
@@ -44,7 +55,15 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns the original item with its rejection reason.
     pub fn admit_injection(&self, item: WorkItem) -> Result<(), RejectedWorkItem> {
-        self.injection.try_push(item)
+        match &self.injection {
+            Some(injection) => injection.try_push(item),
+            None => Err(RejectedWorkItem::new(
+                QueueError::WorkerUnavailable(
+                    "external work must be published through worker-owned ingress".into(),
+                ),
+                item,
+            )),
+        }
     }
     /// Takes the oldest globally admitted item.
     ///
@@ -58,7 +77,10 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns QueueError if synchronization or queue invariants fail.
     pub fn take_injection(&self) -> Result<Option<WorkItem>, QueueError> {
-        self.injection.try_pop()
+        match &self.injection {
+            Some(injection) => injection.try_pop(),
+            None => Ok(None),
+        }
     }
     /// Returns the number of globally queued items.
     ///
@@ -72,13 +94,19 @@ impl AdmissionQueues {
     /// # Errors
     /// Returns QueueError if the queue mutex is poisoned.
     pub fn injection_len(&self) -> Result<usize, QueueError> {
-        self.injection.len()
+        match &self.injection {
+            Some(injection) => injection.len(),
+            None => Ok(0),
+        }
     }
     pub(crate) fn global_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
         self.global.lock_metrics_snapshot()
     }
     pub(crate) fn injection_lock_metrics(&self) -> crate::queue::QueueLockMetrics {
-        self.injection.lock_metrics_snapshot()
+        self.injection.as_ref().map_or_else(
+            crate::queue::QueueLockMetrics::default,
+            InjectionQueue::lock_metrics_snapshot,
+        )
     }
 }
 #[cfg(test)]

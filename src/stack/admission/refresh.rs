@@ -4,11 +4,6 @@ use super::{RefreshToken, VmaAdmission};
 
 impl VmaAdmission {
     #[cfg(test)]
-    pub(in crate::stack) fn refresh_waiters(&self) -> usize {
-        self.refresh_waiters
-    }
-
-    #[cfg(test)]
     pub(in crate::stack) fn add_refresh_waiter(&mut self) -> Result<(), StackError> {
         self.refresh_waiters = self
             .refresh_waiters

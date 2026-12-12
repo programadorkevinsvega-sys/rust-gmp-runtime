@@ -1,36 +1,40 @@
 //! Compares routine lifecycle setup with native thread spawn and completion.
 
 use std::error::Error;
+use std::fs;
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig};
 
 const SAMPLE_COUNT: usize = 10;
 const TASK_COUNT: usize = 64;
 const STACK_SIZE: usize = 64 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let manager = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let manager = StackBackend::production(StackConfig::new(STACK_SIZE)?)?;
     let mut routine_samples = Vec::with_capacity(SAMPLE_COUNT);
     for sample in 0..SAMPLE_COUNT {
         let started = Instant::now();
         for _ in 0..TASK_COUNT {
-            let routine = Routine::new(&manager, RoutineMetadata::new())?;
+            let routine = Routine::new_production(&manager, RoutineMetadata::new())?;
             routine.publish()?;
             routine.try_start()?.complete()?;
         }
         let elapsed = started.elapsed();
         routine_samples.push(elapsed);
-        let metrics = manager.metrics()?;
+        let metrics = production_metrics(&manager)?;
         println!(
-            "routine sample={sample} batch_ns={} ns_per_routine={} vsize={:?} rss={:?} vmas={:?}",
+            "routine sample={sample} batch_ns={} ns_per_routine={} reserved_virtual_bytes={:?} accessible_virtual_bytes={:?} vmas={:?}",
             elapsed.as_nanos(),
             elapsed.as_nanos() / TASK_COUNT as u128,
-            metrics.process_virtual_bytes,
-            metrics.process_resident_bytes,
-            metrics.process_vma_count
+            metrics.reserved_virtual_bytes,
+            metrics.accessible_virtual_bytes,
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
     }
 
@@ -44,20 +48,40 @@ fn main() -> Result<(), Box<dyn Error>> {
         join_workers(workers);
         let elapsed = started.elapsed();
         thread_samples.push(elapsed);
-        let metrics = manager.metrics()?;
+        let metrics = production_metrics(&manager)?;
+        let (virtual_kib, rss_kib) = process_memory_snapshot();
         println!(
-            "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize={:?} rss={:?} vmas={:?}",
+            "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize_kib={:?} rss_kib={:?} vmas={:?}",
             elapsed.as_nanos(),
             elapsed.as_nanos() / TASK_COUNT as u128,
-            metrics.process_virtual_bytes,
-            metrics.process_resident_bytes,
-            metrics.process_vma_count
+            virtual_kib,
+            rss_kib,
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
     }
 
     report_samples("routine", &mut routine_samples);
     report_samples("native-thread", &mut thread_samples);
     Ok(())
+}
+
+fn process_memory_snapshot() -> (Option<u64>, Option<u64>) {
+    let Ok(status) = fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let mut virtual_kib = None;
+    let mut rss_kib = None;
+    for line in status.lines() {
+        if let Some(value) = line.strip_prefix("VmSize:") {
+            virtual_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+        } else if let Some(value) = line.strip_prefix("VmRSS:") {
+            rss_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+        }
+    }
+    (virtual_kib, rss_kib)
 }
 
 fn join_workers(workers: Vec<JoinHandle<()>>) {
@@ -78,4 +102,10 @@ fn report_samples(label: &str, samples: &mut [Duration]) {
         "{label} summary samples={SAMPLE_COUNT} median_batch_ns={median} p99_max_observed_ns={maximum} spread_ns={}",
         maximum - minimum
     );
+}
+
+fn production_metrics(backend: &StackBackend) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
+    match backend {
+        StackBackend::GoInspired(manager) => Ok(manager.metrics()?),
+    }
 }

@@ -14,6 +14,8 @@ use super::new_routine;
 #[path = "dispatch/claimed.rs"]
 mod claimed;
 use self::claimed::dispatch_claimed;
+#[path = "dispatch/shutdown.rs"]
+mod shutdown;
 #[path = "dispatch/stress.rs"]
 mod stress;
 

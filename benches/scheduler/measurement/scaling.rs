@@ -1,4 +1,9 @@
+use std::env;
 use std::error::Error;
+
+#[path = "filter.rs"]
+mod filter;
+pub(super) use filter::{select_load_points, select_worker_counts};
 
 const SCALE_FLAG: &str = "RUST_GMP_RUN_SCHEDULER_SCALE";
 
@@ -35,5 +40,13 @@ pub(super) fn sample_count(default: usize, scale: usize) -> usize {
         scale
     } else {
         default
+    }
+}
+
+pub(super) fn optional_filter(name: &str) -> Result<Option<usize>, Box<dyn Error>> {
+    match env::var(name) {
+        Ok(value) => filter::parse_filter(Some(&value), name),
+        Err(env::VarError::NotPresent) => filter::parse_filter(None, name),
+        Err(error) => Err(Box::new(error)),
     }
 }

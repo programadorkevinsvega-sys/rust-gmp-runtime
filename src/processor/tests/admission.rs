@@ -42,7 +42,11 @@ fn local_queue_overflow_returns_the_original_work_item() -> Result<(), Box<dyn E
     let rejected = match processor.enqueue_work_item(WorkItem::without_payload(runnable_routine()?))
     {
         Err(rejected) => rejected,
-        Ok(()) => return Err("expected local queue overflow".into()),
+        Ok(()) => {
+            return Err(
+                std::io::Error::other("second queue admission unexpectedly succeeded").into(),
+            );
+        }
     };
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
     assert_eq!(
@@ -67,7 +71,7 @@ fn work_item_payload_and_completion_survive_local_queue() -> Result<(), Box<dyn 
     processor.enqueue_work_item(item)?;
     let mut binding = processor.bind_current()?;
     let item = binding.dequeue_work_item()?.ok_or("missing item")?;
-    let (_routine, entry, completion) = item.into_parts();
+    let (_routine, entry, completion) = item.into_parts()?;
     entry();
     completion.send(Ok(()))?;
     assert!(completion_handle.join().is_ok());

@@ -1,7 +1,7 @@
+use crate::machine::ReusableSender;
 use std::any::Any;
-use std::panic::UnwindSafe;
-use std::sync::Arc;
-use std::sync::mpsc::Sender;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, RwLock};
 use std::thread::{self, JoinHandle};
 
 use super::MachineWorkerBootstrap;
@@ -11,34 +11,92 @@ use super::representation::MachineSnapshot;
 
 #[path = "worker/control.rs"]
 mod control;
+#[path = "worker/debug.rs"]
+mod debug;
 #[path = "worker/dispatch.rs"]
 mod dispatch;
+#[path = "worker/dispatch_api.rs"]
+mod dispatch_api;
 #[path = "worker/execution.rs"]
 mod execution;
+#[path = "worker/factory.rs"]
+mod factory;
+#[path = "worker/injector.rs"]
+mod injector;
+#[path = "worker/notifications.rs"]
+mod notifications;
+#[path = "worker/runqueue.rs"]
+mod runqueue;
+#[path = "worker/work_source.rs"]
+mod work_source;
 
 pub(super) use control::WorkerControl;
-use dispatch::{DispatchTask, WorkerCommand, command_channel};
+use dispatch::WorkerCommand;
+pub(super) use dispatch::{WorkerWakeChannel, WorkerWakeSignal};
+pub(super) use injector::WorkerInjector;
+pub(super) use runqueue::{WorkerRunQueue, WorkerTopology};
+pub(crate) use work_source::{MachineWorkerWorkSource, WorkerQueueSource};
 
-#[derive(Debug)]
 pub(super) struct Worker {
     pub(super) id: MachineId,
     control: Arc<WorkerControl>,
-    commands: Sender<WorkerCommand>,
+    commands: ReusableSender<WorkerCommand>,
+    command_gate: RwLock<()>,
+    injector: WorkerInjector,
+    wake_signals: Arc<Vec<WorkerWakeSignal>>,
+    next_waker: AtomicUsize,
     join: Option<JoinHandle<Result<(), MachineError>>>,
+}
+
+pub(super) struct WorkerSpawn {
+    pub(super) control: Arc<WorkerControl>,
+    pub(super) queue: WorkerRunQueue,
+    pub(super) topology: WorkerTopology,
+    pub(super) injector: WorkerInjector,
+    pub(super) channel: WorkerWakeChannel,
+    pub(super) wake_signals: Arc<Vec<WorkerWakeSignal>>,
+    pub(super) work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
 }
 
 impl Worker {
     pub(super) fn spawn(
         id: MachineId,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        spawn: WorkerSpawn,
     ) -> Result<Self, MachineError> {
-        let control = Arc::new(WorkerControl::new(id));
+        let WorkerSpawn {
+            control,
+            queue,
+            topology,
+            injector,
+            channel,
+            wake_signals,
+            work_source,
+        } = spawn;
         let thread_control = Arc::clone(&control);
-        let (commands, receiver) = command_channel();
+        let stealers = topology.stealers;
+        let thread_injector = injector.clone();
+        let self_wake = channel.sender.clone();
+        let thread_wake_signals = Arc::clone(&wake_signals);
+        let thread_work_source = work_source;
         let join = thread::Builder::new()
             .name(format!("rust-gmp-machine-{}", id.index()))
             .spawn(move || {
-                execution::run_worker(id, bootstrap, Arc::clone(&thread_control), receiver)
+                execution::run_worker(
+                    id,
+                    bootstrap,
+                    Arc::clone(&thread_control),
+                    execution::WorkerRunContext {
+                        commands: channel.receiver,
+                        local: queue,
+                        injector: thread_injector,
+                        stealers,
+                        wake_pending: channel.pending,
+                        self_wake,
+                        wake_signals: thread_wake_signals,
+                        work_source: thread_work_source,
+                    },
+                )
             })
             .map_err(|source| MachineError::ThreadSpawn {
                 machine_id: id,
@@ -47,7 +105,11 @@ impl Worker {
         Ok(Self {
             id,
             control,
-            commands,
+            commands: channel.sender,
+            command_gate: RwLock::new(()),
+            injector,
+            wake_signals,
+            next_waker: AtomicUsize::new(0),
             join: Some(join),
         })
     }
@@ -60,42 +122,28 @@ impl Worker {
         self.control.snapshot()
     }
 
+    pub(super) fn is_accepting(&self) -> Result<bool, MachineError> {
+        Ok(!self.control.is_stopping()?)
+    }
+
     pub(super) fn request_stop(&self) -> Result<(), MachineError> {
         if self.join.is_none() || !self.control.request_stop()? {
             return Ok(());
         }
-        self.commands
-            .send(WorkerCommand::Stop)
-            .map_err(|error| MachineError::WorkerChannelClosed {
+        let _gate = self
+            .command_gate
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.commands.send(WorkerCommand::Stop).map_err(|error| {
+            let message = match error.0 {
+                WorkerCommand::Wake => "unexpected wake command returned",
+                WorkerCommand::Stop => "unexpected stop command returned",
+            };
+            MachineError::WorkerChannelClosed {
                 machine_id: self.id,
-                message: error.to_string(),
-            })
-    }
-
-    pub(super) fn dispatch<F>(
-        &self,
-        routine: crate::routine::Routine,
-        permit: crate::routine::ExecutionPermit,
-        entry: F,
-    ) -> Result<crate::machine::RoutineJoinHandle, MachineError>
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        let (task, handle) = DispatchTask::new(self.id, routine, permit, entry);
-        self.commands
-            .send(WorkerCommand::Run(task))
-            .map_err(|error| {
-                let message = match &error.0 {
-                    WorkerCommand::Run(_) => "worker command channel is closed",
-                    WorkerCommand::Stop => "worker returned an unexpected stop command",
-                };
-                drop(error);
-                MachineError::WorkerChannelClosed {
-                    machine_id: self.id,
-                    message: message.into(),
-                }
-            })?;
-        Ok(handle)
+                message: format!("worker stop notification failed: {message}"),
+            }
+        })
     }
 
     pub(super) fn join(&mut self) -> Result<(), MachineError> {
@@ -107,11 +155,11 @@ impl Worker {
             Err(payload) => Err(worker_panic_error(self.id, payload.as_ref())),
         }
     }
-
     pub(super) fn is_joinable(&self) -> bool {
         self.join.is_some()
     }
 }
+
 
 fn panic_message(payload: &(dyn Any + Send)) -> String {
     if let Some(message) = payload.downcast_ref::<String>() {

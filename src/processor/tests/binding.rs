@@ -155,13 +155,15 @@ fn legacy_dequeue_preserves_real_work_items_and_completion() -> Result<(), Box<d
         Err(error) => error,
         Ok(item) => {
             drop(item);
-            return Err("legacy dequeue accepted a payload-bearing item".into());
+            return Err(
+                std::io::Error::other("legacy dequeue accepted a payload-bearing item").into(),
+            );
         }
     };
     let ProcessorError::WorkItemRequiresFullDequeue(item) = error else {
         return Err("unexpected dequeue error".into());
     };
-    let (_routine, entry, sender) = item.into_parts();
+    let (_routine, entry, sender) = item.into_parts()?;
     entry();
     sender.send(Ok(()))?;
     completion.join()?;
