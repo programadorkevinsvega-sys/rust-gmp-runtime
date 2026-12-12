@@ -67,8 +67,6 @@ fn concurrent_producers_publish_without_losing_work() -> Result<(), Box<dyn Erro
 #[test]
 fn worker_ingress_overflow_returns_the_original_runnable_item() -> Result<(), Box<dyn Error>> {
     use std::sync::Barrier;
-    use std::time::Duration;
-
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 1, 1, 1)?;
     let ingress_owner = scheduler
