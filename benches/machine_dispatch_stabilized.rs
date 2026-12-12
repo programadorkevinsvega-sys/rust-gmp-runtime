@@ -94,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     measure::warm_up(&worker_sets, &stack_backend)?;
     for sample in 0..SAMPLE_COUNT {
-        measure::run_round(sample, &mut worker_sets, &stack_manager)?;
+        measure::run_round(sample, &mut worker_sets, &stack_backend)?;
     }
     for set in &mut worker_sets {
         set.manager.shutdown()?;
