@@ -95,7 +95,6 @@ fn concurrent_workers_cannot_claim_the_same_routine() -> Result<(), Box<dyn Erro
                     RoutineError::InvalidTransition { .. } => Ok(()),
                     other @ (RoutineError::Identifier(_)
                     | RoutineError::Stack(_)
-
                     | RoutineError::StateLockPoisoned { .. }
                     | RoutineError::StackLockPoisoned { .. }
                     | RoutineError::ContextLockPoisoned { .. }
