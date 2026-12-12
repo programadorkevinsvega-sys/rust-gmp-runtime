@@ -58,7 +58,8 @@ impl Scheduler {
         global_queue_capacity: usize,
         injection_queue_capacity: usize,
     ) -> Result<Self, SchedulerError> {
-        let processors = Arc::new(ProcessorPool::new(worker_count).map_err(SchedulerError::Processor)?);
+        let processors =
+            Arc::new(ProcessorPool::new(worker_count).map_err(SchedulerError::Processor)?);
         let admission =
             AdmissionQueues::global_only(global_queue_capacity).map_err(SchedulerError::Queue)?;
         let (wake_sender, wake_receiver) = mpsc::channel();
