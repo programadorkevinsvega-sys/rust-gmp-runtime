@@ -111,9 +111,6 @@ fn process_rss_bytes() -> Result<u64, Box<dyn Error>> {
     Ok(kib.saturating_mul(1024))
 }
 fn production_metrics(stacks: &StackBackend) -> Result<GoInspiredStackMetrics, Box<dyn Error>> {
-    let backend = stacks.production_backend()?;
-    let manager = match backend {
-        rust_gmp_runtime::stack::StackBackend::GoInspired(manager) => manager,
-    };
+    let rust_gmp_runtime::stack::StackBackend::GoInspired(manager) = stacks;
     Ok(manager.metrics()?)
 }
