@@ -1,8 +1,7 @@
 //! Measures the Go-inspired production allocator through the Routine runtime path.
 //!
-//! Fixed Stack is intentionally excluded: it is a standalone allocator benchmark,
-//! not a runtime routine backend. Each sample uses fresh native worker threads so
-//! Go-inspired backend-owned local caches are flushed at thread exit.
+//! Each sample uses fresh native worker threads so Go-inspired backend-owned
+//! local caches are flushed at thread exit.
 
 use std::error::Error;
 use std::sync::Arc;
