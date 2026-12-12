@@ -5,7 +5,7 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::StackBackend;
 
 use super::super::workload::{admit, prepare_work, verify_execution_count};
-use super::support::{lock_metrics_delta, percentile, process_usage, Sample};
+use super::support::{Sample, lock_metrics_delta, percentile, process_usage};
 use super::watchdog::run_dispatch_with_watchdog;
 
 pub(super) fn measure_batch(
