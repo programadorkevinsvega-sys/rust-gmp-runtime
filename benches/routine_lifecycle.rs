@@ -30,7 +30,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             elapsed.as_nanos() / TASK_COUNT as u128,
             metrics.reserved_virtual_bytes,
             metrics.accessible_virtual_bytes,
-            metrics\n                .vma_snapshot\n                .as_ref()\n                .map(|snapshot| snapshot.current)
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
     }
 
@@ -44,7 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         join_workers(workers);
         let elapsed = started.elapsed();
         thread_samples.push(elapsed);
-        let metrics = manager.metrics()?;
+        let metrics = production_metrics(&manager)?;
         println!(
             "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize={:?} rss={:?} vmas={:?}",
             elapsed.as_nanos(),
