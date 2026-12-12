@@ -1,11 +1,9 @@
 //! Compares routine lifecycle setup with native thread spawn and completion.
 
 use std::error::Error;
+use std::fs;
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
-
-#[path = "support/process_memory.rs"]
-mod process_memory;
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::stack::{GoInspiredStackMetrics, StackBackend, StackConfig};
@@ -51,20 +49,39 @@ fn main() -> Result<(), Box<dyn Error>> {
         let elapsed = started.elapsed();
         thread_samples.push(elapsed);
         let metrics = production_metrics(&manager)?;
-        let memory = process_memory::snapshot();
+        let (virtual_kib, rss_kib) = process_memory_snapshot();
         println!(
             "native-thread sample={sample} batch_ns={} ns_per_thread={} vsize_kib={:?} rss_kib={:?} vmas={:?}",
             elapsed.as_nanos(),
             elapsed.as_nanos() / TASK_COUNT as u128,
-            memory.virtual_kib,
-            memory.rss_kib,
-            metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
+            virtual_kib,
+            rss_kib,
+            metrics
+                .vma_snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.current)
         );
     }
 
     report_samples("routine", &mut routine_samples);
     report_samples("native-thread", &mut thread_samples);
     Ok(())
+}
+
+fn process_memory_snapshot() -> (Option<u64>, Option<u64>) {
+    let Ok(status) = fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let mut virtual_kib = None;
+    let mut rss_kib = None;
+    for line in status.lines() {
+        if let Some(value) = line.strip_prefix("VmSize:") {
+            virtual_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+        } else if let Some(value) = line.strip_prefix("VmRSS:") {
+            rss_kib = value.split_whitespace().next().and_then(|v| v.parse().ok());
+        }
+    }
+    (virtual_kib, rss_kib)
 }
 
 fn join_workers(workers: Vec<JoinHandle<()>>) {
