@@ -120,7 +120,8 @@ impl WorkerRunQueue {
             .unwrap_or_else(PoisonError::into_inner);
         let available = SOURCE_BATCH_SIZE.saturating_sub(guard.len());
         let half = self.local.len() / 2;
-        let offered_count = if minimum_one { half.max(1) } else { half }.min(available);
+        let requested = if minimum_one { half.max(1) } else { half };
+        let offered_count = requested.min(available);
         if offered_count == 0 {
             return 0;
         }
