@@ -6,6 +6,7 @@ const STEAL_RETRY_ROUNDS_PER_WORKER: usize = 2;
 mod owner;
 #[path = "selection/notifications.rs"]
 mod notifications;
+#[path = "selection/next_task.rs"]
 mod next_task;
 
 pub(in crate::machine) use notifications::notify_peer_stealers;
