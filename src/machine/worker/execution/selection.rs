@@ -71,11 +71,7 @@ pub(super) fn take_next_task(
     )? {
         return Ok(Some(task));
     }
-    if !state.stopping
-        && work_source.is_some()
-        && state.retry_steal
-        && !local.is_stealable_empty()
-    {
+    if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty() {
         return Ok(None);
     }
 
