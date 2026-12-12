@@ -21,7 +21,7 @@ fn published(stacks: &StackBackend) -> Result<Routine, Box<dyn Error>> {
 }
 
 #[test]
-fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
+fn worker_ingress_is_drained_and_dispatched() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -49,7 +49,7 @@ fn local_queue_is_selected_and_dispatched() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn worker_pool_executes_processor_local_work_exactly_once() -> Result<(), Box<dyn Error>> {
+fn worker_pool_executes_targeted_ingress_work_exactly_once() -> Result<(), Box<dyn Error>> {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
