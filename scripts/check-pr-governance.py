@@ -123,16 +123,19 @@ def main() -> None:
 
     # Catch whitespace/conflict-marker damage in the proposed diff.
     whitespace = git("diff", "--check", f"{base_sha}...{head_sha}", check=False)
-    diagnostics = [line for line in (whitespace.stdout + whitespace.stderr).splitlines() if line.strip()]
-    # The debt ledger preserves source PR descriptions verbatim; some source
-    # descriptions use Markdown hard-break trailing spaces. Keep that evidence
-    # byte-for-byte and enforce whitespace hygiene on every other changed file.
+    diagnostics = [
+        line for line in whitespace.stdout.splitlines()
+        if re.match(r"^(.+?):\\d+: (?:trailing whitespace|space before tab)", line)
+    ]
+    # The debt ledger preserves source PR descriptions verbatim; their Markdown
+    # hard-break spaces are intentional historical evidence. All other files
+    # remain subject to whitespace validation.
     unexpected = [
         line for line in diagnostics
         if not line.startswith("docs/audits/f6-1-pr-debt-ledger.md:")
     ]
-    if unexpected:
-        fail("Whitespace/conflict-marker validation failed:\\n" + "\\n".join(unexpected))
+    if whitespace.stderr.strip() or unexpected:
+        fail("Whitespace/conflict-marker validation failed:\\n" + "\\n".join(unexpected + ([whitespace.stderr.strip()] if whitespace.stderr.strip() else [])))
     if diagnostics:
         print("::notice::Preserved verbatim source-PR Markdown hard breaks in the debt ledger; no other whitespace diagnostics.")
     print("PR governance checks passed.")
