@@ -26,8 +26,9 @@ pub(super) fn pop_owner_and_offer(
                     }
                 }
             }
-            let retry_limit =
-                wake_signals.len().saturating_mul(super::STEAL_RETRY_ROUNDS_PER_WORKER);
+            let retry_limit = wake_signals
+                .len()
+                .saturating_mul(super::STEAL_RETRY_ROUNDS_PER_WORKER);
             if state.steal_retry_rounds < retry_limit {
                 state.retry_steal = true;
                 state.steal_retry_rounds += 1;
