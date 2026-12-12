@@ -728,3 +728,15 @@ Esta tabla preserva el diff del PR fuente antes del retarget a #46 (229 rutas).
 **Estado de transferencia:** AUDITADA PARCIALMENTE; integración física pendiente.  
 **Estado gates F6.1:** OPEN.  
 **Prohibido:** merge a `main`, borrado de ramas fuente, cierre de gates sin evidencia.
+
+
+## 8. Resultado final de integración a #46 (2026-12-12)
+
+- El inventario de 288 rutas del compare #43 contra el HEAD #46 preintegración fue incorporado en un merge commit de dos padres: `ed30ae1b84f34d56970a2b3c29977554e70cfb85`. Primer padre: HEAD consolidado anterior `caa5d083279faf958715a5e29f9ba7b744ac6fda`; segundo padre: HEAD fuente #43 `85a45e3218b2d2d43743e5f6a7c4573a7fae9e29`.
+- El merge aplicó las 288 rutas del delta calculado; 16 eran conflictos de tres vías y recibieron disposición explícita. Se conservaron mejoras de CI/seguridad preexistentes y la versión de worker F6.1 con reportes de panic.
+- PR #43 ahora está **merged en la rama #46**, no en `main`. La rama de trabajo y el historial fuente siguen disponibles.
+- La segunda integración incorporó el HEAD #37/#40 en el merge `41e54363132f69e7616223e6bb8eeed144f8d0ef`, y el manifiesto de 71 commits está en [f6-1-pr37-pr41-ancestry-reconciliation.md](./f6-1-pr37-pr41-ancestry-reconciliation.md).
+- En el HEAD `41e54363132f69e7616223e6bb8eeed144f8d0ef`, las comparaciones de #37/#40, #41 y #43 contra #46 reportaron `behind=0`. La historia está incorporada; la revisión funcional y la validación de gates siguen abiertas.
+- La corrección de los fallos de CI sigue diferida hasta el final, directamente en #46. La campaña final aún debe restaurar/sustituir el benchmark Go-inspired VMA y reemplazar los filtros de tests obsoletos sin reducir cobertura.
+
+**Estado actualizado:** transferencias de historia y código integradas en #46; revisión funcional exhaustiva, fixes finales de CI y aceptación F6.1 pendientes. No declarar ningún gate cerrado.
