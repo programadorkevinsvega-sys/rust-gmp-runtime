@@ -11,8 +11,7 @@ impl Routine {
     ///
     /// Clones of the supplied StackManager share one lazily initialized
     /// Go-inspired allocator, including its pools and worker-local caches.
-    /// Fixed remains available only through explicit `StackBackend::fixed`
-    /// selection and `Routine::new_with_backend`.
+    /// Fixed Stack is not a runtime routine backend; it remains standalone for allocator benchmarks.
     ///
     /// # Errors
     ///
@@ -42,10 +41,10 @@ impl Routine {
         Self::new_with_backend(backend, metadata)
     }
 
-    /// Allocates a routine using the selected stack backend.
+    /// Allocates a routine using the Go-inspired production backend.
     ///
-    /// This preserves the same routine lifecycle and execution context for
-    /// both Fixed and Go-inspired stack allocators.
+    /// Fixed Stack is deliberately rejected at this boundary and remains
+    /// available only through its standalone allocator/benchmark APIs.
     ///
     /// # Errors
     ///
@@ -55,6 +54,9 @@ impl Routine {
         backend: &StackBackend,
         metadata: RoutineMetadata,
     ) -> Result<Self, RoutineError> {
+        if !backend.is_production() {
+            return Err(RoutineError::UnsupportedStackBackend);
+        }
         let id = RoutineId::allocate()?;
         let stack = backend.allocate()?;
         let context = RoutineContext::new(stack.bounds())?;
