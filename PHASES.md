@@ -822,3 +822,334 @@ sin cambios en Scheduler, Machine, Processor ni en los motores existentes.
 La especificación normativa está en la Parte XXIII de `SPEC.md`, las reglas
 operativas en `agente_rules.d/55-stack-backends.md` y la guía técnica en
 `docs/architecture/stack-backend-integration.md`.
+
+
+---
+
+# Arquitectura modular del workspace: `core-runtime`, `actors`, `web` y `cloud`
+
+**Estado:** objetivo arquitectónico aprobado para planificación; no implica que los crates ni sus APIs estén implementados. Esta sección amplía el roadmap F1–F14 sin declarar cerradas fases previas ni alterar sus puertas de aceptación.
+
+## 1. Principios no negociables
+
+1. **API síncrona para el usuario:** ninguna API pública requiere `async fn`, `Future`, `.await`, executor externo ni macros async. Las operaciones que esperan bloquean cooperativamente la rutina stackful actual y devuelven el control al scheduler; no deben bloquear una Machine cuando existe una primitiva gestionada equivalente.
+2. **Dependencias cero:** solo Rust `std`, `core`, `alloc`, Assembly/FFI mínimo y APIs/primitivas nativas del SO. Cero dependencias directas o transitivas en runtime, pruebas y benchmarks. No introducir `libc`, Tokio, Axum, Crossbeam, Serde, runtimes, frameworks ni crates de serialización.
+3. **Capas optativas y unidireccionales:** importar un crate no arrastra crates superiores. Las dependencias internas permitidas son exactamente las del grafo siguiente.
+4. **Sin coste de capas no utilizadas:** `core-runtime` no compila ni enlaza código de actores, HTTP o clúster. Las features son opt-in y no cambian el comportamiento predeterminado.
+5. **Un solo motor:** `core-runtime` conserva el scheduler G-M-P, stacks stackful, reactor y primitivas fundamentales. Las capas superiores componen esas APIs; no crean schedulers, pools de threads, allocators ni reactors paralelos.
+6. **Síncrono no significa bloquear el SO:** `recv`, `sleep`, accept/read/write y espera de RPC deben aparcar la G y reanudarla mediante scheduler/reactor. El contrato debe distinguir espera cooperativa de operaciones explícitamente bloqueantes que requieren handoff controlado.
+7. **No prometer garantías no implementadas:** compatibilidad de plataforma, seguridad de unwind, cancelación, backpressure, orden de mensajes, garantías de entrega y recuperación distribuida requieren pruebas y contratos explícitos.
+
+## 2. Cargo Workspace y grafo de dependencias
+
+Estructura objetivo:
+
+```text
+/
+├── Cargo.toml                 # [workspace], resolver = "2"
+├── crates/
+│   ├── core-runtime/
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   ├── actors/
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   ├── web/
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   └── cloud/
+│       ├── Cargo.toml
+│       └── src/
+├── tests/                     # solo harness/documentación si aplica
+└── docs/
+    ├── architecture/
+    ├── decisions/
+    └── benchmarks/
+```
+
+El paquete actual `rust-gmp-runtime` se migrará a `crates/core-runtime` como paquete `core-runtime` (nombre de biblioteca Rust: `core_runtime`). La migración debe preservar la API pública acordada o documentar una transición de compatibilidad; no se deben mantener dos motores. La raíz será un workspace virtual o contendrá únicamente configuración compartida. No crear un crate fachada que fuerce a instalar capas opcionales.
+
+Grafo normativo:
+
+```text
+                  ┌──────────────┐
+                  │ core-runtime │
+                  └──────┬───────┘
+                         │
+              ┌──────────┼──────────┐
+              │          │          │
+              ▼          ▼          ▼
+           actors       web       cloud
+                                  ▲
+                                  ┆
+                       feature opcional
+                         cloud/actors
+                                  ┆
+                                actors
+```
+
+Formalmente:
+
+- `core-runtime`: ninguna dependencia interna.
+- `actors` → `core-runtime`, y ninguna otra.
+- `web` → `core-runtime`, y ninguna otra.
+- `cloud` → `core-runtime`; `actors` solo como dependencia opcional activada por `cloud/actors`.
+- Prohibido: `core-runtime` → cualquier capa; `actors` → `web/cloud`; `web` → `actors/cloud`; `cloud` → `web`; ciclos de cualquier tipo.
+
+Manifests objetivo (sin versiones de crates externos):
+
+```toml
+# Cargo.toml (raíz)
+[workspace]
+members = [
+  "crates/core-runtime",
+  "crates/actors",
+  "crates/web",
+  "crates/cloud",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+
+# crates/actors/Cargo.toml
+[dependencies]
+core-runtime = { path = "../core-runtime" }
+
+# crates/web/Cargo.toml
+[dependencies]
+core-runtime = { path = "../core-runtime" }
+
+# crates/cloud/Cargo.toml
+[features]
+default = []
+actors = ["dep:actors"]
+
+[dependencies]
+core-runtime = { path = "../core-runtime" }
+actors = { path = "../actors", optional = true }
+```
+
+No declarar `actors` en `cloud` como dependencia no opcional. No activar features por defecto. En CI verificar `cargo tree -e normal,build,dev`, `cargo tree -e features` y manifests para asegurar que cada combinación selecciona únicamente sus crates previstos y que no aparece ningún paquete de terceros. Los ejemplos y tests de integración deben estar separados por crate/feature para que un test de `core-runtime` no active accidentalmente `actors`, `web` o `cloud`.
+
+## 3. Contratos de cada crate
+
+### 3.1 `core-runtime` — motor puro G-M-P
+
+Responsabilidad exclusiva: rutinas stackful, workers/Processors, scheduler, sincronización cooperativa, canales base, timers, I/O readiness/completion según plataforma y ciclo de vida.
+
+API pública mínima objetivo (nombres sujetos a revisión de F12.3):
+
+```rust
+pub fn spawn<F, T>(f: F) -> JoinHandle<T>
+where F: FnOnce() -> T + Send + 'static, T: Send + 'static;
+
+pub fn yield_now();
+pub fn sleep(duration: Duration);
+
+pub mod chan {
+    pub fn channel<T>() -> (Sender<T>, Receiver<T>);
+    // send/recv y cierre con semántica síncrona/cooperativa documentada
+}
+
+pub mod net {
+    pub struct TcpListener { /* opaque */ }
+    pub struct TcpStream { /* opaque */ }
+    impl TcpListener {
+        pub fn bind(addr: SocketAddr) -> io::Result<Self>;
+        pub fn accept(&self) -> io::Result<(TcpStream, SocketAddr)>;
+    }
+    // read/write, connect y shutdown con espera cooperativa
+}
+```
+
+Reglas:
+- `spawn` ejecuta closures síncronas en G stackful. No crea un thread del SO por rutina.
+- `yield_now` cede la G actual; llamada desde fuera de una G debe tener comportamiento definido (error/no-op explícito), nunca comportamiento implícito.
+- `sleep` registra un timer y aparca la G; no hace `std::thread::sleep` dentro del worker.
+- `chan` es el canal fundamental de sincronización. Debe definir bounded/unbounded, cierre, ownership, fairness, wake-up exactamente una vez y comportamiento de envío/recepción tras cierre.
+- `net` ofrece fachada secuencial síncrona. La espera se integra con el reactor; readiness de `epoll/kqueue` y completion de IOCP no se deben fingir como una sola abstracción. El soporte real de cada OS se declara por target.
+- No contiene tipos `Pid`, `Mailbox`, HTTP, RPC, framing, discovery ni gossip.
+- Un consumidor de solo `core-runtime` no compila código ni habilita features de las otras capas.
+
+### 3.2 `actors` — actores locales y supervisión OTP
+
+Depende exclusivamente de `core-runtime`. Cada actor es una G stackful con identidad estable y mailbox propia. No expone memoria compartida mutable como mecanismo de mensajería.
+
+API mínima prevista:
+
+```rust
+pub struct Pid { /* identity + local route */ }
+pub struct Mailbox<T> { /* opaque */ }
+pub struct ActorContext { /* opaque */ }
+pub trait Actor: Send + 'static {
+    type Message: Send + 'static;
+    fn receive(&mut self, ctx: &mut ActorContext, message: Self::Message);
+}
+pub fn spawn_actor<A: Actor>(actor: A) -> Pid;
+impl<T> Mailbox<T> {
+    pub fn send(&self, message: T) -> Result<(), SendError<T>>;
+    pub fn recv(&self) -> Result<T, RecvError>;
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<T, RecvTimeoutError>;
+    pub fn select(/* receptores/casos */) -> SelectResult;
+}
+pub fn call<Req, Resp>(pid: &Pid, request: Req, timeout: Duration)
+    -> Result<Resp, CallError>;
+```
+
+Contrato semántico:
+- `send` es enqueue no bloqueante respecto del emisor cuando hay capacidad; no es una función `async`. Si el mailbox es bounded y está lleno, el resultado/backpressure debe ser explícito (o una variante `send_wait` cooperativa).
+- `recv`, `recv_timeout` y `select` aparcan cooperativamente la G receptora, no el worker. `select` debe registrar y retirar waiters de forma atómica, resolver carreras entre mensaje/cierre/timeout y garantizar una sola selección.
+- `call` correlaciona request-response, timeout, cancelación y respuesta tardía; debe evitar retener referencias al stack del caller después de timeout.
+- `Pid` no expone referencias mutables al estado interno del actor. El estado se modifica exclusivamente dentro de la G del actor.
+- Definir orden FIFO por mailbox, orden entre productores, límites, overflow, cierre y política de mensajes descartados al terminar/reiniciar.
+- `Link` y `Monitor` son contratos distintos: link propaga señales de terminación según política; monitor notifica al observador sin propagar fallo.
+
+**Aislamiento de panic:** el trampoline del actor captura `panic` dentro de su propio stack mediante `std::panic::catch_unwind` bajo perfil `panic = "unwind"`; no se permite que unwind cruce el context switch ni Assembly. El runtime registra el motivo, ejecuta destructores del estado/mensajes que correspondan exactamente una vez y devuelve el stack al backend/pool solo después de que ningún frame, join, monitor ni waiter pueda referenciarlo. Debe definirse el tratamiento de payloads no `Send`, doble panic durante `Drop`, destructores que panican, panic=abort y recursos parcialmente destruidos. `catch_unwind` no convierte un proceso con `panic=abort` en recuperable ni garantiza por sí solo seguridad de memoria. Si un destructor panica durante unwinding, la política debe evitar un segundo unwind no controlado; documentar qué se aborta y qué puede recuperarse.
+
+**Supervisión:** implementar árboles y estrategias `OneForOne`, `OneForAll`, `RestForOne`; políticas configurables de intensidad de reinicio (máximo de reinicios/ventana), backoff acotado, orden de parada, reinicio y propagación de exit reason. Evitar reinicios infinitos y tormentas de reinicio. El supervisor no debe crear un scheduler ni workers propios.
+
+**Transporte desacoplado:** definir traits de extensión neutrales a `cloud` (por ejemplo `ActorTransport`, `RemotePid`/resolver y codec contract). Los traits no conocen sockets, protocolo cloud ni implementación concreta. La capa local debe funcionar completamente sin feature ni crate cloud. El diseño del trait debe evitar tipos asociados que filtren detalles de transporte y definir fallos de entrega/timeouts.
+
+### 3.3 `web` — framework HTTP síncrono
+
+Depende exclusivamente de `core-runtime`; no obliga a importar actores.
+
+API y módulos mínimos previstos:
+- `Server`/builder que acepta `core_runtime::net::TcpListener` o dirección/configuración.
+- Una G stackful por conexión (o política configurable de concurrencia por conexión), con límites y backpressure explícitos.
+- Parser HTTP/1.1 incremental en Rust puro: request line, headers, body framing, límites de tamaño, timeouts, keep-alive, manejo de errores y protección ante request smuggling.
+- WebSocket handshake, framing, masking, control frames, close handshake y límites; validar protocolo y estados.
+- `State<T>`, `FromRequest`, `Path<T>`, `Json<T>` propio, handlers síncronos y middlewares/layers.
+- `Json` debe declarar su estrategia de parse/encode sin Serde ni crates externos; no asumir soporte genérico automático sin implementar traits propios.
+- Estado compartido requiere Sync/atomics/locks explícitos y documentados. Un usuario puede pasar `Pid` en `State<Pid>` si depende también de `actors`, pero `web` no depende de `actors`.
+- El parser no debe ejecutar handlers bajo locks internos ni bloquear la Machine en I/O.
+- Limitar conexiones, headers, body, frames, buffers y tiempo de inactividad; medir asignaciones por request y backpressure.
+
+### 3.4 `cloud` — transporte y servicios de clúster
+
+Dependencia base: solo `core-runtime`. Con `features = ["actors"]`, integra opcionalmente el transporte de `actors`.
+
+API mínima prevista:
+- `NodeId`, `NodeConfig`, `Node`, `Peer`, `RpcClient`, `RpcServer`, `ServiceRegistry`.
+- Traits `Encode` y `Decode` propios, con contratos deterministas, versionados, límites de longitud, validación de entrada y errores; no depender de Serde/bincode.
+- Framing binario con longitud, versión, tipo de frame, flags/request-id y límites máximos. Rechazar longitudes desbordadas, frames truncados, versiones desconocidas y payloads inválidos antes de asignar memoria descontroladamente.
+- RPC request-response síncrono sobre rutinas stackful: timeout, correlación, cancelación best-effort, errores remotos y límites de concurrencia.
+- Mensajería entre nodos sin actores: envelope propio y API explícita de servicio/endpoint.
+- Discovery mediante configuración estática inicial y un trait de resolver; discovery dinámico será fase posterior.
+- Heartbeats y gossip: definir topología, intervalos, expiración, detección de sospecha, convergencia y límites de tráfico. No llamar consenso a gossip ni prometer consistencia fuerte.
+- Seguridad: autenticación, integridad/cifrado y gestión de claves no se consideran resueltos por framing. Antes de exponer cloud en redes no confiables se requiere ADR y diseño de seguridad; no inventar criptografía propia.
+- Sin actors feature: `cargo tree` no debe incluir `actors`; el binario no debe contener código de actores.
+- Con `cloud/actors`: implementación del trait de transporte de `actors`, resolución de PID remoto, envelope/codec de mensajes y semántica remota de `send`/`call`. No asumir equivalencia de fallos: un PID remoto puede quedar inaccesible, duplicar/retrasar mensajes o expirar. Definir explícitamente entrega (at-most-once/at-least-once según diseño), orden, deduplicación, timeout y error de nodo caído. La sintaxis local y remota puede ser uniforme, pero las garantías deben seguir visibles.
+
+Feature optativa:
+
+```toml
+[features]
+default = []
+actors = ["dep:actors"]
+
+[dependencies]
+core-runtime = { path = "../core-runtime" }
+actors = { path = "../actors", optional = true }
+```
+
+La feature solo habilita el adaptador cloud↔actors. No modifica APIs ni dependencias de `core-runtime`, `web` o `actors`.
+
+## 4. Fases de desarrollo por crate
+
+Las fases existentes F1–F14 mantienen precedencia y puertas. La modularización se ejecuta después de estabilizar el contrato del motor y no se usa para saltar pendientes de F6.1, F7–F12. Se añade esta secuencia:
+
+| Fase | Crate / hito | Entregables y puerta de salida |
+|---|---|---|
+| M0 | Arquitectura workspace | ADR de límites/dependencias, API sync, matriz de combinaciones, política de MSRV/zero-deps. Grafo revisado sin ciclos. |
+| M1 | `core-runtime` extracción | Mover el motor actual a `crates/core-runtime`; preservar Go-inspired como backend de producción y Fixed como backend comparativo si así queda aceptado en ADR; sin cambios de algoritmos por la extracción. API pública de spawn/yield/channels/timers/net aislada. CI del crate y regresión completa. |
+| M2 | `core-runtime` primitives | Cerrar canales base, timers, reactor y sockets síncronos cooperativos; wake-up exactamente una vez, shutdown, fairness, backpressure y tests de I/O por target. No abrir capas superiores hasta cerrar estas APIs. |
+| A1 | `actors` identidad/mailbox | Pid local, actor trampoline, mailbox FIFO, send/recv/timeout/select y cierre. Pruebas de carrera y mensajes exactamente una vez en la cola local. |
+| A2 | `actors` lifecycle/faults | catch_unwind en stack propio, Drop/destructores, finalización, links/monitors, mensajes pendientes y liberación/reutilización de stacks. Auditoría unsafe/ABI y panic stress. |
+| A3 | `actors` supervision | OneForOne/OneForAll/RestForOne, restart intensity, backoff, shutdown ordenado y pruebas de tormenta/fallos. Publicar traits de transporte desacoplados. |
+| W1 | `web` HTTP core | Listener, rutina por conexión, parser HTTP/1.1, límites/timeouts/keep-alive, handlers síncronos, State y extractores básicos. |
+| W2 | `web` JSON/middleware | Json propio, FromRequest/Path, middlewares, errores y pruebas de protocolo/fuzz determinista sin dependencias externas. |
+| W3 | `web` WebSockets | Handshake/framing/control/close, límites y stress de conexiones; benchmark de throughput y latencia. |
+| C1 | `cloud` wire protocol | Encode/Decode, framing binario, versionado, límites, RPC básico y pruebas adversariales de bytes. Sin actors. |
+| C2 | `cloud` node services | Node/Peer, discovery estático, heartbeats y gossip inicial, backpressure, timeouts, caída/reconexión y shutdown. |
+| C3 | `cloud` actors feature | Adaptador opcional ActorTransport, PID remoto, send/call remoto y pruebas con y sin feature. No introducir dependencia circular. |
+| X1 | Integración de combinaciones | Matriz completa de builds/tests/ejemplos y benchmarks cruzados; auditoría de árbol de dependencias y coste incremental. |
+| X2 | Aceptación modular | Documentación de APIs/garantías, seguridad, rendimiento, compatibilidad de plataformas y cierre de ADRs. |
+
+Las ramas A1–A3 y W1–W3 pueden avanzar en paralelo una vez M2 esté cerrado, porque solo dependen de APIs estables de core-runtime. C1–C2 también pueden avanzar tras M2; C3 espera A3 y C2. X1 espera los cierres correspondientes. No fusionar una fase si su CI o su evidencia está incompleta.
+
+## 5. Matriz obligatoria de combinaciones
+
+Cada fila debe compilarse y ejecutarse como proyecto consumidor independiente; no basta con que el workspace compile todo junto.
+
+| Combinación | Caso de uso de aceptación | Debe probar | No debe arrastrar |
+|---|---|---|---|
+| `core-runtime` | CLI, workers concurrentes y TCP raw | spawn/yield, millones de G por cardinalidad escalable, canales, timers, I/O cooperativo y shutdown | actors, web, cloud |
+| `core-runtime + web` | REST/microservicio síncrono | HTTP/1.1, keep-alive, extractores, Json, middleware, conexiones concurrentes | actors, cloud |
+| `core-runtime + actors` | Estado vivo RAM, actores y OTP | mailbox, call, select, panic isolation, supervision, links/monitors, cero acceso mutable externo al actor | web, cloud |
+| `core-runtime + cloud` | Cluster RPC/mensajería binaria sin actores | Encode/Decode, framing, RPC, discovery, heartbeat/gossip, timeout y fallo de peer | actors, web |
+| `core-runtime + actors + cloud` | Actores distribuidos | PID remoto, send/call transparente en sintaxis, fallos remotos explícitos, feature activada | web |
+| `core-runtime + actors + web` | Web con actores locales (combinación adicional) | `State<Pid>`, handlers síncronos y mensajería local | cloud |
+| `core-runtime + web + cloud` | Web gateway + RPC | API HTTP llama servicios cloud sin actors | actors |
+| Todos | Plataforma distribuida completa | HTTP, actores locales/remotos, RPC, discovery, supervisión y shutdown de clúster | ninguna capa opcional omitida |
+
+La matriz solicitada de cinco escenarios mínimos es obligatoria; las tres combinaciones adicionales detectan acoplamientos accidentales y deben incluirse en CI de aceptación.
+
+## 6. Pruebas, seguridad y benchmarks obligatorios
+
+### 6.1 Arquitectura y dependencias
+- Test automatizado de manifests/árbol: ningún crate externo, ningún ciclo, dependencias internas exactas.
+- Build mínimo de cada crate en aislamiento; builds por feature default y `--no-default-features`; `cloud` con y sin `--features actors`.
+- Pruebas de consumidor externo con solo el crate elegido, para detectar reexports/dependencias implícitas.
+- Comprobar que `core-runtime + web` no activa actors/cloud y `core-runtime + actors` no activa web/cloud.
+- Medir tiempo de compilación limpio/incremental, tamaño del binario y símbolos/código enlazado para cuantificar el coste cero de capas ausentes.
+
+### 6.2 Actors
+- Correctitud: FIFO por mailbox, varios productores, cierre, bounded mailbox/backpressure, recv_timeout, select simultáneo, cancelación, call timeout/respuesta tardía, links y monitors.
+- Exactamente una publicación/consumo por transición; pruebas de stress y modelado determinista de interleavings para wake-up perdido, doble wake y waiter huérfano.
+- Supervisión: cada estrategia, orden de reinicio, límites de intensidad, backoff, child crash loops, shutdown y fallo del supervisor.
+- Panic: panic antes/durante/después de recibir mensaje; panic de payload y de Drop; Drop ejecutado una vez; no unwind cruzando Assembly; stack devuelto solo tras completar limpieza; reutilización posterior del mismo stack sin datos residuales.
+- Benchmark de paso de mensajes: latencia p50/p95/p99 y throughput para ping-pong y fan-in/fan-out; tamaños de payload 0/8/64/256/4096 bytes; 1/2/4/8/16 workers; mailbox bounded/unbounded; 1/1k/100k/1M actores cuando los límites de memoria lo permitan.
+- Medir coste de spawn/termination, send, recv, call, select, scheduling, allocations/message, bytes/actor, memoria retenida, CPU, lock wait y fairness/starvation. Comparar contra canales base de core-runtime con la misma carga y hardware. No fijar objetivos numéricos sin baseline reproducible.
+
+### 6.3 Cloud
+- Codec round-trip, bytes malformados, longitudes overflow, truncamiento, frames concatenados, versiones desconocidas, request-id duplicado y límites de memoria.
+- RPC local loopback y entre procesos/nodos; timeout, desconexión, peer lento, reconexión, respuesta tardía, cancelación y shutdown.
+- Discovery/heartbeat/gossip: peer join/leave, pérdida de paquetes, partición, expiración, reinicio y convergencia; medir tráfico por nodo y falsos positivos.
+- Benchmark separado de encode/decode (ns/op y bytes/s), framing (ns/frame y allocations/frame), loopback (p50/p95/p99), red real (p50/p95/p99 y throughput), overhead de protocolo (bytes añadidos/payload), CPU, memoria y latencia de detección de fallos.
+- Comparar RPC binario con llamada local y con TCP raw de core-runtime bajo payload, concurrencia, hardware y metodología idénticos.
+- Sin feature actors: verificar ausencia del crate/código actors. Con feature: probar send/call remoto y semántica de fallo remoto.
+
+### 6.4 Web e integración
+- HTTP parser tests para framing ambiguo, headers duplicados, content-length/transfer-encoding, límites, request smuggling, timeouts, keep-alive y cierre.
+- WebSocket protocol tests: masking, tamaño, fragmentación, ping/pong, close y payload inválido.
+- Cargas concurrentes: conexiones cortas/largas, keep-alive, body pequeño/grande, latencia p50/p95/p99, req/s, CPU, RSS, allocations/request y fairness.
+- Matriz de combinaciones en CI con ejemplos mínimos ejecutables y prueba de que cada binario enlaza solo las capas seleccionadas.
+
+### 6.5 Reglas de aceptación y evidencia
+- CI debe ejecutar fmt, clippy, docs, unit/integration tests, auditorías de dependencias, pruebas por combinación y benchmarks en runners adecuados. Benchmarks diagnósticos no se confunden con aceptación de rendimiento.
+- Publicar artifacts crudos, configuración de hardware/OS/toolchain, commit, warmup, muestras, percentiles, scripts de análisis y metodología. No resumir métricas sin conservar muestras.
+- Mantener comparación Fixed vs Go-inspired y verificar que la modularización no cambia el backend Go-inspired de producción ni altera sus políticas/caches; la extracción no justifica regresiones.
+- Seguridad: auditoría manual de unsafe/FFI/Assembly, ownership de stacks y waiters, aliasing, atomics, destructores, panic/unwind, límites de parsing y entradas remotas.
+- Una fase se cierra solo con todos sus criterios, CI verde en el HEAD propuesto y artifacts revisados. No merge parcial ni avance por tener únicamente scaffolding/documentación.
+
+## 7. ADRs requeridos antes de implementar
+
+Crear y aprobar ADRs para:
+1. Workspace, nombres de crates, API/semver y política de compatibilidad durante extracción.
+2. Contrato síncrono de operaciones potencialmente bloqueantes y handoff de I/O.
+3. Mailbox: bounded/unbounded, orden, backpressure, select y cierre.
+4. Panic, Drop, payload, reinicio de actor y liberación de stack.
+5. Semántica de links/monitors y estrategias OTP.
+6. Traits de transporte de actors y semántica de PID remoto.
+7. Wire format, versionado, límites, errores, entrega/orden/deduplicación RPC.
+8. Discovery, heartbeat/gossip, seguridad y límites de confianza.
+9. Parser HTTP/1.1, JSON propio y WebSocket.
+10. Matriz de plataformas y APIs nativas soportadas.
+
+## 8. Regla de precedencia
+
+Este roadmap modular no declara implementados `actors`, `web` ni `cloud`; tampoco convierte el scaffold en funcionalidad. Primero se cierra la fase de core-runtime y sus primitivas públicas. Las capas superiores se implementan como crates independientes y consumidores de esas APIs. Cualquier necesidad de modificar core-runtime debe justificarse como extensión genérica reutilizable, con tests y ADR; nunca para filtrar políticas de actors/web/cloud hacia el motor.
