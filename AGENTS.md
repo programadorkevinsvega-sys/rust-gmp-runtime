@@ -51,9 +51,9 @@ de PR desde `.github/` en esta raíz.
 - R-013 Scheduler, Machine y Processor no asignan, cachean, reciclan ni liberan
   stacks. La asignación y reclamación pertenecen al backend seleccionado y a
   su lease nativo.
-- R-014 Fixed Stack y Go-inspired deben conservar sus algoritmos, invariantes,
-  métricas, estrategias de sincronización, cachés y rutas de liberación. Ningún
-  backend puede emular las políticas del otro para satisfacer la interfaz.
+- R-014 El runtime productivo expone y ejecuta exclusivamente Go-inspired.
+  Ninguna prueba o benchmark del runtime debe construir, seleccionar o ejecutar
+  el allocator legado; su código permanece aislado y sin integración.
 - R-015 Toda optimización que añada trabajo a context-switch, dispatch o hot
   paths requiere benchmark equivalente, evidencia de beneficio y revisión
   explícita de regresiones. No añadir locks, allocs, consultas de cache o
