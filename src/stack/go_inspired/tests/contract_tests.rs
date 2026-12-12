@@ -2,7 +2,8 @@ use super::*;
 use std::error::Error;
 
 #[test]
-fn public_lease_layout_preserves_guard_and_page_aligned_usable_region() -> Result<(), Box<dyn Error>> {
+fn public_lease_layout_preserves_guard_and_page_aligned_usable_region() -> Result<(), Box<dyn Error>>
+{
     let manager = GoInspiredStackManager::new(StackConfig::new(5_000)?)?;
     let stack = manager.allocate()?;
     let bounds = stack.bounds();
@@ -21,7 +22,8 @@ fn public_lease_layout_preserves_guard_and_page_aligned_usable_region() -> Resul
 }
 
 #[test]
-fn invalid_go_inspired_dimensions_are_rejected_before_any_span_is_created() -> Result<(), Box<dyn Error>> {
+fn invalid_go_inspired_dimensions_are_rejected_before_any_span_is_created()
+-> Result<(), Box<dyn Error>> {
     assert!(matches!(
         StackConfig::new(0),
         Err(StackError::InvalidSize { requested_bytes: 0 })
@@ -40,7 +42,8 @@ fn invalid_go_inspired_dimensions_are_rejected_before_any_span_is_created() -> R
 }
 
 #[test]
-fn releasing_to_a_foreign_worker_cache_falls_back_to_the_owning_global_pool() -> Result<(), Box<dyn Error>> {
+fn releasing_to_a_foreign_worker_cache_falls_back_to_the_owning_global_pool()
+-> Result<(), Box<dyn Error>> {
     let owner = GoInspiredStackManager::with_options(
         StackConfig::new(8 * 1024)?,
         GoInspiredOptions::default().with_slots_per_span(8),
