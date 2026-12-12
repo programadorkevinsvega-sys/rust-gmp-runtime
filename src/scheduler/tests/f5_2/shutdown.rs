@@ -68,7 +68,9 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
         task_entered.wait();
         task_release.wait();
     });
-    let blocker_completion = blocker.take_completion_handle().ok_or("blocker completion missing")?;
+    let blocker_completion = blocker
+        .take_completion_handle()
+        .ok_or("blocker completion missing")?;
     scheduler.submit(blocker)?;
     entered.wait();
 
@@ -103,9 +105,12 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
     );
     release.wait();
     assert!(blocker_completion.join().is_ok());
-    shutdown_thread
-        .join()
-        .map_err(|payload| format!("shutdown thread panicked: {}", super::panic_message(payload)))??;
+    shutdown_thread.join().map_err(|payload| {
+        format!(
+            "shutdown thread panicked: {}",
+            super::panic_message(payload)
+        )
+    })??;
 
     assert_eq!(executions.load(Ordering::SeqCst), 0);
     for completion in completions {
@@ -163,9 +168,12 @@ fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
     dropper
         .join()
         .map_err(|payload| format!("scheduler drop panicked: {}", super::panic_message(payload)))?;
-    joiner
-        .join()
-        .map_err(|payload| format!("completion joiner panicked: {}", super::panic_message(payload)))?;
+    joiner.join().map_err(|payload| {
+        format!(
+            "completion joiner panicked: {}",
+            super::panic_message(payload)
+        )
+    })?;
     assert!(cancelled, "dropping Scheduler must cancel pending work");
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     Ok(())
