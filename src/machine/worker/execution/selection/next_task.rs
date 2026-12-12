@@ -6,10 +6,8 @@ use super::super::dispatch::WorkerWakeSignal;
 use super::super::runqueue::{SOURCE_BATCH_SIZE, StealableQueue, WorkerRunQueue};
 use super::owner::pop_owner_and_offer;
 use super::notifications;
-use super::{
-    MachineWorkerWorkSource, WorkerSelectionState, notify_peer_stealers,
-    STEAL_RETRY_ROUNDS_PER_WORKER,
-};
+use super::super::MachineWorkerWorkSource;
+use super::{WorkerSelectionState, notify_peer_stealers, STEAL_RETRY_ROUNDS_PER_WORKER};
 use crate::machine::{MachineError, WorkerQueueSource};
 use crate::queue::WorkItem;
 
