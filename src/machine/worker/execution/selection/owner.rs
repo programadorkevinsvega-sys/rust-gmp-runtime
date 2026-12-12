@@ -14,7 +14,7 @@ pub(super) fn pop_owner_and_offer(
     prefer_peer_steal: bool,
 ) -> Result<Option<WorkItem>, MachineError> {
     if allow_steal_offer && wake_signals.len() > 1 {
-        let offered = local.offer_stealable();
+        let offered = local.offer_stealable_with_minimum(prefer_peer_steal);
         if offered > 0 || !local.is_stealable_empty() {
             let notified = notify_peer_stealers(state, wake_signals)?;
             let mut idle_peer = false;
@@ -26,11 +26,9 @@ pub(super) fn pop_owner_and_offer(
                     }
                 }
             }
-            if notified && (idle_peer || prefer_peer_steal) {
-                // A wake notification is only an opportunity, not proof that a
-                // peer claimed the batch. Keep the owner runnable for a bounded
-                // number of rounds so a missed scheduling opportunity cannot
-                // strand the batch forever.
+            if notified {
+                // A notification is an opportunity, not proof that a peer
+                // claimed the batch. Keep it visible for bounded retry rounds.
                 let retry_limit = wake_signals
                     .len()
                     .saturating_sub(1)
@@ -39,23 +37,21 @@ pub(super) fn pop_owner_and_offer(
                 if state.steal_retry_rounds < retry_limit {
                     state.retry_steal = true;
                     state.steal_retry_rounds += 1;
-                    control.record_runqueue_depth(local.depth());
-                    return Ok(None);
+                    if idle_peer || prefer_peer_steal {
+                        control.record_runqueue_depth(local.depth());
+                        return Ok(None);
+                    }
+                    // A busy peer cannot steal yet. Keep the shared batch
+                    // published while the owner continues with its local work.
+                } else {
+                    // Peers had their bounded opportunity. Reclaim any
+                    // remaining items so the owner can make progress.
+                    local.reclaim_stealable();
+                    state.retry_steal = false;
+                    state.steal_retry_rounds = 0;
                 }
-                // Peers had their bounded opportunity. Reclaim any remaining
-                // items and let the owner make progress rather than parking.
-                local.reclaim_stealable();
-                state.retry_steal = false;
-                state.steal_retry_rounds = 0;
-            } else if notified {
-                // Peers are currently executing user work. Do not wait for them:
-                // retain owner progress and offer the next batch on a later turn.
-                local.reclaim_stealable();
-                state.retry_steal = false;
-                state.steal_retry_rounds = 0;
             } else {
-                // Notification failed; preserve a retry so the worker loop can
-                // schedule another selection attempt.
+                // Notification failed; preserve a retry and keep owner progress.
                 state.retry_steal = true;
             }
         }
