@@ -60,6 +60,10 @@ name = "stackful_memory_cycles"
 harness = false
 
 [[bench]]
+name = "go_inspired_allocator"
+harness = false
+
+[[bench]]
 name = "vma_fragmentation"
 harness = false
 
