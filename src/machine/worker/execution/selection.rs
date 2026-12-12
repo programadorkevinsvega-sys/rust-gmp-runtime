@@ -89,16 +89,14 @@ pub(super) fn take_next_task(
         if drained > 0 {
             control.record_injector_batch();
             control.record_runqueue_depth(local.depth());
-            if let Some(task) =
-                pop_owner_and_offer(
-                    state,
-                    local,
-                    control,
-                    wake_signals,
-                    !state.stopping,
-                    work_source.is_some() && !state.stopping,
-                )?
-            {
+            if let Some(task) = pop_owner_and_offer(
+                state,
+                local,
+                control,
+                wake_signals,
+                !state.stopping,
+                work_source.is_some() && !state.stopping,
+            )? {
                 return Ok(Some(task));
             }
             if !state.stopping && !local.is_stealable_empty() {
@@ -122,16 +120,14 @@ pub(super) fn take_next_task(
             )?;
             if filled > 0 {
                 control.record_runqueue_depth(local.depth());
-                if let Some(task) =
-                    pop_owner_and_offer(
+                if let Some(task) = pop_owner_and_offer(
                     state,
                     local,
                     control,
                     wake_signals,
                     !state.stopping,
                     work_source.is_some() && !state.stopping,
-                )?
-                {
+                )? {
                     return Ok(Some(task));
                 }
                 if !state.stopping && !local.is_stealable_empty() {
