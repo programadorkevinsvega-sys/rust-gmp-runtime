@@ -1,0 +1,414 @@
+{
+  "schema": 1,
+  "policy": "Every mapped deletion must point to changed replacement files present at the PR head. The mapping records intentional backend retirement or migration; it does not waive execution of the replacement tests/benchmarks.",
+  "replacements": [
+    {
+      "source": ".github/workflows/f5-4-controlled-benchmark.yml",
+      "targets": [
+        ".github/workflows/ci.yml"
+      ],
+      "classification": "consolidated",
+      "reason": "The current CI owns scheduler benchmark execution and candidate-SHA-bound artifacts."
+    },
+    {
+      "source": ".github/workflows/go-runtime-comparison.yml",
+      "targets": [
+        ".github/workflows/ci.yml"
+      ],
+      "classification": "consolidated",
+      "reason": "The current CI owns paired Rust-versus-Go comparison, selector tests, and prepared Go comparator validation."
+    },
+    {
+      "source": ".github/workflows/scheduler-cardinality.yml",
+      "targets": [
+        ".github/workflows/ci.yml",
+        "benches/stackful_suspension_scale.rs"
+      ],
+      "classification": "superseded-by-production-workload",
+      "reason": "The current matrix measures actual Go-inspired suspended stackful routines at six cardinalities with three independent attempts."
+    },
+    {
+      "source": "tests/stack_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/tests/contract_tests.rs",
+        "src/stack/go_inspired/failure_tests.rs",
+        "src/stack/go_inspired/guard_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Fixed Stack integration checks were retired; Go-inspired production tests cover guard layout, invalid dimensions, allocation failure, and guard-page fault behavior."
+    },
+    {
+      "source": "tests/vma_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/admission_tests.rs",
+        "src/stack/go_inspired/snapshot_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "VMA observation, concurrent lifecycle, snapshot consistency, admission rejection, and high-VMA checks now exercise Go-inspired production."
+    },
+    {
+      "source": "src/stack/allocator_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/tests/recovery_tests.rs",
+        "src/stack/go_inspired/admission_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Go-inspired tests exercise protection failure quarantine, accounting rollback, cleanup recovery, and admission behavior."
+    },
+    {
+      "source": "src/stack/allocator/two_phase_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/tests/recovery_tests.rs",
+        "src/stack/go_inspired/admission_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "The Fixed two-phase allocator is retired; Go-inspired slot/span failure and VMA admission recovery are the production contracts."
+    },
+    {
+      "source": "src/stack/diagnostics_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/admission_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Go-inspired admission tests cover coalesced refresh, concurrent waiters, and refresh recovery."
+    },
+    {
+      "source": "src/stack/diagnostics_released_capacity_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/tests/trim_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Go-inspired trim tests validate cached-slot release and virtual reservation reclamation."
+    },
+    {
+      "source": "src/stack/diagnostics_snapshot_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/admission_tests.rs",
+        "src/stack/go_inspired/snapshot_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Go-inspired snapshot tests cover in-flight refresh sharing, failed refresh recovery, and concurrent span use."
+    },
+    {
+      "source": "src/stack/mapping_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/tests/recovery_tests.rs"
+      ],
+      "classification": "intentional-lifecycle-change",
+      "reason": "Go-inspired leases return slots to span pools; unmapping is span-level trim/release, not per-lease Drop. Recovery tests cover failed span release and retry."
+    },
+    {
+      "source": "src/stack/performance_scale_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/admission_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "The 400k base / 100k sample / 10-repeat high-VMA preflight matrix was ported to Go-inspired admission."
+    },
+    {
+      "source": "src/stack/performance_tests.rs",
+      "targets": [
+        "src/stack/go_inspired/admission_tests.rs"
+      ],
+      "classification": "replaced",
+      "reason": "VMA component cost measurements and Go-inspired allocator modes live with Go-inspired admission tests."
+    },
+    {
+      "source": "benches/allocator_concurrent.rs",
+      "targets": [
+        "benches/go_inspired_allocator.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Direct concurrent allocation and release now measure the production allocate_cached/release_to_cache API."
+    },
+    {
+      "source": "benches/allocator_high_cardinality.rs",
+      "targets": [
+        "benches/go_inspired_allocator.rs"
+      ],
+      "classification": "replaced",
+      "reason": "The production allocator benchmark restores the 1k, 10k, 100k, 500k, and 1m cardinalities with three samples each."
+    },
+    {
+      "source": "benches/allocator_high_cardinality/report.rs",
+      "targets": [
+        "benches/go_inspired_allocator.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Reporting is consolidated into the direct Go-inspired allocator benchmark."
+    },
+    {
+      "source": "benches/allocator_high_cardinality/workers.rs",
+      "targets": [
+        "benches/go_inspired_allocator.rs"
+      ],
+      "classification": "replaced",
+      "reason": "Worker concurrency is consolidated into the direct Go-inspired allocator benchmark."
+    },
+    {
+      "source": "benches/allocator_tournament.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs",
+        "benches/go_inspired_allocator.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "The Block/Arena tournament implementation is retired; Fixed remains only in the explicit Fixed-versus-Go-inspired integration comparison, while production allocator performance has its own Go-inspired benchmark."
+    },
+    {
+      "source": "benches/block_stack_compare.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "The benchmark-only Block/Arena implementation is retired; the supported comparison is Fixed versus Go-inspired."
+    },
+    {
+      "source": "benches/block_stack_compare/allocator.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/allocator/create.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/allocator/operations.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/common.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/demand_refill.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/lifetime.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/refill_burst.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/refill_matrix.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/refill_scenario.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/scenario.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/strategy.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/synchronized_refill.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/concurrency/timing_helpers.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/handle.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/lifecycle.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/lifecycle/cache.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/lifecycle/retention.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/lifecycle/reuse.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/lifecycle/scale.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/stats.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/stats/process.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/stats/vma.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/timing.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/controlled.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/controlled_workers.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/demand_refill.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/lifetime.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/refill_burst.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "benches/block_stack_compare/workers/synchronized_refill.rs",
+      "targets": [
+        "benches/stack_backend_integration.rs"
+      ],
+      "classification": "intentional-legacy-removal",
+      "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    }
+  ]
+}
