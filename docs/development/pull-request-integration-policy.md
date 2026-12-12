@@ -112,3 +112,16 @@ Add a short section to the PR body or linked audit document containing:
 | Deferred debt | Explicit destination and acceptance owner |
 
 **Non-negotiable rule:** when ancestry or content disposition is uncertain, stop integration. Preserve the branches and investigate; never guess, discard, or declare completion.
+
+
+## 10. Automated enforcement
+
+The repository now includes:
+- `.github/workflows/pull-request-governance.yml`: required PR check candidate named **PR ancestry and change governance**.
+- `scripts/check-pr-governance.py`: enforces direct-to-`main` or explicitly declared stacked dependencies, exact current-base ancestry, protected-file deletion/rename exceptions, test/benchmark/CI gate weakening exceptions, and diff whitespace hygiene.
+- `.github/pull_request_template.md`: requires base/dependency, affected obligations and exact-SHA evidence fields.
+- `docs/development/github-repository-settings.md`: administrator steps to activate branch rules and required checks.
+
+The workflow is implemented and its governance job has passed on candidate SHA `2c15a63626704fa468b5f7dcef96d9272d4cf9bd` before the subsequent PR-template-only change. Revalidation is required on the latest SHA.
+
+**Important:** a workflow check is not automatically a merge block. A repository administrator must add it as a required status check in an active `main` ruleset and enable the review/up-to-date/force-push restrictions described in the settings guide. The current GitHub integration lacks repository-administration permission; branch protection has not been activated by this PR.
