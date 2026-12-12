@@ -6,7 +6,8 @@ mod scheduler_stats;
 pub mod allocation_instrumentation;
 
 pub use scheduler_stats::{
-    DispatchCounts, QueueDepths, QueueSourceCounts, SchedulerMetricsSnapshot, WorkerActivity,
+    DispatchCounts, QueueDepths, QueueSourceCounts, SchedulerMetricsSnapshot, StealCounts,
+    WorkerActivity,
 };
 
 pub(crate) use scheduler_stats::{QueueSource, SchedulerStats};

@@ -36,6 +36,6 @@ impl GoInspiredStackManager {
             AtomicMetrics::subtract(&self.inner.metrics.local_free_slots, 1)?;
             token
         };
-        self.inner.activate(token, local_free_state())
+        self.inner.activate(token, super::super::slot::LOCAL_FREE)
     }
 }

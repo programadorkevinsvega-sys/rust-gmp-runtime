@@ -4,26 +4,36 @@
 )]
 
 use std::alloc::{GlobalAlloc, Layout, System};
+#[cfg(feature = "allocation-instrumentation")]
 use std::backtrace::Backtrace;
+#[cfg(feature = "allocation-instrumentation")]
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+#[cfg(feature = "allocation-instrumentation")]
 use std::sync::{Mutex, OnceLock};
 
 pub static ALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
 pub static ALLOCATION_BYTES: AtomicUsize = AtomicUsize::new(0);
 pub static REALLOCATION_CALLS: AtomicUsize = AtomicUsize::new(0);
 
+#[cfg(feature = "allocation-instrumentation")]
 static TRACE_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "allocation-instrumentation")]
 static TRACE_LIMIT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "allocation-instrumentation")]
 static TRACE_COUNT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "allocation-instrumentation")]
 static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+#[cfg(feature = "allocation-instrumentation")]
 static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
 static COUNT_ALLOCATION_BYTES: AtomicBool = AtomicBool::new(false);
 
+#[cfg(feature = "allocation-instrumentation")]
 thread_local! {
     static IN_TRACE: Cell<bool> = const { Cell::new(false) };
 }
 
+#[cfg(feature = "allocation-instrumentation")]
 pub fn allocation_trace_requested() -> bool {
     *TRACE_REQUESTED.get_or_init(|| std::env::var_os("RUST_GMP_TRACE_ALLOCATIONS").is_some())
 }
@@ -41,6 +51,7 @@ pub fn allocation_bytes_requested() -> bool {
     COUNT_ALLOCATION_BYTES.load(Ordering::Acquire)
 }
 
+#[cfg(feature = "allocation-instrumentation")]
 pub fn maybe_start_allocation_trace(
     sample: usize,
     starts_before: usize,
@@ -54,6 +65,7 @@ pub fn maybe_start_allocation_trace(
     }
 }
 
+#[cfg(feature = "allocation-instrumentation")]
 pub fn start_allocation_trace(limit: usize) {
     let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
     output
@@ -65,6 +77,7 @@ pub fn start_allocation_trace(limit: usize) {
     TRACE_ENABLED.store(limit > 0, Ordering::Release);
 }
 
+#[cfg(feature = "allocation-instrumentation")]
 pub fn take_allocation_traces() -> Vec<String> {
     TRACE_ENABLED.store(false, Ordering::Release);
     let output = TRACE_OUTPUT.get_or_init(|| Mutex::new(Vec::new()));
@@ -75,6 +88,7 @@ pub fn take_allocation_traces() -> Vec<String> {
     )
 }
 
+#[cfg(feature = "allocation-instrumentation")]
 pub fn print_allocation_traces(sample: usize) {
     for (index, trace) in take_allocation_traces().iter().enumerate() {
         println!("stackful_allocation_trace sample={sample} index={index}\n{trace}");
@@ -82,6 +96,7 @@ pub fn print_allocation_traces(sample: usize) {
 }
 
 fn record_allocation(size: usize, _reallocation: bool) {
+    #[cfg(feature = "allocation-instrumentation")]
     if IN_TRACE.with(Cell::get) {
         return;
     }
@@ -90,42 +105,44 @@ fn record_allocation(size: usize, _reallocation: bool) {
     if allocation_bytes_requested() {
         ALLOCATION_BYTES.fetch_add(size, Ordering::Relaxed);
     }
-    if TRACE_ENABLED.load(Ordering::Acquire) {
-        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-        let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
-        let limit = TRACE_LIMIT.load(Ordering::Relaxed);
-        if index < limit {
-            IN_TRACE.with(|flag| flag.set(true));
-            #[cfg(feature = "allocation-instrumentation")]
-            let attribution =
-                rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
-                    .map(|(worker, stage)| {
-                        if worker == usize::MAX {
-                            format!("thread=scheduler stage={}", stage.label())
-                        } else {
-                            format!("worker={worker} stage={}", stage.label())
-                        }
-                    })
-                    .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
-            #[cfg(not(feature = "allocation-instrumentation"))]
-            let attribution = "worker=untracked stage=untracked";
-            let trace = format!(
-                "allocation_bytes={size} {attribution}\n{:?}",
-                Backtrace::force_capture()
-            );
-            TRACE_OUTPUT
-                .get_or_init(|| Mutex::new(Vec::new()))
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(trace);
-            IN_TRACE.with(|flag| flag.set(false));
+    #[cfg(feature = "allocation-instrumentation")]
+    {
+        if TRACE_ENABLED.load(Ordering::Acquire) {
+            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+            let index = TRACE_COUNT.fetch_add(1, Ordering::Relaxed);
+            let limit = TRACE_LIMIT.load(Ordering::Relaxed);
+            if index < limit {
+                IN_TRACE.with(|flag| flag.set(true));
+                let attribution =
+                    rust_gmp_runtime::metrics::allocation_instrumentation::current_context()
+                        .map(|(worker, stage)| {
+                            if worker == usize::MAX {
+                                format!("thread=scheduler stage={}", stage.label())
+                            } else {
+                                format!("worker={worker} stage={}", stage.label())
+                            }
+                        })
+                        .unwrap_or_else(|| "thread=unclassified stage=unclassified".to_owned());
+                let trace = format!(
+                    "allocation_bytes={size} {attribution}\\n{:?}",
+                    Backtrace::force_capture()
+                );
+                TRACE_OUTPUT
+                    .get_or_init(|| Mutex::new(Vec::new()))
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(trace);
+                IN_TRACE.with(|flag| flag.set(false));
+            }
+            if index + 1 >= limit {
+                TRACE_ENABLED.store(false, Ordering::Release);
+            }
+        } else {
+            ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
         }
-        if index + 1 >= limit {
-            TRACE_ENABLED.store(false, Ordering::Release);
-        }
-    } else {
-        ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
     }
+    #[cfg(not(feature = "allocation-instrumentation"))]
+    ALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
 }
 
 struct CountingSystem;
@@ -150,9 +167,15 @@ unsafe impl GlobalAlloc for CountingSystem {
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // SAFETY: Forward the original allocation, layout, and requested size.
         let replacement = unsafe { System.realloc(pointer, layout, new_size) };
-        if !replacement.is_null() && !IN_TRACE.with(Cell::get) {
-            REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
-            record_allocation(new_size, true);
+        if !replacement.is_null() {
+            #[cfg(feature = "allocation-instrumentation")]
+            let should_record = !IN_TRACE.with(Cell::get);
+            #[cfg(not(feature = "allocation-instrumentation"))]
+            let should_record = true;
+            if should_record {
+                REALLOCATION_CALLS.fetch_add(1, Ordering::Relaxed);
+                record_allocation(new_size, true);
+            }
         }
         replacement
     }

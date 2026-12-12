@@ -55,6 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             count.saturating_add(8),
             count.saturating_add(8),
         )?;
+        let creation_started = Instant::now();
         let mut routines = Vec::with_capacity(count);
         let mut completions = Vec::with_capacity(count);
 
@@ -74,6 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             routines.push(routine);
         }
 
+        let creation_elapsed = creation_started.elapsed();
         let suspend_started = Instant::now();
         let suspended_dispatches = scheduler.run_until_idle(count)?;
         let suspend_elapsed = suspend_started.elapsed();
@@ -88,8 +90,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             .count();
         let retained = manager.metrics()?;
         let memory_suspended = process_memory::snapshot();
+        let glibc_allocator_suspended = process_memory::allocator_stats(memory_suspended);
         println!(
-            "stackful_suspension_scale count={count} suspended={waiting} setup_and_suspend_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} memory_suspended={memory_suspended:?} spans={} global_free_slots={} local_free_slots={}",
+            "stackful_suspension_scale count={count} suspended={waiting} creation_ns={} suspension_ns={} ns_per_suspension={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} reserved_bytes_per_routine={} memory_suspended={memory_suspended:?} glibc_allocator_suspended={glibc_allocator_suspended:?} spans={} global_free_slots={} local_free_slots={}",
+            creation_elapsed.as_nanos(),
             suspend_elapsed.as_nanos(),
             suspend_elapsed.as_nanos() / count as u128,
             retained.active_stacks,
@@ -132,11 +136,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Capture the idle allocator while worker-local caches still exist.
         let after_completion = manager.metrics()?;
         let memory_completion = process_memory::snapshot();
+        let shutdown_started = Instant::now();
         scheduler.shutdown()?;
         // Worker TLS teardown and explicit flush apply warm-span retention.
         let flushed_local_slots = backend.flush_current_thread_cache()?;
         // Exclude retained Scheduler queue capacity from allocator RSS measurements.
         drop(scheduler);
+        let shutdown_elapsed = shutdown_started.elapsed();
         let after_shutdown = manager.metrics()?;
         let memory_shutdown = process_memory::snapshot();
         let trim_started = Instant::now();
@@ -150,9 +156,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Separate allocator-arena retention from stack mappings already unmapped.
         let libc_trimmed = process_memory::trim_libc_heap();
         let memory_after_libc_trim = process_memory::snapshot();
-        let mapping_summary_after_trim = process_memory::mapping_summary();
         println!(
-            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} memory_before_worker_teardown={memory_completion:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} memory_after_worker_shutdown={memory_shutdown:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} memory_after_default_trim={memory_default_trim:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} memory_after_pressure_trim={memory_pressure_trim:?} libc_malloc_trim_released={libc_trimmed} memory_after_libc_trim={memory_after_libc_trim:?} mapping_summary_after_trim={mapping_summary_after_trim}",
+            "stackful_suspension_resume count={count} resumed_dispatches={resumed_dispatches} wake_and_resume_ns={} ns_per_wake_resume={} machines_used={} active_stacks_after_completion={} reserved_virtual_bytes_before_worker_teardown={} free_slots_before_worker_teardown={} memory_before_worker_teardown={memory_completion:?} flushed_local_slots={} active_stacks_after_shutdown={} reserved_virtual_bytes_after_worker_shutdown={} free_slots_after_worker_shutdown={} memory_after_worker_shutdown={memory_shutdown:?} trimmed_spans={} trim_ns={} reserved_virtual_bytes_after_default_trim={} free_slots_after_default_trim={} memory_after_default_trim={memory_default_trim:?} pressure_trimmed_spans={} reserved_virtual_bytes_after_pressure_trim={} free_slots_after_pressure_trim={} memory_after_pressure_trim={memory_pressure_trim:?} libc_malloc_trim_released={libc_trimmed} memory_after_libc_trim={memory_after_libc_trim:?} shutdown_ns={}",
             wake_elapsed.as_nanos(),
             wake_elapsed.as_nanos() / count as u128,
             machines_used,
@@ -170,6 +175,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             pressure_trimmed_spans,
             after_pressure_trim.reserved_virtual_bytes,
             after_pressure_trim.global_free_slots + after_pressure_trim.local_free_slots,
+            shutdown_elapsed.as_nanos(),
         );
         if resumed_dispatches != count
             || after_completion.active_stacks != 0

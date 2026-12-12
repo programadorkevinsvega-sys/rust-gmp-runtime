@@ -4,6 +4,8 @@ use crate::resume_metrics::percentile;
 pub struct SampleSummary {
     pub sample: usize,
     pub elapsed_ns: u128,
+    pub cpu_ticks: Option<u64>,
+    pub cpu_time_ns: Option<u128>,
     pub dispatches: usize,
     pub initial_dispatches: usize,
     pub resumes: usize,
@@ -34,14 +36,22 @@ pub struct SampleSummary {
 
 pub fn print_sample_summary(mut summary: SampleSummary) {
     println!(
-        "stackful_yield_resume sample={} elapsed_ns={} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
+        "stackful_yield_resume sample={} elapsed_ns={} cpu_ticks={:?} cpu_time_ns={:?} cpu_cores_utilized_percent={:.3} dispatches={} initial_dispatches={} resumes={} ns_per_dispatch={} ns_per_resume={} dispatches_per_second={:.3} resumes_per_second={:.3} allocator_calls_total={} allocator_bytes_total={} allocation_bytes_enabled={} reallocations_total={} initial_allocator_calls={} resume_allocator_calls={} allocator_calls_per_resume={:.6} nonterminal_resume_allocator_calls={} nonterminal_allocations_per_resume={:.6} nonterminal_allocated_bytes={} nonterminal_reallocations={} terminal_resume_allocator_calls={} terminal_allocations_per_terminal_resume={:.6} terminal_allocated_bytes={} terminal_reallocations={} unclassified_allocator_calls={} stack_allocations={} active_stacks={} reserved_virtual_bytes={} accessible_virtual_bytes={} retained_free_slots={}",
         summary.sample,
         summary.elapsed_ns,
+        summary.cpu_ticks,
+        summary.cpu_time_ns,
+        summary
+            .cpu_time_ns
+            .map(|cpu| cpu as f64 * 100.0 / summary.elapsed_ns.max(1) as f64)
+            .unwrap_or(0.0),
         summary.dispatches,
         summary.initial_dispatches,
         summary.resumes,
         summary.ns_per_dispatch,
         summary.ns_per_resume,
+        summary.dispatches as f64 * 1_000_000_000.0 / summary.elapsed_ns.max(1) as f64,
+        summary.resumes as f64 * 1_000_000_000.0 / summary.elapsed_ns.max(1) as f64,
         summary.allocation_calls,
         summary.allocation_bytes,
         summary.allocation_bytes_enabled,
@@ -80,8 +90,45 @@ pub fn print_sample_summary(mut summary: SampleSummary) {
 }
 
 #[cfg(feature = "allocation-instrumentation")]
-pub fn print_allocation_attribution(sample: usize) {
+pub fn print_allocation_attribution(
+    sample: usize,
+    expected_calls: usize,
+    expected_bytes: usize,
+    expected_reallocations: usize,
+) -> Result<(), String> {
     if let Some(attribution) = rust_gmp_runtime::metrics::allocation_instrumentation::snapshot() {
+        let mut total_calls = 0usize;
+        let mut total_bytes = 0usize;
+        let mut total_reallocations = 0usize;
+        for counters in attribution
+            .scheduler_stages
+            .iter()
+            .chain(
+                attribution
+                    .workers
+                    .iter()
+                    .flat_map(|worker| worker.stages.iter()),
+            )
+            .chain(std::iter::once(&attribution.unclassified))
+        {
+            total_calls = total_calls.saturating_add(counters.calls);
+            total_bytes = total_bytes.saturating_add(counters.bytes);
+            total_reallocations = total_reallocations.saturating_add(counters.reallocations);
+        }
+        println!(
+            "stackful_allocation_reconciliation sample={sample} allocator_calls={expected_calls} attributed_calls={total_calls} allocator_bytes={expected_bytes} attributed_bytes={total_bytes} allocator_reallocations={expected_reallocations} attributed_reallocations={total_reallocations} exact_match={}",
+            total_calls == expected_calls
+                && total_bytes == expected_bytes
+                && total_reallocations == expected_reallocations,
+        );
+        if total_calls != expected_calls
+            || total_bytes != expected_bytes
+            || total_reallocations != expected_reallocations
+        {
+            return Err(format!(
+                "sample {sample}: allocation attribution mismatch: allocator=({expected_calls},{expected_bytes},{expected_reallocations}) attributed=({total_calls},{total_bytes},{total_reallocations})"
+            ));
+        }
         for (stage, counters) in [
             ("scheduler_selection", attribution.scheduler_stages[0]),
             ("continuation_publication", attribution.scheduler_stages[1]),
@@ -124,7 +171,15 @@ pub fn print_allocation_attribution(sample: usize) {
             attribution.unclassified.reallocations,
         );
     }
+    Ok(())
 }
 
 #[cfg(not(feature = "allocation-instrumentation"))]
-pub fn print_allocation_attribution(_sample: usize) {}
+pub fn print_allocation_attribution(
+    _sample: usize,
+    _expected_calls: usize,
+    _expected_bytes: usize,
+    _expected_reallocations: usize,
+) -> Result<(), String> {
+    Ok(())
+}

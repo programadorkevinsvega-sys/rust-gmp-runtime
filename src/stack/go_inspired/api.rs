@@ -6,7 +6,6 @@ use super::layout::GoInspiredOptions;
 use super::lease::GoInspiredStack;
 use super::manager::Inner;
 use super::metrics::{AtomicMetrics, GoInspiredStackMetrics};
-use super::span::local_free_state;
 use super::timing::GoInspiredTimingSnapshot;
 
 /// Span-backed allocator using native spans, global pools, and local caches.
@@ -53,14 +52,6 @@ impl GoInspiredStackManager {
         Ok(Self {
             inner: Inner::new(config, options, true)?,
         })
-    }
-
-    /// Returns the page-aligned usable capacity of each routine stack, in bytes.
-    ///
-    /// The requested size is rounded up to the operating system page size. The
-    /// guard page and span-slot padding are not included in this value.
-    pub fn stack_size(&self) -> usize {
-        self.inner.layout.usable_size
     }
 
     /// Stable identity used by the runtime adapter to select this manager's

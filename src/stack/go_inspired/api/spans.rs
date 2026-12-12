@@ -1,7 +1,12 @@
 use super::*;
 
 impl GoInspiredStackManager {
-    /// Returns the warm-span retention target used by the no-argument `trim`.
+    /// Returns the page-aligned usable stack capacity, excluding guard pages and padding.
+    pub fn stack_size(&self) -> usize {
+        self.inner.layout.usable_size
+    }
+
+    /// Returns the configured warm-span retention target for `trim()`.
     pub fn retained_spans(&self) -> usize {
         self.inner.layout.retained_spans
     }
@@ -83,18 +88,41 @@ impl GoInspiredStackManager {
         self.release_empty_spans()
     }
 
-    /// Purges all fully idle spans after flushing every supplied worker cache.
+    /// Purges every fully idle span after flushing all supplied worker caches.
     ///
-    /// This is the explicit full-reclamation operation for a coordinated
-    /// scheduler safe point. The caller must provide every live cache owned by
-    /// this manager; active stack leases are never reclaimed.
+    /// The caller must coordinate a scheduler safe point and provide every live cache.
+    /// Active leases are never reclaimed.
     ///
     /// # Errors
     ///
-    /// Returns an error if a cache is foreign, a cache transfer fails, or a
-    /// span cannot be safely unmapped.
+    /// Returns an error for foreign caches, cache transfer failures, or unsafe span release.
     pub fn purge(&self, caches: &mut [&mut ProcessorStackCache]) -> Result<usize, StackError> {
         self.flush_all_caches_and_release_empty_spans(caches)
+    }
+
+    /// Returns the address ranges owned by the Go-inspired stack spans.
+    ///
+    /// These ranges let Linux VMA snapshots distinguish stack reservations from
+    /// unrelated anonymous mappings without guessing from pathname labels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pool lock is poisoned or a range overflows.
+    pub fn reserved_span_ranges(&self) -> Result<Vec<(usize, usize)>, StackError> {
+        let state = self.inner.pool.lock_class(0, &self.inner.metrics)?;
+        let mut ranges = Vec::new();
+        ranges
+            .try_reserve_exact(state.spans.len())
+            .map_err(|error| StackError::SystemCall {
+                operation: "reserve stack span range snapshot",
+                source: std::io::Error::other(error),
+            })?;
+        for span in &state.spans {
+            let (start, length) = span.mapping_bounds();
+            let end = start.checked_add(length).ok_or(StackError::SizeOverflow)?;
+            ranges.push((start, end));
+        }
+        Ok(ranges)
     }
 
     /// Releases every span with no active or locally cached slots.

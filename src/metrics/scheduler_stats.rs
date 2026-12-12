@@ -30,6 +30,17 @@ pub struct DispatchCounts {
     pub failed: u64,
 }
 
+/// Cumulative work-stealing probe outcomes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct StealCounts {
+    /// Number of victim-queue probes performed by workers.
+    pub attempted: u64,
+    /// Number of probes that transferred a work item.
+    pub successful: u64,
+    /// Number of probes that found no item or returned an error.
+    pub failed: u64,
+}
+
 /// Current queue occupancy, sampled independently from cumulative counters.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct QueueDepths {
@@ -75,6 +86,8 @@ pub struct SchedulerMetricsSnapshot {
     pub selected: QueueSourceCounts,
     /// Cumulative dispatch outcomes.
     pub dispatches: DispatchCounts,
+    /// Cumulative work-stealing probe outcomes.
+    pub steals: StealCounts,
     /// Current worker activity.
     pub workers: WorkerActivity,
     /// Cumulative dispatch count for each Machine in stable Machine ID order.
@@ -97,6 +110,9 @@ pub(crate) struct SchedulerStats {
     attempted: AtomicU64,
     completed: AtomicU64,
     failed: AtomicU64,
+    steal_attempted: AtomicU64,
+    steal_successful: AtomicU64,
+    steal_failed: AtomicU64,
     machines: Vec<AtomicU64>,
 }
 
@@ -143,7 +159,19 @@ impl SchedulerStats {
         self.failed.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn snapshot(&self) -> (QueueSourceCounts, DispatchCounts, Vec<u64>) {
+    pub(crate) fn steal_attempted(&self) {
+        self.steal_attempted.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn steal_successful(&self) {
+        self.steal_successful.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn steal_failed(&self) {
+        self.steal_failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn snapshot(&self) -> (QueueSourceCounts, DispatchCounts, StealCounts, Vec<u64>) {
         let load = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
         (
             QueueSourceCounts {
@@ -157,6 +185,11 @@ impl SchedulerStats {
                 attempted: load(&self.attempted),
                 completed: load(&self.completed),
                 failed: load(&self.failed),
+            },
+            StealCounts {
+                attempted: load(&self.steal_attempted),
+                successful: load(&self.steal_successful),
+                failed: load(&self.steal_failed),
             },
             self.machines.iter().map(load).collect(),
         )

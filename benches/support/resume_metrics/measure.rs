@@ -1,4 +1,11 @@
 use std::error::Error;
+
+#[path = "../resume_metrics_cpu.rs"]
+mod cpu;
+#[path = "../resume_metrics_dispatch.rs"]
+mod dispatch;
+#[path = "../resume_metrics_validation.rs"]
+mod validation;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -9,8 +16,9 @@ use rust_gmp_runtime::stack::GoInspiredStackManager;
 use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
-    allocation_trace_requested, maybe_start_allocation_trace, print_allocation_traces,
 };
+#[cfg(feature = "allocation-instrumentation")]
+use crate::counting_allocator::{allocation_trace_requested, print_allocation_traces};
 use crate::stack_idle::wait_for_no_active_stacks;
 
 pub fn measure_sample(
@@ -26,101 +34,57 @@ pub fn measure_sample(
     ROUTINES_RESUMED.store(0, Ordering::Relaxed);
     ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
     #[cfg(feature = "allocation-instrumentation")]
-    {
-        if !allocation_bytes_requested() {
-            return Err(
-                "allocation-instrumentation requires RUST_GMP_COUNT_ALLOCATION_BYTES=1 so calls and bytes are measured together"
-                    .into(),
-            );
-        }
-        rust_gmp_runtime::metrics::allocation_instrumentation::reset();
+    if !allocation_bytes_requested() {
+        return Err(
+            "allocation-instrumentation requires RUST_GMP_COUNT_ALLOCATION_BYTES=1 so calls and bytes are measured together"
+                .into(),
+        );
     }
     let expected_dispatches = routines * (yields_per_routine + 1);
     let total_resumes = routines * yields_per_routine;
-    let mut resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    let resume_latency_ns = (sample == 0).then(|| Vec::with_capacity(total_resumes));
+    #[cfg(feature = "allocation-instrumentation")]
     let _trace_requested = allocation_trace_requested();
+    let cpu_hz = cpu::clock_ticks_per_second();
+    let cpu_before = cpu::ticks();
+    // Reset stage counters only after benchmark-owned buffers and CPU probes
+    // are initialized, so the stage totals reconcile with the measured allocator.
+    #[cfg(feature = "allocation-instrumentation")]
+    rust_gmp_runtime::metrics::allocation_instrumentation::reset();
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
-    let mut initial_dispatches = 0;
-    let mut resumed_dispatches = 0;
-    let mut initial_allocation_calls = 0usize;
-    let mut resume_allocation_calls = 0usize;
-    let mut nonterminal_allocation_calls = 0usize;
-    let mut terminal_allocation_calls = 0usize;
-    let mut nonterminal_allocation_bytes = 0usize;
-    let mut terminal_allocation_bytes = 0usize;
-    let mut nonterminal_reallocations = 0usize;
-    let mut terminal_reallocations = 0usize;
-    let mut terminal_dispatches = 0usize;
-    let mut allocation_trace_started = false;
-    let mut resume_elapsed_ns = 0u128;
-    for dispatch in 0..expected_dispatches {
-        let starts_before = ROUTINES_STARTED.load(Ordering::Relaxed);
-        let resumes_before = ROUTINES_RESUMED.load(Ordering::Relaxed);
-        let completed_before = ROUTINES_COMPLETED.load(Ordering::Relaxed);
-        maybe_start_allocation_trace(
-            sample,
-            starts_before,
-            routines,
-            resumes_before,
-            &mut allocation_trace_started,
-        );
-        let allocations_before = ALLOCATION_CALLS.load(Ordering::Relaxed);
-        let bytes_before = ALLOCATION_BYTES.load(Ordering::Relaxed);
-        let reallocations_before = REALLOCATION_CALLS.load(Ordering::Relaxed);
-        let dispatch_started = Instant::now();
-        let dispatched = scheduler.run_until_idle(1)?;
-        let latency = dispatch_started.elapsed().as_nanos();
-        let allocations = ALLOCATION_CALLS
-            .load(Ordering::Relaxed)
-            .saturating_sub(allocations_before);
-        let allocated_bytes = ALLOCATION_BYTES
-            .load(Ordering::Relaxed)
-            .saturating_sub(bytes_before);
-        let reallocations = REALLOCATION_CALLS
-            .load(Ordering::Relaxed)
-            .saturating_sub(reallocations_before);
-        if dispatched != 1 {
-            return Err(format!(
-                "sample {sample}: dispatch {dispatch} produced {dispatched} completions"
-            )
-            .into());
-        }
-        if ROUTINES_RESUMED.load(Ordering::Relaxed) > resumes_before {
-            resumed_dispatches += 1;
-            resume_elapsed_ns += latency;
-            resume_allocation_calls = resume_allocation_calls.saturating_add(allocations);
-            let terminal = ROUTINES_COMPLETED.load(Ordering::Relaxed) > completed_before;
-            if terminal {
-                terminal_dispatches += 1;
-                terminal_allocation_calls = terminal_allocation_calls.saturating_add(allocations);
-                terminal_allocation_bytes =
-                    terminal_allocation_bytes.saturating_add(allocated_bytes);
-                terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
-            } else {
-                nonterminal_allocation_calls =
-                    nonterminal_allocation_calls.saturating_add(allocations);
-                nonterminal_allocation_bytes =
-                    nonterminal_allocation_bytes.saturating_add(allocated_bytes);
-                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
-                // Continue collecting trace and attribution before failing.
-            }
-            if let Some(latencies) = resume_latency_ns.as_mut() {
-                latencies.push(latency);
-            }
-        } else if ROUTINES_STARTED.load(Ordering::Relaxed) > starts_before {
-            initial_dispatches += 1;
-            initial_allocation_calls = initial_allocation_calls.saturating_add(allocations);
-        } else {
-            return Err(format!(
-                "sample {sample}: dispatch {dispatch} was neither a start nor a resume"
-            )
-            .into());
-        }
-    }
+    let dispatch_metrics = dispatch::run_dispatches(
+        scheduler,
+        sample,
+        routines,
+        expected_dispatches,
+        resume_latency_ns,
+    )?;
     let elapsed = started.elapsed();
+    let dispatch::DispatchMetrics {
+        initial_dispatches,
+        resumed_dispatches,
+        initial_allocation_calls,
+        resume_allocation_calls,
+        nonterminal_allocation_calls,
+        terminal_allocation_calls,
+        nonterminal_allocation_bytes,
+        terminal_allocation_bytes,
+        nonterminal_reallocations,
+        terminal_reallocations,
+        terminal_dispatches,
+        resume_elapsed_ns,
+        resume_latency_ns,
+    } = dispatch_metrics;
+    let cpu_after = cpu::ticks();
+    let cpu_ticks = cpu_before
+        .zip(cpu_after)
+        .map(|(before, after)| after.saturating_sub(before));
+    let cpu_time_ns = cpu_ticks
+        .zip(cpu_hz)
+        .map(|(ticks, hz)| ticks as u128 * 1_000_000_000 / hz as u128);
     let allocation_calls = ALLOCATION_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(allocation_baseline);
@@ -132,8 +96,14 @@ pub fn measure_sample(
         .saturating_sub(reallocations_baseline);
     let classified_allocations = initial_allocation_calls + resume_allocation_calls;
     let unclassified_allocations = allocation_calls.saturating_sub(classified_allocations);
+    crate::resume_report::print_allocation_attribution(
+        sample,
+        allocation_calls,
+        allocation_bytes,
+        reallocations,
+    )?;
+    #[cfg(feature = "allocation-instrumentation")]
     print_allocation_traces(sample);
-    crate::resume_report::print_allocation_attribution(sample);
     let completed = ROUTINES_COMPLETED.load(Ordering::Relaxed);
     if initial_dispatches != routines
         || resumed_dispatches != total_resumes
@@ -155,6 +125,8 @@ pub fn measure_sample(
     crate::resume_report::print_sample_summary(crate::resume_report::SampleSummary {
         sample,
         elapsed_ns: elapsed.as_nanos(),
+        cpu_ticks,
+        cpu_time_ns,
         dispatches: expected_dispatches,
         initial_dispatches,
         resumes: resumed_dispatches,
@@ -184,17 +156,13 @@ pub fn measure_sample(
         retained_free_slots: metrics.global_free_slots + metrics.local_free_slots,
         resume_latencies: resume_latency_ns,
     });
-    if nonterminal_allocation_calls != 0
-        || nonterminal_allocation_bytes != 0
-        || nonterminal_reallocations != 0
-    {
-        return Err(format!(
-            "P0 allocation invariant failed after warm-up: sample={sample} nonterminal_resumes={} nonterminal_allocation_calls={} nonterminal_allocated_bytes={} nonterminal_reallocations={}; required zero allocation calls, zero allocated bytes, and zero reallocations on every nonterminal resume",
-            total_resumes - routines,
-            nonterminal_allocation_calls,
-            nonterminal_allocation_bytes,
-            nonterminal_reallocations,
-        ).into());
-    }
+    validation::ensure_zero_nonterminal_allocations(
+        sample,
+        total_resumes,
+        routines,
+        nonterminal_allocation_calls,
+        nonterminal_allocation_bytes,
+        nonterminal_reallocations,
+    )?;
     Ok(ns_per_resume)
 }

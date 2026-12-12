@@ -94,7 +94,7 @@ impl Scheduler {
                 MachineState::Failed { .. } => workers.failed += 1,
             }
         }
-        let (selected, dispatches, dispatches_by_machine) = self.stats.snapshot();
+        let (selected, dispatches, steals, dispatches_by_machine) = self.stats.snapshot();
         let mut local_queue_locks = Vec::with_capacity(self.processors.len());
         for processor in self.processors.iter() {
             local_queue_locks.push(
@@ -115,6 +115,7 @@ impl Scheduler {
             },
             selected,
             dispatches,
+            steals,
             workers,
             dispatches_by_machine,
             local_queue_locks,

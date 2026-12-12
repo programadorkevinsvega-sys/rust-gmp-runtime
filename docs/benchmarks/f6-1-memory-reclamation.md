@@ -99,3 +99,35 @@ Routine/context objects, scheduler queues, completion handles, and allocator met
 Accordingly, the current evidence provides exact stack-allocator ownership accounting and exact OS mapping-class accounting, while the sub-heap split among Routine/context, Scheduler/queues, completion state, and allocator metadata remains **not separately attributable**. Closing that last sub-heap split requires owner-tagged live-allocation accounting (including deallocation and realloc ownership transfer), with no shared mutable references across workers; until then it remains an explicit limitation rather than an inferred estimate.
 
 The benchmark's `stack_allocator_component` record is emitted at each pre-/post-purge boundary. Its `before_purge` and `after_purge` fields are full allocator snapshots, so cache/pool/span/syscall counters can be reconciled with the process RSS/PSS/VMA deltas from the same cycle and exact commit.
+
+## Integrated VMA audit: commit `f47c0ff6088a00f1690608837a0a8b104b889ea3`
+
+The full three-cycle run completed in CI run [48409691831](https://github.com/programadorkevinsvega-sys/rust-gmp-runtime/actions/runs/48409691831). Its `stackful-memory-vma-audit` artifact contains raw per-VMA TSV inventories for every lifecycle phase in all three cycles, the host description, and the raw benchmark report. The TSV inventories were checked directly: the Waiting snapshots contain 2,000,055 / 2,000,054 / 2,000,054 VMAs in cycles 1 / 2 / 3. Each contains exactly 1,000,000 Go-inspired guard/inaccessible mappings and 1,000,000 usable-stack mappings; the remaining 55 / 54 / 54 VMAs are non-stack mappings.
+
+Environment: Linux x86_64, AMD EPYC 7763, 4 vCPUs, 16 GiB RAM. The workflow raised `vm.max_map_count` from 262,144 to 4,194,304 for the measurement and restored the original value afterward. At one million suspended routines the observed VMA count was 2,000,055 (47.685% of the configured limit).
+
+Each cycle created, suspended, resumed, and shut down one million real stackful routines using 16 KiB usable stacks and four workers. At the suspended point the allocator reported 1,000,000 active stacks, 20,480,000,000 reserved bytes and 16,384,000,000 accessible bytes. After shutdown, 64 free slots remained in one retained span; default trim retained it, and pressure trim released that one span. The VMA inventory then contained 47 mappings and no Go-inspired guard or usable-stack mappings.
+
+Observed process memory after `malloc_trim(0)`:
+
+| Measurement | Baseline | Cycle 1 | Cycle 2 | Cycle 3 |
+| --- | ---: | ---: | ---: | ---: |
+| RSS KiB | 2,164 | 19,640 | 19,648 | 19,664 |
+| PSS KiB | 693 | 17,919 | 17,927 | 17,943 |
+| Anonymous KiB | 136 | 17,100 | 17,108 | 17,124 |
+| VmSize KiB | 3,684 | 1,783,516 | 1,915,136 | 1,915,144 |
+
+The third-cycle RSS delta is 17,500 KiB, approximately 17.92 bytes per routine relative to the initial process snapshot. The PSS delta is 17,250 KiB, approximately 17.66 bytes per routine. These are process-level residuals, not exact retained bytes owned by each routine.
+
+The new per-VMA attribution resolves the earlier unexplained virtual-memory increase. VmSize rises by 131,620 KiB from cycle 1 to cycle 2, then only 8 KiB from cycle 2 to cycle 3. `mallinfo2` reports the glibc arena increasing from 1,546,383,360 bytes to 1,681,162,240 bytes in the same transition, then remaining effectively stable at 1,681,170,432 bytes. After `malloc_trim(0)`, the remaining libc heap/allocator VMA is about 1,641,240 KiB in size but only 16,948 KiB resident/PSS. The one-time VmSize increase is therefore attributed to the process libc heap/arena mapping, not retained Go-inspired stack mappings; the cycle-2-to-3 gate passes with RSS +16 KiB, PSS +16 KiB and VmSize +8 KiB.
+
+Before `malloc_trim(0)`, pressure-trimmed RSS remains approximately 1.51–1.64 GiB because most of that memory is still resident in the libc allocator heap. `malloc_trim(0)` reduces RSS to approximately 19.6 MiB and PSS to approximately 17.9 MiB. This call is a diagnostic benchmark phase, not a production shutdown policy. The remaining process heap reservation is reported separately from the Go-inspired stack allocator, whose stack VMAs are absent after pressure trim.
+
+The evidence now supports these distinct conclusions:
+
+- **Stack allocator reclamation:** complete; active leases and stack mappings reach zero after shutdown and pressure trim.
+- **VMA pressure:** measured directly; one million suspended routines use about 2.0 million VMAs on this host.
+- **Process RSS:** falls to about 19.6 MiB after explicit libc trim; this residual is process/runtime/allocator overhead, not live stacks.
+- **Virtual heap reservation:** one-time growth occurs between the first and second cycle and is attributed to the libc allocator heap; it does not continue accumulating between cycles 2 and 3.
+- **MADV policy:** unchanged; no advice operation is enabled on suspended stacks.
+

@@ -9,15 +9,15 @@ use rust_gmp_runtime::processor::ProcessorId;
 use rust_gmp_runtime::queue::WorkItem;
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
 use rust_gmp_runtime::scheduler::Scheduler;
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 const SAMPLE_COUNT: usize = 10;
 const TASK_COUNT: usize = 256;
 const WORKERS: usize = 4;
-const STACK_SIZE: usize = 32 * 1024;
+const STACK_SIZE: usize = 64 * 1024;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let stacks = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let stacks = StackBackend::go_inspired(StackConfig::new(STACK_SIZE)?)?;
     let scheduler = Scheduler::new(WORKERS, TASK_COUNT, TASK_COUNT, TASK_COUNT)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
     if processors.len() != WORKERS {
@@ -48,18 +48,20 @@ fn run_scenario(
     name: &str,
     distribution: &[usize; WORKERS],
     scheduler: &Scheduler,
-    stacks: &StackManager,
+    stacks: &StackBackend,
     processors: &[ProcessorId],
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = Vec::with_capacity(SAMPLE_COUNT);
     let mut total_steals = 0_u64;
+    let mut total_steal_attempts = 0_u64;
+    let mut total_steal_failures = 0_u64;
     for sample in 0..SAMPLE_COUNT {
         let before = scheduler.metrics_snapshot()?;
         let executed = Arc::new(AtomicUsize::new(0));
         let mut completions = Vec::with_capacity(TASK_COUNT);
         for (processor_index, count) in distribution.iter().copied().enumerate() {
             for _ in 0..count {
-                let routine = Routine::new(stacks, RoutineMetadata::new())?;
+                let routine = Routine::new_production(stacks, RoutineMetadata::new())?;
                 routine.publish()?;
                 let counter = Arc::clone(&executed);
                 let mut item = WorkItem::new(routine, move || {
@@ -96,6 +98,15 @@ fn run_scenario(
             .dispatches
             .failed
             .saturating_sub(before.dispatches.failed);
+        let steal_attempted = after
+            .steals
+            .attempted
+            .saturating_sub(before.steals.attempted);
+        let steal_successful = after
+            .steals
+            .successful
+            .saturating_sub(before.steals.successful);
+        let steal_failed = after.steals.failed.saturating_sub(before.steals.failed);
         let observed = executed.load(Ordering::Relaxed);
         let dispatches_by_worker = after
             .dispatches_by_machine
@@ -115,6 +126,8 @@ fn run_scenario(
             || attempted != TASK_COUNT as u64
             || failed != 0
             || observed != TASK_COUNT
+            || steal_attempted != steal_successful + steal_failed
+            || steals != steal_successful
         {
             return Err(format!(
                 "{name} sample {sample}: dispatched={dispatched}, attempted={attempted}, completed={completed}, failed={failed}, executed={observed}"
@@ -122,27 +135,44 @@ fn run_scenario(
             .into());
         }
         total_steals = total_steals.saturating_add(steals);
+        total_steal_attempts = total_steal_attempts.saturating_add(steal_attempted);
+        total_steal_failures = total_steal_failures.saturating_add(steal_failed);
         elapsed.push(duration);
         println!(
-            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
+            "work_stealing scenario={name} sample={sample} elapsed_ns={} ns_per_task={} steals={} steal_attempted={} steal_successful={} steal_failed={} tasks_per_second={:.2} completed={} executed={} dispatches_by_worker={dispatches_by_worker:?} migrated_dispatches={migrated_dispatches}",
             duration.as_nanos(),
             duration.as_nanos() / TASK_COUNT as u128,
             steals,
+            steal_attempted,
+            steal_successful,
+            steal_failed,
             TASK_COUNT as f64 / duration.as_secs_f64(),
             completed,
             observed
         );
     }
-    report(name, &mut elapsed, total_steals);
+    report(
+        name,
+        &mut elapsed,
+        total_steals,
+        total_steal_attempts,
+        total_steal_failures,
+    );
     Ok(())
 }
 
-fn report(name: &str, samples: &mut [Duration], steals: u64) {
+fn report(
+    name: &str,
+    samples: &mut [Duration],
+    steals: u64,
+    steal_attempts: u64,
+    steal_failures: u64,
+) {
     samples.sort_unstable();
     let p95_index = (samples.len() * 95).div_ceil(100).saturating_sub(1);
     let median = samples[samples.len() / 2].as_nanos();
     println!(
-        "work_stealing summary scenario={name} samples={} median_ns={median} p95_ns={} max_observed_ns={} total_steals={steals}",
+        "work_stealing summary scenario={name} samples={} median_ns={median} p95_ns={} max_observed_ns={} total_steals={steals} total_steal_attempts={steal_attempts} total_steal_failures={steal_failures}",
         samples.len(),
         samples[p95_index].as_nanos(),
         samples[samples.len() - 1].as_nanos()

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::manager::Inner;
 use super::metrics::AtomicMetrics;
+use super::slot::LOCAL_FREE;
 use super::slot::SlotToken;
-use super::span::local_free_state;
 
 /// Exclusive local cache owned by the Go-inspired backend for one worker thread.
 pub struct ProcessorStackCache {
@@ -105,7 +105,7 @@ impl ProcessorStackCache {
             })?;
         self.inner
             .pool
-            .return_global(&mut self.slots, local_free_state(), &self.inner.metrics)?;
+            .return_global(&mut self.slots, LOCAL_FREE, &self.inner.metrics)?;
         super::metrics::AtomicMetrics::subtract(&self.inner.metrics.local_free_slots, count)?;
         super::metrics::AtomicMetrics::add(&self.inner.metrics.cache_releases, count)?;
         usize::try_from(count).map_err(|source| StackError::IntegerConversion {
@@ -158,11 +158,11 @@ impl ProcessorStackCache {
         if let Err(original) = AtomicMetrics::add(&metrics.local_free_slots, 1) {
             return Err(rollback_accept(self, original, true, false));
         }
-        if let Err(original) = token_ref.span.set_free_state(
-            token_ref.index,
-            super::span::live_state(),
-            local_free_state(),
-        ) {
+        if let Err(original) =
+            token_ref
+                .span
+                .set_free_state(token_ref.index, super::slot::LIVE, LOCAL_FREE)
+        {
             return Err(rollback_accept(self, original, true, true));
         }
         self.slots.push(token_ref.clone());
