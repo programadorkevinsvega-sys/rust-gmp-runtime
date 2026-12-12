@@ -3,8 +3,8 @@ use crate::stack::{
     GoInspiredOptions, GoInspiredStack, GoInspiredStackManager, StackConfig, StackError,
     VmaSnapshot,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::fs;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -174,7 +174,7 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn std::error::Error>> {
         parsed_maps,
     );
     vma_report("high_vma_read_maps", VMA_COMPONENT_SAMPLES, || {
-        let _ = fs::read_to_string("/proc/self/maps")?;
+        std::hint::black_box(fs::read_to_string("/proc/self/maps")?);
         Ok(())
     })?;
     vma_report("high_vma_parse_snapshot", VMA_COMPONENT_SAMPLES, || {
