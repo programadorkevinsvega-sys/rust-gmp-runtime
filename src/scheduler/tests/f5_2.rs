@@ -121,12 +121,16 @@ fn concurrent_duplicate_routine_entries_execute_exactly_once() -> Result<(), Box
     // Two independent producers race to publish the same Routine. The runtime
     // must claim it exclusively and execute at most one payload.
     barrier.wait();
-    assert!(first_thread.join().map_err(|payload| {
-        format!("first producer panicked: {}", panic_message(payload))
-    })?);
-    assert!(second_thread.join().map_err(|payload| {
-        format!("second producer panicked: {}", panic_message(payload))
-    })?);
+    assert!(
+        first_thread.join().map_err(|payload| {
+            format!("first producer panicked: {}", panic_message(payload))
+        })?
+    );
+    assert!(
+        second_thread.join().map_err(|payload| {
+            format!("second producer panicked: {}", panic_message(payload))
+        })?
+    );
 
     let outcomes = [first_completion.join(), second_completion.join()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
@@ -172,7 +176,11 @@ fn rotating_queue_sources_prevent_global_work_starvation() -> Result<(), Box<dyn
     let mut global = WorkItem::new(published(&stacks)?, move || {
         observed.fetch_add(1, Ordering::SeqCst);
     });
-    completions.push(global.take_completion_handle().ok_or("completion missing")?);
+    completions.push(
+        global
+            .take_completion_handle()
+            .ok_or("completion missing")?,
+    );
     scheduler.publish(global)?;
 
     for completion in completions {
