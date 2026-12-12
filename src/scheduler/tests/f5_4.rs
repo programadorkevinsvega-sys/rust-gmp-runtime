@@ -8,7 +8,7 @@ use crate::scheduler::Scheduler;
 use crate::stack::{StackBackend, StackConfig};
 
 /// Exercises a deterministic sequential reference model with a reproducible
-/// admission/dispatch trace across all four Scheduler selection sources.
+/// admission trace across the connected Injector and global publication paths.
 #[test]
 fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), Box<dyn Error>> {
     const SEED: u64 = 0x5eed_f504_cafe_babe;
@@ -25,9 +25,8 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     let mut pending = 0usize;
     let mut dispatched = 0usize;
 
-    // Seed the local queue on P0 with two items. The first dispatch takes
-    // one locally; after injection and global dispatches, the fourth selection
-    // starts at P3 and must steal the remaining item from P0.
+    // Seed worker-owned ingress on P0 with two items. Workers may drain
+    // another shard or steal after publication; no Processor-local queue is read.
     for _ in 0..2 {
         enqueue_model_item(
             &scheduler,
@@ -119,7 +118,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
     assert_eq!(snapshot.dispatches.attempted, TOTAL_OPERATIONS as u64);
     assert_eq!(snapshot.dispatches.completed, TOTAL_OPERATIONS as u64);
     assert_eq!(snapshot.dispatches.failed, 0);
-    assert!(snapshot.selected.local > 0);
+    assert_eq!(snapshot.selected.local, 0);
     assert!(snapshot.selected.injection > 0);
     assert!(snapshot.selected.global > 0);
     assert_eq!(snapshot.selected.stealing, snapshot.steals.successful);
