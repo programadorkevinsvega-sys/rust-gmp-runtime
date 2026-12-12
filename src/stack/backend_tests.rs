@@ -120,14 +120,12 @@ fn production_factory_selects_only_go_inspired() -> Result<(), Box<dyn Error>>
 #[test]
 fn routine_creation_uses_shared_go_inspired_backend()
 -> Result<(), Box<dyn Error>> {
-    let manager = crate::stack::StackManager::new(StackConfig::new(32 * 1024)?)?;
-    let manager_clone = manager.clone();
-    let first = Routine::new(&manager, RoutineMetadata::new())?;
+    let production = StackBackend::production(StackConfig::new(32 * 1024)?)?;
+    let first = Routine::new_production(&production, RoutineMetadata::new())?;
     drop(first);
-    let second = Routine::new(&manager_clone, RoutineMetadata::new())?;
+    let second = Routine::new_production(&production, RoutineMetadata::new())?;
     drop(second);
 
-    let production = manager.production_backend()?;
     let metrics = metrics(&production)?;
     assert_eq!(metrics.allocations, 2);
     assert_eq!(metrics.releases, 2);
