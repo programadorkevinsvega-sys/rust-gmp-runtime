@@ -122,19 +122,51 @@ fn shutdown_cancels_pending_items_from_every_queue() -> Result<(), Box<dyn Error
 
 #[test]
 fn dropping_scheduler_cancels_pending_work() -> Result<(), Box<dyn Error>> {
+    use std::sync::mpsc;
+
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let scheduler = super::super::super::Scheduler::new(1, 2, 2, 2)?;
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let task_entered = Arc::clone(&entered);
+    let task_release = Arc::clone(&release);
+    let blocker = WorkItem::new(published(&stacks)?, move || {
+        task_entered.wait();
+        task_release.wait();
+    });
+    scheduler.submit(blocker)?;
+    entered.wait();
+
     let routine = published(&stacks)?;
     let mut item = WorkItem::new(routine.clone(), || {});
     let completion = item.take_completion_handle().ok_or("completion missing")?;
     scheduler.submit(item)?;
 
-    drop(scheduler);
+    let (drop_started_tx, drop_started_rx) = mpsc::channel();
+    let dropper = std::thread::spawn(move || {
+        let _ = drop_started_tx.send(());
+        drop(scheduler);
+    });
+    drop_started_rx.recv_timeout(std::time::Duration::from_secs(5))?;
 
-    assert!(matches!(
-        completion.join(),
-        Err(crate::queue::WorkItemError::Cancelled(_))
-    ));
+    let (completion_tx, completion_rx) = mpsc::channel();
+    let joiner = std::thread::spawn(move || {
+        let _ = completion_tx.send(completion.join());
+    });
+    let cancelled = matches!(
+        completion_rx.recv_timeout(std::time::Duration::from_secs(5)),
+        Ok(Err(crate::queue::WorkItemError::Cancelled(_)))
+    );
+    // Always release the in-flight item before returning so a failing assertion
+    // cannot strand a worker thread in the test process.
+    release.wait();
+    dropper
+        .join()
+        .map_err(|payload| format!("scheduler drop panicked: {}", super::panic_message(payload)))?;
+    joiner
+        .join()
+        .map_err(|payload| format!("completion joiner panicked: {}", super::panic_message(payload)))?;
+    assert!(cancelled, "dropping Scheduler must cancel pending work");
     assert_eq!(routine.state()?, crate::routine::RoutineState::Dead);
     Ok(())
 }

@@ -1,80 +1,79 @@
 use std::error::Error;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use crate::processor::ProcessorId;
 use crate::queue::{WorkItem, WorkItemCompletionHandle};
 use crate::scheduler::Scheduler;
 use crate::stack::{StackBackend, StackConfig};
 
-/// Exercises a deterministic sequential reference model with a reproducible
-/// admission trace across the connected Injector and global publication paths.
+/// Exercises a deterministic sequential admission model while all workers are
+/// held in-flight. Workers then autonomously drain the admitted work.
 #[test]
 fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), Box<dyn Error>> {
     const SEED: u64 = 0x5eed_f504_cafe_babe;
     const RANDOM_OPERATIONS: usize = 252;
     const TOTAL_OPERATIONS: usize = RANDOM_OPERATIONS + 4;
+    const WORKERS: usize = 4;
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
-    let scheduler = Scheduler::new(4, TOTAL_OPERATIONS, TOTAL_OPERATIONS, TOTAL_OPERATIONS)?;
+    let scheduler = Scheduler::new(WORKERS, TOTAL_OPERATIONS, TOTAL_OPERATIONS, TOTAL_OPERATIONS)?;
     let processors = scheduler.processor_ids().collect::<Vec<_>>();
-    assert_eq!(processors.len(), 4);
+    assert_eq!(processors.len(), WORKERS);
+
+    // Block every worker in a known in-flight item. This keeps queue depths
+    // stable while applying the deterministic admission trace without a pump.
+    let release = Arc::new(AtomicBool::new(false));
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let mut blocker_completions = Vec::with_capacity(WORKERS);
+    for _ in 0..WORKERS {
+        let release_worker = Arc::clone(&release);
+        let entered_worker = entered_tx.clone();
+        let mut blocker = WorkItem::new(super::published(&stacks)?, move || {
+            let _ = entered_worker.send(());
+            while !release_worker.load(Ordering::Acquire) {
+                std::thread::yield_now();
+            }
+        });
+        blocker_completions.push(
+            blocker
+                .take_completion_handle()
+                .ok_or("worker blocker completion missing")?,
+        );
+        scheduler.submit(blocker)?;
+    }
+    drop(entered_tx);
+    for _ in 0..WORKERS {
+        if entered_rx.recv_timeout(Duration::from_secs(5)).is_err() {
+            release.store(true, Ordering::Release);
+            return Err("not all workers entered the deterministic queue hold".into());
+        }
+    }
+    assert_eq!(scheduler.queued_len()?, 0);
 
     let mut executions = Vec::with_capacity(TOTAL_OPERATIONS);
     let mut completions = Vec::with_capacity(TOTAL_OPERATIONS);
-    let mut pending = 0usize;
-    let mut dispatched = 0usize;
+    let mut state = SEED;
 
-    // Seed worker-owned ingress on P0 with two items. Workers may drain
-    // another shard or steal after publication; no Processor-local queue is read.
-    for _ in 0..2 {
+    for source in [0usize, 0, 1, 2] {
         enqueue_model_item(
             &scheduler,
             &stacks,
-            0,
+            source,
             processors[0],
             &mut executions,
             &mut completions,
         )?;
-        pending += 1;
+        assert_eq!(scheduler.queued_len()?, completions.len());
     }
-    assert_eq!(scheduler.queued_len()?, pending);
-    model_dispatch(&scheduler, &mut pending, &mut dispatched)?;
 
-    enqueue_model_item(
-        &scheduler,
-        &stacks,
-        1,
-        processors[0],
-        &mut executions,
-        &mut completions,
-    )?;
-    pending += 1;
-    model_dispatch(&scheduler, &mut pending, &mut dispatched)?;
-
-    enqueue_model_item(
-        &scheduler,
-        &stacks,
-        2,
-        processors[0],
-        &mut executions,
-        &mut completions,
-    )?;
-    pending += 1;
-    model_dispatch(&scheduler, &mut pending, &mut dispatched)?;
-
-    let mut state = SEED;
     for operation in 0..RANDOM_OPERATIONS {
         state = state
             .wrapping_mul(6_364_136_223_846_793_005)
             .wrapping_add(1_442_695_040_888_963_407);
         let source = ((state >> 32) & 3) as usize;
-        let local_index = dispatched % processors.len();
-        let target = if source == 3 {
-            processors[(local_index + 1) % processors.len()]
-        } else {
-            processors[local_index]
-        };
+        let target = processors[operation % processors.len()];
 
         enqueue_model_item(
             &scheduler,
@@ -84,22 +83,23 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
             &mut executions,
             &mut completions,
         )?;
-        pending += 1;
         assert_eq!(
             scheduler.queued_len()?,
-            pending,
+            completions.len(),
             "model queue depth diverged after admission {operation} (seed {SEED:#x})"
         );
-
-        if state & 3 == 0 || operation % 3 == 2 {
-            model_dispatch(&scheduler, &mut pending, &mut dispatched)?;
-        }
     }
+    assert_eq!(completions.len(), TOTAL_OPERATIONS);
+    assert_eq!(scheduler.queued_len()?, TOTAL_OPERATIONS);
 
-    while pending > 0 {
-        model_dispatch(&scheduler, &mut pending, &mut dispatched)?;
+    // Releasing the blockers allows the worker-owned runqueues and global
+    // admission source to execute the complete trace autonomously.
+    release.store(true, Ordering::Release);
+    for completion in blocker_completions {
+        completion
+            .join()
+            .map_err(|error| format!("worker blocker failed: {error}"))?;
     }
-
     for (index, completion) in completions.into_iter().enumerate() {
         completion
             .join()
@@ -115,8 +115,14 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
 
     let snapshot = scheduler.metrics_snapshot()?;
     assert_eq!(snapshot.queues.total, 0);
-    assert_eq!(snapshot.dispatches.attempted, TOTAL_OPERATIONS as u64);
-    assert_eq!(snapshot.dispatches.completed, TOTAL_OPERATIONS as u64);
+    assert_eq!(
+        snapshot.dispatches.attempted,
+        (TOTAL_OPERATIONS + WORKERS) as u64
+    );
+    assert_eq!(
+        snapshot.dispatches.completed,
+        (TOTAL_OPERATIONS + WORKERS) as u64
+    );
     assert_eq!(snapshot.dispatches.failed, 0);
     assert_eq!(snapshot.selected.local, 0);
     assert!(snapshot.selected.injection > 0);
@@ -127,7 +133,7 @@ fn seeded_sequential_model_preserves_every_routine_exactly_once() -> Result<(), 
             + snapshot.selected.injection
             + snapshot.selected.global
             + snapshot.selected.continuations,
-        TOTAL_OPERATIONS as u64
+        (TOTAL_OPERATIONS + WORKERS) as u64
     );
     scheduler.shutdown()?;
     Ok(())
@@ -157,27 +163,7 @@ fn enqueue_model_item(
         0 | 3 => scheduler.enqueue_local(processor, item)?,
         1 => scheduler.submit(item)?,
         2 => scheduler.publish(item)?,
-        4.. => return Err("invalid deterministic source".into()),
+        _ => return Err("invalid deterministic source".into()),
     }
-    Ok(())
-}
-
-fn model_dispatch(
-    scheduler: &Scheduler,
-    pending: &mut usize,
-    dispatched: &mut usize,
-) -> Result<(), Box<dyn Error>> {
-    if *pending == 0 {
-        if scheduler.dispatch_one()? {
-            return Err("Scheduler dispatched work absent from the reference model".into());
-        }
-    } else {
-        if !scheduler.dispatch_one()? {
-            return Err("Scheduler lost work present in the reference model".into());
-        }
-        *pending -= 1;
-        *dispatched += 1;
-    }
-    assert_eq!(scheduler.queued_len()?, *pending);
     Ok(())
 }
