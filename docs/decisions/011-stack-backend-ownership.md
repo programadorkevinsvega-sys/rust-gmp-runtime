@@ -51,7 +51,7 @@ backends.
 
 ## Production default
 
-Go-inspired is the production stack backend. `Routine::new(&StackManager, ...)` lazily initializes and reuses a Go-inspired manager shared by clones of the supplied `StackManager`. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. Fixed Stack remains available only through explicit `StackBackend::fixed(...)` selection with `Routine::new_with_backend(...)`. Neither implementation is deleted, rewritten, or routed through the other's allocator.
+Go-inspired is the production stack backend. `Routine::new(&StackManager, ...)` lazily initializes and reuses a Go-inspired manager shared by clones of the supplied `StackManager`. Applications that already own a long-lived backend can use `Routine::new_production(&StackBackend, ...)`. Fixed Stack remains available only as a standalone `StackManager` allocator for its native tests and allocator-only benchmarks. `Routine::new_with_backend()` rejects it with `RoutineError::UnsupportedStackBackend` before allocation. Go-inspired is the only backend allowed to create runtime routines. Neither allocator implementation is deleted, rewritten, or routed through the other's allocator.
 
 ## Consequences
 
