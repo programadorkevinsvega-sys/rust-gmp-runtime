@@ -71,7 +71,11 @@ pub(super) fn take_next_task(
     )? {
         return Ok(Some(task));
     }
-    if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty() {
+    if !state.stopping
+        && work_source.is_some()
+        && state.retry_steal
+        && !local.is_stealable_empty()
+    {
         return Ok(None);
     }
     let injector_quota = if state.stopping {
@@ -99,7 +103,11 @@ pub(super) fn take_next_task(
             )? {
                 return Ok(Some(task));
             }
-            if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty() {
+            if !state.stopping
+        && work_source.is_some()
+        && state.retry_steal
+        && !local.is_stealable_empty()
+    {
                 return Ok(None);
             }
         }
@@ -121,16 +129,20 @@ pub(super) fn take_next_task(
             if filled > 0 {
                 control.record_runqueue_depth(local.depth());
                 if let Some(task) = pop_owner_and_offer(
-                    state,
-                    local,
-                    control,
-                    wake_signals,
-                    !state.stopping,
-                    work_source.is_some() && !state.stopping,
-                )? {
+        state,
+        local,
+        control,
+        wake_signals,
+        !state.stopping,
+        work_source.is_some() && !state.stopping,
+    )? {
                     return Ok(Some(task));
                 }
-                if !state.stopping && work_source.is_some() && state.retry_steal && !local.is_stealable_empty() {
+                if !state.stopping
+        && work_source.is_some()
+        && state.retry_steal
+        && !local.is_stealable_empty()
+    {
                     return Ok(None);
                 }
             }
