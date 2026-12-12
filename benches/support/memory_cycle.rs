@@ -7,6 +7,7 @@ use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend};
 
 use super::memory_watchdog::run_dispatch_with_watchdog;
+use super::WORKERS;
 use super::{process_memory, stack_idle, vma_snapshot};
 
 pub(super) fn run_cycle(
