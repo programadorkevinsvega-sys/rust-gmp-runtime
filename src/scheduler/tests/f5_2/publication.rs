@@ -109,7 +109,10 @@ fn worker_ingress_overflow_returns_the_original_runnable_item() -> Result<(), Bo
             if message.contains("worker ingress capacity is exhausted")
     ));
     let returned = rejection.into_item();
-    assert_eq!(returned.routine().state()?, crate::routine::RoutineState::Runnable);
+    assert_eq!(
+        returned.routine().state()?,
+        crate::routine::RoutineState::Runnable
+    );
 
     release.wait();
     assert!(blocker_completion.join().is_ok());
@@ -120,7 +123,8 @@ fn worker_ingress_overflow_returns_the_original_runnable_item() -> Result<(), Bo
 }
 
 #[test]
-fn workers_dispatch_concurrently_up_to_machine_capacity_without_a_pump() -> Result<(), Box<dyn Error>> {
+fn workers_dispatch_concurrently_up_to_machine_capacity_without_a_pump()
+-> Result<(), Box<dyn Error>> {
     use std::sync::Barrier;
 
     let stacks = StackBackend::production(StackConfig::new(32 * 1024)?)?;
