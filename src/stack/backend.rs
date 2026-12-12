@@ -22,11 +22,19 @@ pub enum StackBackend {
 
 impl StackBackend {
     /// Creates a Go-inspired backend with its default span/cache options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the platform or stack configuration is unsupported.
     pub fn go_inspired(config: StackConfig) -> Result<Self, StackError> {
         Ok(Self::GoInspired(GoInspiredStackManager::new(config)?))
     }
 
     /// Creates a Go-inspired backend with explicit span/cache options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the platform, stack configuration, or allocator layout is invalid.
     pub fn go_inspired_with_options(
         config: StackConfig,
         options: GoInspiredOptions,
@@ -37,6 +45,10 @@ impl StackBackend {
     }
 
     /// Flushes this backend's cache on the current native thread.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if returning cached slots to the global pool fails.
     pub fn flush_current_thread_cache(&self) -> Result<usize, StackError> {
         match self {
             Self::GoInspired(manager) => flush_current_thread_cache(manager),
