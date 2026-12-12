@@ -409,6 +409,24 @@
       ],
       "classification": "intentional-legacy-removal",
       "reason": "These files implemented the benchmark-only Block/Arena comparator. The retained benchmark compares only supported Fixed and Go-inspired backends."
+    },
+    {
+      "source": "src/processor/local_queue.rs",
+      "targets": [
+        "src/queue/local.rs",
+        "src/machine/worker/runqueue.rs"
+      ],
+      "classification": "architectural-migration",
+      "reason": "The Processor-owned queue wrapper was removed. Queue storage remains a reusable primitive; the native worker now owns its FIFO/stealable runqueue."
+    },
+    {
+      "source": "src/processor/processor/queue_ops.rs",
+      "targets": [
+        "src/machine/worker/runqueue.rs",
+        "src/machine/worker/work_source.rs"
+      ],
+      "classification": "architectural-migration",
+      "reason": "Queue selection and stealing were removed from Processor. WorkerRunQueue owns local/stealable operations and MachineWorkerWorkSource is the Scheduler-to-worker admission/lifecycle bridge."
     }
   ]
 }
