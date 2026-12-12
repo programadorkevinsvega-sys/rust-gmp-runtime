@@ -11,7 +11,6 @@ impl Routine {
     ///
     /// Clones of the supplied StackManager share one lazily initialized
     /// Go-inspired allocator, including its pools and worker-local caches.
-    /// Fixed Stack is not a runtime routine backend; it remains standalone for allocator benchmarks.
     ///
     /// # Errors
     ///
@@ -43,8 +42,6 @@ impl Routine {
 
     /// Allocates a routine using the Go-inspired production backend.
     ///
-    /// Fixed Stack is deliberately rejected at this boundary and remains
-    /// available only through its standalone allocator/benchmark APIs.
     ///
     /// # Errors
     ///
