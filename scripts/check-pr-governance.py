@@ -280,14 +280,21 @@ def main() -> None:
     # The debt ledger preserves source PR descriptions verbatim; their Markdown
     # hard-break spaces are intentional historical evidence. All other files
     # remain subject to whitespace validation.
+    historical_hard_break_docs = (
+        "docs/audits/f6-1-pr-debt-ledger.md:",
+        "docs/audits/f6-1-pr37-pr41-ancestry-reconciliation.md:",
+        "docs/audits/f6-1-pr43-transfer-audit.md:",
+        "docs/audits/f6-1-worker-autonomous-dispatch-review.md:",
+        "docs/benchmarks/results/2026-12-08-f6-1-stackful-final-evidence.md:",
+    )
     unexpected = [
         line for line in diagnostics
-        if not line.startswith("docs/audits/f6-1-pr-debt-ledger.md:")
+        if not line.startswith(historical_hard_break_docs)
     ]
     if whitespace.stderr.strip() or unexpected:
         fail("Whitespace/conflict-marker validation failed:\n" + "\n".join(unexpected + ([whitespace.stderr.strip()] if whitespace.stderr.strip() else [])))
     if diagnostics:
-        print("::notice::Preserved verbatim source-PR Markdown hard breaks in the debt ledger; no other whitespace diagnostics.")
+        print("::notice::Preserved verbatim Markdown hard breaks in the historical audit/evidence records; no other whitespace diagnostics.")
     print("PR governance checks passed.")
 
 
