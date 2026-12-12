@@ -106,7 +106,7 @@ impl WorkerRunQueue {
     }
 
     pub(super) fn offer_stealable(&mut self) -> usize {
-        self.offer_stealable_with_minimum(false)
+        self.offer_stealable_with_minimum(true)
     }
 
     pub(super) fn offer_stealable_with_minimum(&mut self, minimum_one: bool) -> usize {
