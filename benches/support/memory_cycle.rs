@@ -6,8 +6,8 @@ use rust_gmp_runtime::routine::{ExecutionPermit, Routine, RoutineMetadata, WaitR
 use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend};
 
-use super::memory_watchdog::run_dispatch_with_watchdog;
 use super::WORKERS;
+use super::memory_watchdog::run_dispatch_with_watchdog;
 use super::{process_memory, stack_idle, vma_snapshot};
 
 pub(super) fn run_cycle(
@@ -53,9 +53,7 @@ pub(super) fn run_cycle(
         "memory_audit progress cycle={cycle} stage=creation-complete created={count} creation_ns={creation_ns}"
     );
     let suspension_started = Instant::now();
-    eprintln!(
-        "memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}"
-    );
+    eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}");
     let suspended = run_dispatch_with_watchdog(&scheduler, count, "suspend")?;
     eprintln!(
         "memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}"
@@ -79,8 +77,7 @@ pub(super) fn run_cycle(
         return Err("active suspended routines have no Go-inspired span ranges".into());
     }
     let waiting_vmas = vma_snapshot::write_snapshot(&waiting_path, "waiting", &waiting_ranges)?;
-    if suspended != count || waiting != count || suspended_metrics.active_stacks != count as u64
-    {
+    if suspended != count || waiting != count || suspended_metrics.active_stacks != count as u64 {
         return Err(format!("cycle {cycle}: expected {count} Waiting; dispatches={suspended}, waiting={waiting}, active={}",suspended_metrics.active_stacks).into());
     }
     let resume_started = Instant::now();
@@ -93,9 +90,7 @@ pub(super) fn run_cycle(
     eprintln!(
         "memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}"
     );
-    eprintln!(
-        "memory_audit progress cycle={cycle} stage=completion-join-start routines={count}"
-    );
+    eprintln!("memory_audit progress cycle={cycle} stage=completion-join-start routines={count}");
     for c in completions {
         c.join()?;
     }
@@ -115,8 +110,7 @@ pub(super) fn run_cycle(
     let glibc_before = process_memory::allocator_stats(mem_before);
     let before_path = format!("{prefix}-before-purge-vmas.tsv");
     let before_ranges = manager.reserved_span_ranges()?;
-    let before_vmas =
-        vma_snapshot::write_snapshot(&before_path, "before_purge", &before_ranges)?;
+    let before_vmas = vma_snapshot::write_snapshot(&before_path, "before_purge", &before_ranges)?;
 
     let default_trim_started = Instant::now();
     let default_trimmed_spans = manager.trim()?;
@@ -161,10 +155,10 @@ pub(super) fn run_cycle(
     } else {
         "vma_cycle_comparison=baseline_unavailable".to_owned()
     };
-    let rss_growth = previous_post_purge
-        .and_then(|p| Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
-    let pss_growth = previous_post_purge
-        .and_then(|p| Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
+    let rss_growth =
+        previous_post_purge.and_then(|p| Some(mem_after_libc.rss_kib?.saturating_sub(p.rss_kib?)));
+    let pss_growth =
+        previous_post_purge.and_then(|p| Some(mem_after_libc.pss_kib?.saturating_sub(p.pss_kib?)));
     let vmsize_growth = previous_post_purge
         .and_then(|p| Some(mem_after_libc.virtual_kib?.saturating_sub(p.virtual_kib?)));
     previous_post_purge = Some(mem_after_libc);
