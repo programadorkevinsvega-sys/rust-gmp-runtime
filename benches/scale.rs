@@ -46,7 +46,10 @@ fn measure_count(
                     metrics.allocations,
                     metrics.allocation_failures,
                     metrics.reserved_virtual_bytes,
-                    metrics.vma_snapshot.as_ref().map(|snapshot| snapshot.current)
+                    metrics
+                        .vma_snapshot
+                        .as_ref()
+                        .map(|snapshot| snapshot.current)
                 );
                 return Ok(());
             }
