@@ -11,7 +11,6 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
-use std::thread::ThreadId;
 use std::time::Instant;
 
 const WORKERS: usize = 4;
@@ -19,6 +18,7 @@ const YIELDS: usize = 256;
 
 #[path = "support/migration_reporting.rs"]
 mod migration_reporting;
+use migration_reporting::ResumeSample;
 
 
 fn main() -> Result<(), Box<dyn Error>> {
