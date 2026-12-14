@@ -20,7 +20,6 @@ const YIELDS: usize = 256;
 mod migration_reporting;
 use migration_reporting::ResumeSample;
 
-
 fn main() -> Result<(), Box<dyn Error>> {
     let backend = StackBackend::go_inspired(StackConfig::new(64 * 1024)?)?;
     let scheduler = Scheduler::new(WORKERS, 64, 64, 64)?;
