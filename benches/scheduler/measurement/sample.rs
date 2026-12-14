@@ -34,7 +34,9 @@ pub(super) fn measure_batch(
     // the bounded observation window. Completion handles, followed by the
     // cumulative metrics delta below, are the authoritative sample boundary.
     let dispatch = dispatch_started.elapsed();
-    eprintln!("scheduler sample completion_barrier tasks={task_count} observation_count={observed_dispatches}");
+    eprintln!(
+        "scheduler sample completion_barrier tasks={task_count} observation_count={observed_dispatches}"
+    );
     let end_to_end = started.elapsed();
     verify_execution_count(&prepared.executions, task_count)?;
 
