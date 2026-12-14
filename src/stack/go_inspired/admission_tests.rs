@@ -408,7 +408,9 @@ fn report_contended_vma_mutex() -> Result<(), Box<dyn std::error::Error>> {
         match worker.join() {
             Ok(Ok(())) => {}
             Ok(Err(error)) => return Err(error.into()),
-            Err(_) => return Err("Go-inspired VMA mutex benchmark worker panicked".into()),
+            Err(error) => {
+                return Err(format!("Go-inspired VMA mutex benchmark worker panicked: {error:?}").into());
+            }
         }
     }
     let elapsed = started.elapsed();
