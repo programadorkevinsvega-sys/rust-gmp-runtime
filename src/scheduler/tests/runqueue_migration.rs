@@ -8,7 +8,7 @@ fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
     use std::sync::{Arc, Mutex};
 
     let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
-    let scheduler = super::Scheduler::new(2, 8, 8, 8)?;
+    let scheduler = crate::scheduler::Scheduler::new(2, 8, 8, 8)?;
     let routine = published(&stacks)?;
     let executions = Arc::new(AtomicUsize::new(0));
     let observed = Arc::clone(&executions);
