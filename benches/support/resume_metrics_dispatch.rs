@@ -84,11 +84,7 @@ pub(super) fn run_dispatches(
             let dispatch_started = Instant::now();
 
             RESUME_GATE.store(resume_index + 2, Ordering::Release);
-            wait_for_counter(
-                &ROUTINES_RESUMED,
-                resume_index + 1,
-                "saved-context resume",
-            )?;
+            wait_for_counter(&ROUTINES_RESUMED, resume_index + 1, "saved-context resume")?;
             let terminal = resume_index + 1 == total_resumes;
             if terminal {
                 wait_for_counter(&ROUTINES_COMPLETED, routines, "terminal routine completion")?;
