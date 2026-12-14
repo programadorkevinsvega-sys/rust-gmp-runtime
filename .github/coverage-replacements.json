@@ -40,7 +40,9 @@
     {
       "source": "tests/vma_tests.rs",
       "targets": [
-        "src/stack/go_inspired/admission_tests.rs",
+        "src/stack/go_inspired/admission_tests/high_vma.rs",
+        "src/stack/go_inspired/admission_tests/components.rs",
+        "src/stack/go_inspired/admission_tests/synchronization.rs",
         "src/stack/go_inspired/snapshot_tests.rs"
       ],
       "classification": "replaced",
@@ -50,7 +52,8 @@
       "source": "src/stack/allocator_tests.rs",
       "targets": [
         "src/stack/go_inspired/tests/recovery_tests.rs",
-        "src/stack/go_inspired/admission_tests.rs"
+        "src/stack/go_inspired/admission_tests/synchronization.rs",
+        "src/stack/go_inspired/admission_tests/components.rs"
       ],
       "classification": "replaced",
       "reason": "Go-inspired tests exercise protection failure quarantine, accounting rollback, cleanup recovery, and admission behavior."
@@ -59,7 +62,8 @@
       "source": "src/stack/allocator/two_phase_tests.rs",
       "targets": [
         "src/stack/go_inspired/tests/recovery_tests.rs",
-        "src/stack/go_inspired/admission_tests.rs"
+        "src/stack/go_inspired/admission_tests/synchronization.rs",
+        "src/stack/go_inspired/admission_tests/components.rs"
       ],
       "classification": "replaced",
       "reason": "The Fixed two-phase allocator is retired; Go-inspired slot/span failure and VMA admission recovery are the production contracts."
@@ -67,7 +71,7 @@
     {
       "source": "src/stack/diagnostics_tests.rs",
       "targets": [
-        "src/stack/go_inspired/admission_tests.rs"
+        "src/stack/go_inspired/admission_tests/synchronization.rs"
       ],
       "classification": "replaced",
       "reason": "Go-inspired admission tests cover coalesced refresh, concurrent waiters, and refresh recovery."
@@ -83,7 +87,7 @@
     {
       "source": "src/stack/diagnostics_snapshot_tests.rs",
       "targets": [
-        "src/stack/go_inspired/admission_tests.rs",
+        "src/stack/go_inspired/admission_tests/synchronization.rs",
         "src/stack/go_inspired/snapshot_tests.rs"
       ],
       "classification": "replaced",
@@ -100,7 +104,7 @@
     {
       "source": "src/stack/performance_scale_tests.rs",
       "targets": [
-        "src/stack/go_inspired/admission_tests.rs"
+        "src/stack/go_inspired/admission_tests/high_vma.rs"
       ],
       "classification": "replaced",
       "reason": "The 400k base / 100k sample / 10-repeat high-VMA matrix is ported to Go-inspired admission and executed explicitly by the Go-inspired high-VMA CI job."
@@ -108,7 +112,7 @@
     {
       "source": "src/stack/performance_tests.rs",
       "targets": [
-        "src/stack/go_inspired/admission_tests.rs"
+        "src/stack/go_inspired/admission_tests/components.rs"
       ],
       "classification": "replaced",
       "reason": "VMA component costs are measured by Go-inspired admission tests and executed explicitly by the Go-inspired high-VMA CI job."
