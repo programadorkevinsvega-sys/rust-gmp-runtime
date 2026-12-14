@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::processor::ProcessorPool;
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackBackend};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::super::new_routine;
 use super::claimed::dispatch_claimed;
