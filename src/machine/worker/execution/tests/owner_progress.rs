@@ -3,11 +3,11 @@ use super::*;
 #[test]
 fn owner_executes_single_ingress_item_when_peer_has_no_work()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let controls = crate::machine::worker::Worker::create_controls(2);
     let (channels, signals) = crate::machine::worker::Worker::create_wake_channels(&controls);
     let injectors = WorkerInjector::for_workers(2);
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     injectors[1].push(WorkItem::without_payload(routine));
@@ -103,8 +103,8 @@ impl MachineWorkerWorkSource for SingleContinuationSource {
 #[test]
 fn owner_keeps_a_continuation_visible_across_peer_steal_rounds()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     let source = SingleContinuationSource {
