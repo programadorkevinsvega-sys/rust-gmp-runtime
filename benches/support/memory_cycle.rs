@@ -75,9 +75,9 @@ pub(super) fn run_cycle(
     let suspended_metrics = manager.metrics()?;
     let suspended_dispatch_snapshot = scheduler.metrics_snapshot()?;
     let suspended = suspended_dispatch_snapshot
-        .dispatches
-        .completed
-        .saturating_sub(dispatches_before_creation.dispatches.completed)
+        .workers
+        .completed_dispatches
+        .saturating_sub(dispatches_before_creation.workers.completed_dispatches)
         as usize;
     let suspended_mem = process_memory::snapshot();
     let prefix = format!("f6-memory-cycle-{cycle}");
@@ -108,9 +108,10 @@ pub(super) fn run_cycle(
     eprintln!("memory_audit progress cycle={cycle} stage=completion-join-complete");
     let resume_dispatches_after = scheduler.metrics_snapshot()?;
     let resumed = resume_dispatches_after
-        .dispatches
-        .completed
-        .saturating_sub(resume_dispatches_before.dispatches.completed) as usize;
+        .workers
+        .completed_dispatches
+        .saturating_sub(resume_dispatches_before.workers.completed_dispatches)
+        as usize;
     drop(routines);
     let resume_ns = resume_started.elapsed().as_nanos();
     stack_idle::wait_for_no_active_stacks(manager, "memory audit")?;
