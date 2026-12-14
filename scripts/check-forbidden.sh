@@ -45,6 +45,9 @@ fi
 
 if (( ${#files_to_check[@]} > 0 )); then
   while IFS= read -r -d '' file; do
+    # git diff --name-only also lists deleted paths; only inspect files that
+    # still exist in the candidate checkout.
+    [[ -f "$file" ]] || continue
     lines="$(wc -l < "$file")"
     if (( lines > 200 )); then
       printf 'PROHIBIDO: %s tiene %s líneas; el máximo es 200\n' "$file" "$lines" >&2
