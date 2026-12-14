@@ -7,7 +7,7 @@ use crate::machine::{MachineState, RoutineJoinHandle};
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineCompletion, RoutineMetadata, RoutineState};
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackBackend};
+use crate::stack::{StackBackend, StackConfig};
 
 #[test]
 fn concurrent_dispatch_is_exactly_once_at_required_scales() -> Result<(), Box<dyn Error>> {
