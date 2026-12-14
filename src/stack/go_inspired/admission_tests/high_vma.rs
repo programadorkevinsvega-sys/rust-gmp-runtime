@@ -3,6 +3,10 @@ use std::time::Instant;
 
 use crate::stack::{GoInspiredOptions, GoInspiredStackManager, StackConfig};
 
+const HIGH_VMA_BASE_STACKS: usize = 400_000;
+const HIGH_VMA_SAMPLE_STACKS: usize = 100_000;
+const HIGH_VMA_SAMPLES: usize = 10;
+
 use super::support::allocate_go_inspired;
 
 #[test]
