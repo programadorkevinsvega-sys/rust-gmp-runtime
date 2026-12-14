@@ -16,6 +16,7 @@ pub(super) fn finish_cycle(
     previous_vma_path: &mut Option<String>,
     prefix: &str,
     waiting_vmas: &str,
+    suspended_mem: process_memory::ProcessMemory,
     waiting: usize,
     resumed: usize,
     creation_ns: u128,
