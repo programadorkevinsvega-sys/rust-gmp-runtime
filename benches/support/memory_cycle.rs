@@ -12,7 +12,7 @@ use super::memory_watchdog::run_dispatch_with_watchdog;
 mod memory_cycle_validation;
 #[path = "memory_cycle_cleanup.rs"]
 mod memory_cycle_cleanup;
-use super::{process_memory, stack_idle, vma_snapshot};
+use super::{process_memory, stack_idle};
 
 pub(super) fn run_cycle(
     cycle: usize,
@@ -134,6 +134,7 @@ pub(super) fn run_cycle(
         previous_vma_path,
         &prefix,
         &waiting_vmas,
+        suspended_mem,
         waiting,
         resumed,
         creation_ns,
