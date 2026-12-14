@@ -1,4 +1,5 @@
 use super::*;
+use crate::scheduler::Scheduler;
 
 #[test]
 fn scheduler_requeues_yields_once_and_migrates_continuations_between_workers()
