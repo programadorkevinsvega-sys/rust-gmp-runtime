@@ -1,6 +1,7 @@
 use crate::stack::admission::VmaAdmission;
 use crate::stack::error::StackError;
-use crate::stack::vma::VmaSnapshot;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Condvar, Mutex};
 
 #[path = "admission/snapshot.rs"]
