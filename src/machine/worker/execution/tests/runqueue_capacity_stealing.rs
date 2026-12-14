@@ -20,10 +20,10 @@ fn worker_runqueues_reserve_one_selection_batch_before_dispatch()
 #[test]
 fn worker_stealable_queue_keeps_backlog_within_reserved_capacity()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let mut owner = WorkerRunQueue::new();
     for _ in 0..(SOURCE_BATCH_SIZE * 2) {
-        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
         routine.publish()?;
         owner.push_owner(WorkItem::without_payload(routine));
     }
@@ -39,11 +39,11 @@ fn worker_stealable_queue_keeps_backlog_within_reserved_capacity()
 #[test]
 fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn std::error::Error>>
 {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let mut peer = WorkerRunQueue::new();
     let mut expected = Vec::new();
     for _ in 0..SOURCE_BATCH_SIZE {
-        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
         routine.publish()?;
         expected.push(routine.id());
         peer.push_owner(WorkItem::without_payload(routine));
@@ -97,8 +97,8 @@ fn worker_steal_transfers_a_batch_to_the_thief_runqueue() -> Result<(), Box<dyn 
 #[test]
 fn worker_offers_a_single_pending_item_for_peer_stealing() -> Result<(), Box<dyn std::error::Error>>
 {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     let mut owner = WorkerRunQueue::new();
