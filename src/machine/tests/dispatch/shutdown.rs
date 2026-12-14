@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use crate::processor::ProcessorPool;
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackConfig, StackBackend};
 
 use super::super::new_routine;
 use super::claimed::dispatch_claimed;
 
 #[test]
 fn shutdown_during_dispatch_does_not_deadlock_a_full_command_queue() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineProcessorManager::start(processors)?;
     let machine_id = machines
