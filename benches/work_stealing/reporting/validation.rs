@@ -39,8 +39,9 @@ pub(super) fn validate_sample(
         .dispatches
         .failed
         .saturating_sub(before.dispatches.failed);
+    let migration_required = name != "balanced";
     if counts.worker_total != TASK_COUNT as u64
-        || counts.migrated_dispatches == 0
+        || (migration_required && counts.migrated_dispatches == 0)
         || counts.migration_matrix_total != counts.migrated_dispatches
     {
         return Err(format!(
