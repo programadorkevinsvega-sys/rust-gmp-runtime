@@ -27,6 +27,13 @@ static TRACE_OUTPUT: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 #[cfg(feature = "allocation-instrumentation")]
 static TRACE_REQUESTED: OnceLock<bool> = OnceLock::new();
 static COUNT_ALLOCATION_BYTES: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "allocation-instrumentation")]
+static MEASUREMENT_ENABLED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(feature = "allocation-instrumentation")]
+pub fn set_measurement_enabled(enabled: bool) {
+    MEASUREMENT_ENABLED.store(enabled, Ordering::Release);
+}
 
 #[cfg(feature = "allocation-instrumentation")]
 thread_local! {
@@ -96,6 +103,10 @@ pub fn print_allocation_traces(sample: usize) {
 }
 
 fn record_allocation(size: usize, _reallocation: bool) {
+    #[cfg(feature = "allocation-instrumentation")]
+    if !MEASUREMENT_ENABLED.load(Ordering::Acquire) {
+        return;
+    }
     #[cfg(feature = "allocation-instrumentation")]
     if IN_TRACE.with(Cell::get) {
         return;
