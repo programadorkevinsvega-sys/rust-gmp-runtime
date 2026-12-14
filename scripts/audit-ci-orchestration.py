@@ -8,7 +8,9 @@ consumer_invocations = []
 workflow_files = sorted(workflow_dir.glob("*.yml")) + sorted(workflow_dir.glob("*.yaml"))
 for path in workflow_files:
     source = path.read_text()
-    if path.name != "ci.yml" and re.search(r"(?m)^on:\s*\n(?:  (?:push|pull_request|workflow_dispatch):)", source):
+    # Governance is intentionally an independent required check; all other
+    # specialized workflows are reusable children of the CI coordinator.
+    if path.name not in {"ci.yml", "pull-request-governance.yml"} and re.search(r"(?m)^on:\s*\n(?:  (?:push|pull_request|workflow_dispatch):)", source):
         errors.append(f"{path}: independent trigger; specialized workflows must use workflow_call")
     if re.search(r"(?m)^\s*fail-fast:\s*true\s*$", source):
         errors.append(f"{path}: fail-fast true can cancel sibling matrix cells")
@@ -114,7 +116,7 @@ else:
                 "allocator-benchmark", "frame-pointers", "allocation-instrumentation-frame-pointers",
                 "debuginfo1-frame-pointers", "production-default", "production-all-features", "go-runtime-comparison"}
     bench_targets = {entry.get("target_name") for entry in manifest_entries if entry.get("kind") == "bench"}
-    required_bench_targets = {"scheduler", "stack_backend_integration"}
+    required_bench_targets = {"scheduler", "stack_backend_integration", "go_inspired_allocator"}
     missing_bench_targets = required_bench_targets - bench_targets
     if missing_bench_targets:
         errors.append(f"prepared manifest missing benchmark targets: {sorted(missing_bench_targets)}")
