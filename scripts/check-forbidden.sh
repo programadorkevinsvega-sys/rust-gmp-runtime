@@ -35,7 +35,20 @@ scan '\b(todo|unimplemented)!\s*[\(\[{]' 'todo!/unimplemented!'
 scan 'let\s+_\s*(:[^=]+)?=' 'descarte con let _'
 scan '\.ok\(\)\s*;' 'Result descartado con .ok();'
 scan 'Err\(_\)' 'Err(_) ignora el error'
-scan 'map_err\(\s*\|_' 'map_err descarta el error original'
+scan 'map_err\\(\\s*\\|_' 'map_err descarta el error original'
+
+# Machine/worker acceptance tests exercise the production Go-inspired backend.
+# Keep legacy Fixed StackManager constructors out of these test paths.
+production_test_paths=(
+  src/machine/tests.rs
+  src/machine/tests
+  src/machine/worker/execution/tests.rs
+  src/machine/worker/execution/tests
+)
+if grep -nRHE 'StackManager::new|Routine::new\\(' "${production_test_paths[@]}" 2>/dev/null; then
+  printf 'PROHIBIDO: machine/worker tests must use the Go-inspired production StackBackend\\n' >&2
+  fail=1
+fi
 
 if (( ${#files_to_scan[@]} > 0 )) && grep -nHE '#!?\[allow\(' "${files_to_scan[@]}" 2>/dev/null \
   | grep -v 'allow(unsafe_code)'; then
