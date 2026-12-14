@@ -3,8 +3,8 @@ use crate::machine::worker::{WorkerInjector, WorkerRunQueue};
 
 #[test]
 fn worker_owner_pops_a_work_item_from_its_local_queue() -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     let mut owner = WorkerRunQueue::new();
@@ -22,8 +22,8 @@ fn worker_owner_pops_a_work_item_from_its_local_queue() -> Result<(), Box<dyn st
 #[test]
 fn worker_injector_transfers_work_items_to_the_owner_queue()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     let mut owner = WorkerRunQueue::new();
@@ -42,8 +42,8 @@ fn worker_injector_transfers_work_items_to_the_owner_queue()
 
 #[test]
 fn worker_can_consume_a_single_item_from_the_injector() -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let routine_id = routine.id();
     let injector = WorkerInjector::new();
@@ -73,11 +73,11 @@ fn worker_can_consume_a_single_item_from_the_injector() -> Result<(), Box<dyn st
 
 #[test]
 fn owner_reclaims_unstolen_work_before_parking() -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let mut local = WorkerRunQueue::new();
     let mut expected = Vec::new();
     for _ in 0..2 {
-        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
         routine.publish()?;
         expected.push(routine.id());
         local.push_owner(WorkItem::without_payload(routine));
@@ -117,13 +117,13 @@ fn owner_reclaims_unstolen_work_before_parking() -> Result<(), Box<dyn std::erro
 #[test]
 fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dyn std::error::Error>>
 {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let injector = WorkerInjector::new();
     let barrier = Arc::new(Barrier::new(5));
     let mut items = Vec::new();
     let mut expected = Vec::new();
     for _ in 0..4 {
-        let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+        let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
         routine.publish()?;
         expected.push(routine.id());
         items.push(WorkItem::without_payload(routine));
@@ -165,14 +165,14 @@ fn worker_injector_accepts_concurrent_work_item_producers() -> Result<(), Box<dy
 #[test]
 fn worker_injectors_use_independent_shards_and_allow_peer_drain()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let injectors = WorkerInjector::for_workers(2);
     assert_eq!(injectors.len(), 2);
 
-    let first = Routine::new(&stacks, RoutineMetadata::new())?;
+    let first = Routine::new_production(&stacks, RoutineMetadata::new())?;
     first.publish()?;
     let first_id = first.id();
-    let second = Routine::new(&stacks, RoutineMetadata::new())?;
+    let second = Routine::new_production(&stacks, RoutineMetadata::new())?;
     second.publish()?;
     let second_id = second.id();
 
