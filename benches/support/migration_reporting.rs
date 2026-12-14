@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::thread::ThreadId;
 use std::time::Duration;
 
-use super::{YIELDS, WORKERS};
+use super::{WORKERS, YIELDS};
 
 use super::migration_allocator;
 
@@ -92,5 +92,4 @@ pub(super) fn report(ids: &[std::thread::ThreadId], samples: &[ResumeSample], el
         migration_reallocs,
         distribution
     );
-
 }
