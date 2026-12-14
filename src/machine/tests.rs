@@ -9,7 +9,7 @@ use crate::machine::{
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackBackend, StackConfig};
+use crate::stack::StackBackend;
 
 #[path = "tests/dispatch.rs"]
 mod dispatch;
