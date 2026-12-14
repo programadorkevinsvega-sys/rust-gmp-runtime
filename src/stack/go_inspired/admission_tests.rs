@@ -158,7 +158,8 @@ fn high_vma_preflight_costs() -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!(
             "Go-inspired VMA snapshot mismatch: parsed={parsed_maps}, manager={}",
             after_base.current
-        ).into());
+        )
+        .into());
     }
     let base_metrics = enabled.metrics()?;
     if base_metrics.active_stacks != HIGH_VMA_BASE_STACKS as u64 {
