@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use super::super::ROUTINES_COMPLETED;
+use super::ROUTINES_COMPLETED;
 use super::StackMetricsBaseline;
 
 #[path = "../resume_metrics_cpu.rs"]
