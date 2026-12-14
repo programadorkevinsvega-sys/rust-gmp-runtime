@@ -130,6 +130,7 @@ impl MachineWorkerWorkSource for SchedulerShared {
                 message: format!("scheduler run-state lock poisoned: {error}"),
             })?;
         state.reserved = state.reserved.saturating_sub(1);
+        state.dispatched = state.dispatched.saturating_add(1);
         drop(state);
         self.notify_work_available();
         Ok(())
