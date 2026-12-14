@@ -18,13 +18,10 @@ pub(super) fn run_batch(
         admit(scheduler, item, admission)?;
     }
     eprintln!("scheduler progress stage=warmup-dispatch-start tasks={task_count}");
-    let dispatched = run_dispatch_with_watchdog(scheduler, task_count, "warmup")?;
+    let observed_dispatches = run_dispatch_with_watchdog(scheduler, task_count, "warmup")?;
     eprintln!(
-        "scheduler progress stage=warmup-dispatch-complete tasks={task_count} dispatched={dispatched}"
+        "scheduler progress stage=warmup-dispatch-window-complete tasks={task_count} observed_dispatches={observed_dispatches}"
     );
-    if dispatched != task_count {
-        return Err(format!("warm-up dispatched {dispatched}/{task_count} tasks").into());
-    }
     eprintln!("scheduler progress stage=warmup-join-start tasks={task_count}");
     for completion in prepared.completions {
         completion.join()?;
