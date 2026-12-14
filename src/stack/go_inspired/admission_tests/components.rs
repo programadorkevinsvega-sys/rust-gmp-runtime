@@ -5,6 +5,9 @@ use std::time::Instant;
 
 use crate::stack::{GoInspiredOptions, GoInspiredStackManager, StackConfig, VmaSnapshot};
 
+const VMA_COMPONENT_SAMPLES: usize = 10;
+const VMA_COMPONENT_OPERATIONS: usize = 1_000;
+
 use super::support::allocate_go_inspired;
 
 #[test]
