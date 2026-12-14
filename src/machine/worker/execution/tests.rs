@@ -6,7 +6,7 @@ use crate::machine::worker::{
 use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle, bounded_channel};
 use crate::queue::{WorkEntry, WorkItem};
 use crate::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState};
-use crate::stack::{StackConfig, StackBackend};
+use crate::stack::{StackBackend, StackConfig};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
