@@ -28,6 +28,7 @@ pub(super) fn run_cycle(
         count.saturating_add(8),
         count.saturating_add(8),
     )?;
+    let dispatches_before_creation = scheduler.metrics_snapshot()?;
     let creation_started = Instant::now();
     let mut routines = Vec::with_capacity(count);
     let mut completions = Vec::with_capacity(count);
@@ -57,9 +58,9 @@ pub(super) fn run_cycle(
     );
     let suspension_started = Instant::now();
     eprintln!("memory_audit progress cycle={cycle} stage=suspend-dispatch-start target={count}");
-    let suspended = run_dispatch_with_watchdog(&scheduler, count, "suspend")?;
+    let suspend_observation = run_dispatch_with_watchdog(&scheduler, count, "suspend")?;
     eprintln!(
-        "memory_audit progress cycle={cycle} stage=suspend-dispatch-complete dispatched={suspended}"
+        "memory_audit progress cycle={cycle} stage=suspend-observation-complete observed={suspend_observation}"
     );
     let suspension_ns = suspension_started.elapsed().as_nanos();
     let waiting = routines
@@ -72,6 +73,11 @@ pub(super) fn run_cycle(
         })
         .count();
     let suspended_metrics = manager.metrics()?;
+    let suspended_dispatch_snapshot = scheduler.metrics_snapshot()?;
+    let suspended = suspended_dispatch_snapshot
+        .dispatches
+        .completed
+        .saturating_sub(dispatches_before_creation.dispatches.completed) as usize;
     let suspended_mem = process_memory::snapshot();
     let prefix = format!("f6-memory-cycle-{cycle}");
     let waiting_path = format!("{prefix}-waiting-vmas.tsv");
@@ -84,20 +90,26 @@ pub(super) fn run_cycle(
         return Err(format!("cycle {cycle}: expected {count} Waiting; dispatches={suspended}, waiting={waiting}, active={}",suspended_metrics.active_stacks).into());
     }
     let resume_started = Instant::now();
+    let resume_dispatches_before = scheduler.metrics_snapshot()?;
     eprintln!("memory_audit progress cycle={cycle} stage=wake-start routines={count}");
     for r in &routines {
         r.wake()?;
     }
     eprintln!("memory_audit progress cycle={cycle} stage=resume-dispatch-start target={count}");
-    let resumed = run_dispatch_with_watchdog(&scheduler, count, "resume")?;
+    let resume_observation = run_dispatch_with_watchdog(&scheduler, count, "resume")?;
     eprintln!(
-        "memory_audit progress cycle={cycle} stage=resume-dispatch-complete dispatched={resumed}"
+        "memory_audit progress cycle={cycle} stage=resume-observation-complete observed={resume_observation}"
     );
     eprintln!("memory_audit progress cycle={cycle} stage=completion-join-start routines={count}");
     for c in completions {
         c.join()?;
     }
     eprintln!("memory_audit progress cycle={cycle} stage=completion-join-complete");
+    let resume_dispatches_after = scheduler.metrics_snapshot()?;
+    let resumed = resume_dispatches_after
+        .dispatches
+        .completed
+        .saturating_sub(resume_dispatches_before.dispatches.completed) as usize;
     drop(routines);
     let resume_ns = resume_started.elapsed().as_nanos();
     stack_idle::wait_for_no_active_stacks(manager, "memory audit")?;
