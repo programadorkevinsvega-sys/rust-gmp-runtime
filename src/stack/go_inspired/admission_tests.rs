@@ -409,7 +409,9 @@ fn report_contended_vma_mutex() -> Result<(), Box<dyn std::error::Error>> {
             Ok(Ok(())) => {}
             Ok(Err(error)) => return Err(error.into()),
             Err(error) => {
-                return Err(format!("Go-inspired VMA mutex benchmark worker panicked: {error:?}").into());
+                return Err(
+                    format!("Go-inspired VMA mutex benchmark worker panicked: {error:?}").into(),
+                );
             }
         }
     }
