@@ -12,10 +12,9 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use rust_gmp_runtime::queue::WorkItemCompletionHandle;
-use rust_gmp_runtime::scheduler::Scheduler;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
-use super::{ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED};
+
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
 };
@@ -24,20 +23,17 @@ use crate::counting_allocator::{allocation_trace_requested, print_allocation_tra
 use crate::stack_idle::wait_for_no_active_stacks;
 
 pub fn measure_sample(
-    scheduler: &Scheduler,
     manager: &GoInspiredStackManager,
     completions: Vec<WorkItemCompletionHandle>,
     routines: usize,
     sample: usize,
     yields_per_routine: usize,
+    serial: bool,
     baseline: StackMetricsBaseline,
 ) -> Result<u128, Box<dyn Error>> {
     let stack_allocation_baseline = baseline.allocations;
     let stack_mmap_baseline = baseline.mmap_calls;
     let stack_mprotect_baseline = baseline.mprotect_calls;
-    ROUTINES_STARTED.store(0, Ordering::Relaxed);
-    ROUTINES_RESUMED.store(0, Ordering::Relaxed);
-    ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
     #[cfg(feature = "allocation-instrumentation")]
     if !allocation_bytes_requested() {
         return Err(
@@ -61,11 +57,11 @@ pub fn measure_sample(
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
     let started = Instant::now();
     let dispatch_metrics = dispatch::run_dispatches(
-        scheduler,
         sample,
         routines,
         expected_dispatches,
         resume_latency_ns,
+        serial,
     )?;
     let elapsed = started.elapsed();
     let dispatch::DispatchMetrics {
