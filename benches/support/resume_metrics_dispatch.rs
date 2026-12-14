@@ -53,13 +53,7 @@ pub(super) fn run_dispatches(
         wait_for_counter(&ROUTINES_STARTED, 1, "initial routine start")?;
 
         #[cfg(feature = "allocation-instrumentation")]
-        maybe_start_allocation_trace(
-            sample,
-            1,
-            routines,
-            0,
-            &mut allocation_trace_started,
-        );
+        maybe_start_allocation_trace(sample, 1, routines, 0, &mut allocation_trace_started);
 
         let initial_allocation_calls = ALLOCATION_CALLS
             .load(Ordering::Relaxed)
