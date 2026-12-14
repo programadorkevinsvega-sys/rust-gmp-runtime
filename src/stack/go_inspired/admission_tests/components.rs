@@ -1,4 +1,10 @@
-use super::*;
+use std::fs;
+use std::sync::{Arc, Barrier, Mutex};
+use std::thread;
+use std::time::Instant;
+
+use crate::stack::{GoInspiredOptions, GoInspiredStackManager, StackConfig, VmaSnapshot};
+
 use super::support::allocate_go_inspired;
 
 #[test]
