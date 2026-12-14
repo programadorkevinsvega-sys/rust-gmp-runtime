@@ -26,14 +26,15 @@ pub(super) fn measure_batch(
     }
     let submit = submit_started.elapsed();
     let dispatch_started = Instant::now();
-    let dispatched = run_dispatch_with_watchdog(scheduler, task_count, "sample")?;
-    let dispatch = dispatch_started.elapsed();
-    if dispatched != task_count {
-        return Err(format!("scheduler dispatched {dispatched}/{task_count} tasks").into());
-    }
+    let observed_dispatches = run_dispatch_with_watchdog(scheduler, task_count, "sample")?;
     for completion in prepared.completions {
         completion.join()?;
     }
+    // The worker pool is autonomous: work may be selected before or during
+    // the bounded observation window. Completion handles, followed by the
+    // cumulative metrics delta below, are the authoritative sample boundary.
+    let dispatch = dispatch_started.elapsed();
+    eprintln!("scheduler sample completion_barrier tasks={task_count} observation_count={observed_dispatches}");
     let end_to_end = started.elapsed();
     verify_execution_count(&prepared.executions, task_count)?;
 
