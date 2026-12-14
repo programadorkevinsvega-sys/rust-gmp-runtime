@@ -45,8 +45,8 @@ production_test_paths=(
   src/machine/worker/execution/tests.rs
   src/machine/worker/execution/tests
 )
-if grep -nRHE 'StackManager::new|Routine::new\\(' "${production_test_paths[@]}" 2>/dev/null; then
-  printf 'PROHIBIDO: machine/worker tests must use the Go-inspired production StackBackend\\n' >&2
+if grep -nRHE 'StackManager::new|Routine::new\(' "${production_test_paths[@]}" 2>/dev/null; then
+  printf 'PROHIBIDO: machine/worker tests must use the Go-inspired production StackBackend\n' >&2
   fail=1
 fi
 
