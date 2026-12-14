@@ -19,6 +19,8 @@ use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
 };
 #[cfg(feature = "allocation-instrumentation")]
+use crate::counting_allocator::set_measurement_enabled;
+#[cfg(feature = "allocation-instrumentation")]
 use crate::counting_allocator::{allocation_trace_requested, print_allocation_traces};
 use crate::stack_idle::wait_for_no_active_stacks;
 
@@ -55,6 +57,8 @@ pub fn measure_sample(
     let allocation_baseline = ALLOCATION_CALLS.load(Ordering::Relaxed);
     let allocation_bytes_baseline = ALLOCATION_BYTES.load(Ordering::Relaxed);
     let reallocations_baseline = REALLOCATION_CALLS.load(Ordering::Relaxed);
+    #[cfg(feature = "allocation-instrumentation")]
+    set_measurement_enabled(true);
     let started = Instant::now();
     let dispatch_metrics = dispatch::run_dispatches(
         sample,
@@ -63,6 +67,8 @@ pub fn measure_sample(
         resume_latency_ns,
         serial,
     )?;
+    #[cfg(feature = "allocation-instrumentation")]
+    set_measurement_enabled(false);
     let elapsed = started.elapsed();
     let dispatch::DispatchMetrics {
         initial_dispatches,
