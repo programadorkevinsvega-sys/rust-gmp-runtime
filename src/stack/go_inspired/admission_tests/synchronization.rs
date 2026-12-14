@@ -1,4 +1,4 @@
-use super::*;
+use super::super::Admission;
 use crate::stack::{StackError, VmaSnapshot};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
