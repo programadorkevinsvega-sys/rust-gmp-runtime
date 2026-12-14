@@ -118,7 +118,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 while RESUME_GATE.load(Ordering::Acquire) < 1 {
                     std::hint::spin_loop();
                 }
-                ROUTINES_STARTED.fetch_add(1, Ordering::Relaxed);
+                ROUTINES_STARTED.fetch_add(1, Ordering::Release);
                 if serial {
                     while RESUME_GATE.load(Ordering::Acquire) < 2 {
                         std::hint::spin_loop();
