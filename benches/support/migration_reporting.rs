@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+use std::thread::ThreadId;
+
+use super::{YIELDS, WORKERS};
 
 use super::migration_allocator;
 
 pub(super) struct ResumeSample {
-    worker: ThreadId,
-    latency_ns: u128,
-    allocation_calls: usize,
-    allocation_bytes: usize,
-    reallocations: usize,
+    pub(super) worker: ThreadId,
+    pub(super) latency_ns: u128,
+    pub(super) allocation_calls: usize,
+    pub(super) allocation_bytes: usize,
+    pub(super) reallocations: usize,
 }
 
 pub(super) fn report(ids: &[std::thread::ThreadId], samples: &[ResumeSample], elapsed: Duration) {
