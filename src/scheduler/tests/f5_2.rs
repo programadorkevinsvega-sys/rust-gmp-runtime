@@ -4,6 +4,7 @@ use crate::queue::{QueueError, WorkItem};
 use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackBackend, StackConfig};
 
+#[path = "f5_2/support.rs"]
 mod support;
 use support::{panic_message, published};
 #[test]
