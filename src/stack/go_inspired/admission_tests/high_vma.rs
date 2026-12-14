@@ -1,4 +1,8 @@
-use super::*;
+use std::fs;
+use std::time::Instant;
+
+use crate::stack::{GoInspiredOptions, GoInspiredStackManager, StackConfig};
+
 use super::support::allocate_go_inspired;
 
 #[test]
