@@ -15,7 +15,6 @@ use std::time::Instant;
 use rust_gmp_runtime::queue::WorkItemCompletionHandle;
 use rust_gmp_runtime::stack::GoInspiredStackManager;
 
-
 use crate::counting_allocator::{
     ALLOCATION_BYTES, ALLOCATION_CALLS, REALLOCATION_CALLS, allocation_bytes_requested,
 };
