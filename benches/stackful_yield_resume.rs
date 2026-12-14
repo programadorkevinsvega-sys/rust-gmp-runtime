@@ -12,7 +12,7 @@ mod resume_report;
 mod stack_idle;
 
 use resume_metrics::{
-    ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile,
+    RESUME_GATE, ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile,
 };
 use std::error::Error;
 use std::hint::black_box;
@@ -106,20 +106,38 @@ fn main() -> Result<(), Box<dyn Error>> {
         drop(warm_routine);
         let stack_allocation_baseline = manager.metrics()?.allocations;
 
+        ROUTINES_STARTED.store(0, Ordering::Relaxed);
+        ROUTINES_RESUMED.store(0, Ordering::Relaxed);
+        ROUTINES_COMPLETED.store(0, Ordering::Relaxed);
+        RESUME_GATE.store(0, Ordering::Release);
         let mut completions = Vec::with_capacity(routines);
         for _ in 0..routines {
             let routine = Routine::new_production(&backend, RoutineMetadata::new())?;
             routine.publish()?;
             let mut item = WorkItem::new(routine, move || {
+                while RESUME_GATE.load(Ordering::Acquire) < 1 {
+                    std::hint::spin_loop();
+                }
                 ROUTINES_STARTED.fetch_add(1, Ordering::Relaxed);
-                for _ in 0..yields_per_routine {
+                if serial {
+                    while RESUME_GATE.load(Ordering::Acquire) < 2 {
+                        std::hint::spin_loop();
+                    }
+                }
+                for yield_index in 0..yields_per_routine {
                     if ExecutionPermit::yield_current().is_err() {
                         std::process::abort();
                     }
-                    ROUTINES_RESUMED.fetch_add(1, Ordering::Relaxed);
+                    ROUTINES_RESUMED.fetch_add(1, Ordering::Release);
+                    if serial && yield_index + 1 < yields_per_routine {
+                        let next_gate = yield_index + 3;
+                        while RESUME_GATE.load(Ordering::Acquire) < next_gate {
+                            std::hint::spin_loop();
+                        }
+                    }
                     black_box(());
                 }
-                ROUTINES_COMPLETED.fetch_add(1, Ordering::Relaxed);
+                ROUTINES_COMPLETED.fetch_add(1, Ordering::Release);
             });
             completions.push(
                 item.take_completion_handle()
@@ -135,12 +153,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             mprotect_calls: stack_syscall_baseline.mprotect_calls,
         };
         let ns_per_resume_sample = resume_metrics::measure_sample(
-            &scheduler,
             &manager,
             completions,
             routines,
             sample,
             yields_per_routine,
+            serial,
             baseline,
         )?;
         ns_per_resume.push(ns_per_resume_sample);
