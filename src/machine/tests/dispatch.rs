@@ -7,7 +7,7 @@ use crate::machine::{MachineError, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackBackend};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::new_routine;
 
