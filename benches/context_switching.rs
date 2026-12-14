@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use rust_gmp_runtime::routine::{Routine, RoutineMetadata};
-use rust_gmp_runtime::stack::{StackConfig, StackManager};
+use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 
 const SAMPLE_COUNT: usize = 10;
 const DEFAULT_ITERATIONS: usize = 256;
@@ -18,7 +18,7 @@ static ENTRY_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 fn main() -> Result<(), Box<dyn Error>> {
     let iterations = configured_iterations()?;
-    let manager = StackManager::new(StackConfig::new(STACK_SIZE)?)?;
+    let manager = StackBackend::production(StackConfig::new(STACK_SIZE)?)?;
     warm_up(&manager)?;
 
     let mut direct_ns_per_call = Vec::with_capacity(SAMPLE_COUNT);
@@ -78,19 +78,19 @@ fn configured_iterations() -> Result<usize, Box<dyn Error>> {
     Ok(iterations)
 }
 
-fn warm_up(manager: &StackManager) -> Result<(), Box<dyn Error>> {
+fn warm_up(manager: &StackBackend) -> Result<(), Box<dyn Error>> {
     for _ in 0..16 {
-        let routine = Routine::new(manager, RoutineMetadata::new())?;
+        let routine = Routine::new_production(manager, RoutineMetadata::new())?;
         routine.publish()?;
         routine.run_once(benchmark_entry)?;
     }
     Ok(())
 }
 
-fn prepare_routines(manager: &StackManager, count: usize) -> Result<Vec<Routine>, Box<dyn Error>> {
+fn prepare_routines(manager: &StackBackend, count: usize) -> Result<Vec<Routine>, Box<dyn Error>> {
     let mut routines = Vec::with_capacity(count);
     for _ in 0..count {
-        let routine = Routine::new(manager, RoutineMetadata::new())?;
+        let routine = Routine::new_production(manager, RoutineMetadata::new())?;
         routine.publish()?;
         routines.push(routine);
     }

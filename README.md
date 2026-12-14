@@ -117,27 +117,23 @@ Este proyecto está licenciado bajo cualquiera de las siguientes licencias, a tu
 Salvo que se indique expresamente lo contrario, cualquier contribución enviada intencionadamente para su inclusión en este proyecto, según se define en la licencia Apache-2.0, tendrá doble licencia como se indica arriba, sin términos o condiciones adicionales.
 
 
-## Contrato de integración de stack backends
+## Contrato de integración del backend de stacks
 
-Los motores de stack son propietarios de su memoria y de todo su ciclo de vida.
-La interfaz compartida solo permite solicitar un stack, consultar los límites
-necesarios para inicializar el contexto y conservar/devolver el lease nativo.
-No unifica algoritmos, caches, sincronización, accounting ni políticas de
-reclamación.
+El runtime productivo utiliza exclusivamente Go-inspired. `StackBackend` y
+`StackLease` no contienen una variante alternativa, selector ni ruta de
+asignación/liberación para otro allocator. Routine conserva el lease nativo;
+Processor, Machine y Scheduler no administran memoria de stacks.
 
-- **Fixed Stack:** mantiene mappings individuales, guard pages, VMA
-  admission/preflight, accounting y liberación nativa.
-- **Go-inspired:** mantiene spans, slots, pools, caches locales, accounting y
-  liberación nativa. El adaptador usa allocate_cached()/release_to_cache() con
-  una cache privada por hilo; los leases migrados se reciclan en el hilo que
-  los libera, sin imponer afinidad ni limitar work stealing. Los hilos de
-  aplicación pueden vaciar explícitamente su cache con
-  StackBackend::flush_current_thread_cache().
-- **Routine:** posee el lease durante su ciclo de vida.
-- **Processor:** coordina ejecución y colas; no administra stacks ni caches.
-- **Machine:** ejecuta rutinas en workers; no administra stacks.
-- **Scheduler:** planifica y distribuye trabajo; no asigna, cachea ni libera
-  memoria de stacks.
+Go-inspired conserva spans, slots, pools, cachés locales, accounting y
+liberación nativa. El adaptador usa `allocate_cached()` y
+`release_to_cache()`; los leases migrados se reciclan en la caché del hilo que
+los libera, sin imponer afinidad ni limitar work stealing. Los hilos de
+aplicación pueden vaciar explícitamente su caché con
+`StackBackend::flush_current_thread_cache()`.
+
+El código del allocator legado se conserva aislado, pero no está conectado al
+runtime, tests ni benchmarks. Los benchmarks activos de integración y heap
+allocation miden exclusivamente Go-inspired.
 
 No se introducen locks, asignaciones, cache lookups ni dispatch de backend en
 context-switch/dispatch hot paths sin evidencia reproducible. Los contratos y

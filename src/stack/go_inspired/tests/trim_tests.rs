@@ -63,6 +63,7 @@ fn trim_retains_configured_warm_span_but_explicit_release_does_not() -> Result<(
         .collect::<Result<Vec<_>, _>>()?;
     drop(leases);
 
+    assert_eq!(manager.retained_spans(), 1);
     assert_eq!(manager.trim()?, 2);
     assert_eq!(manager.metrics()?.reserved_virtual_bytes, 12 * 1024 * 8);
     assert_eq!(manager.release_empty_spans()?, 1);
@@ -89,5 +90,29 @@ fn retention_target_can_be_adjusted_for_memory_pressure() -> Result<(), Box<dyn 
     assert_eq!(manager.metrics()?.reserved_virtual_bytes, 12 * 1024 * 8);
     assert_eq!(manager.trim_to_retained_spans(0)?, 1);
     assert_eq!(manager.metrics()?.reserved_virtual_bytes, 0);
+    Ok(())
+}
+
+#[test]
+fn public_stack_size_and_purge_reclaim_idle_production_spans() -> Result<(), Box<dyn Error>> {
+    let manager = manager()?;
+    assert_eq!(manager.stack_size(), 8 * 1024);
+
+    let mut cache = manager.processor_cache()?;
+    let mut lease = manager.allocate_cached(&mut cache)?;
+    lease.release_to_cache(&mut cache)?;
+
+    let purged = {
+        let mut caches = [&mut cache];
+        manager.purge(&mut caches)?
+    };
+    assert_eq!(purged, 1);
+
+    let metrics = manager.metrics()?;
+    assert_eq!(metrics.active_stacks, 0);
+    assert_eq!(metrics.local_free_slots, 0);
+    assert_eq!(metrics.global_free_slots, 0);
+    assert_eq!(metrics.reserved_virtual_bytes, 0);
+    assert_eq!(metrics.accessible_virtual_bytes, 0);
     Ok(())
 }

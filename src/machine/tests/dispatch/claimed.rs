@@ -5,7 +5,7 @@ use crate::machine::{MachineError, MachineId, RoutineJoinHandle};
 use crate::processor::ProcessorPool;
 use crate::routine::{Routine, RoutineCompletion};
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::super::new_routine;
 
@@ -26,7 +26,7 @@ where
 #[test]
 fn scheduler_claimed_routine_is_transferred_without_machine_reclaiming_it()
 -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineProcessorManager::start(processors)?;
     let routine = new_routine(&stack_manager)?;
@@ -55,7 +55,7 @@ fn scheduler_claimed_routine_is_transferred_without_machine_reclaiming_it()
 
 #[test]
 fn claimed_dispatch_rejects_a_permit_for_another_routine() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let machines = MachineProcessorManager::start(processors)?;
     let target = new_routine(&stack_manager)?;
@@ -84,7 +84,7 @@ fn claimed_dispatch_rejects_a_permit_for_another_routine() -> Result<(), Box<dyn
 #[test]
 fn claimed_dispatch_to_unknown_machine_abandons_the_claimed_routine() -> Result<(), Box<dyn Error>>
 {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let machines = MachineProcessorManager::start(processors)?;
     let routine = new_routine(&stack_manager)?;
@@ -103,7 +103,7 @@ fn claimed_dispatch_to_unknown_machine_abandons_the_claimed_routine() -> Result<
 
 #[test]
 fn claimed_dispatch_to_stopped_worker_abandons_the_claimed_routine() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineProcessorManager::start(processors)?;
     let machine_id = machines
@@ -126,7 +126,7 @@ fn claimed_dispatch_to_stopped_worker_abandons_the_claimed_routine() -> Result<(
 
 #[test]
 fn unknown_machine_target_abandons_claimed_routine() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let machines = MachineProcessorManager::start(processors)?;
     let routine = new_routine(&stack_manager)?;

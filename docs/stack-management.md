@@ -146,4 +146,4 @@ y formato/`println!` requieren el context switching de F3.
 
 Go-inspired es el motor de producción predeterminado. El constructor existente `Routine::new(&StackManager, metadata)` obtiene de forma diferida una instancia Go-inspired compartida por los clones de ese `StackManager`, reutilizando el pool global y las cachés locales por hilo entre rutinas. Las integraciones que ya gestionan un backend de larga duración también pueden usar `Routine::new_production(&backend, metadata)`.
 
-Fixed Stack no se elimina: continúa disponible mediante selección explícita con `StackBackend::fixed(StackManager)` y `Routine::new_with_backend()`. Ninguna llamada normal a `Routine::new` selecciona Fixed implícitamente.
+El runtime expone exclusivamente Go-inspired como backend de rutinas. `StackBackend` no ofrece selector, variante ni ruta de construcción para otro allocator. `StackManager` permanece como fachada de compatibilidad/configuración para `Routine::new`, que crea y comparte el backend Go-inspired; sus rutas de asignación independientes no forman parte del runtime productivo ni de los benchmarks de ejecución.

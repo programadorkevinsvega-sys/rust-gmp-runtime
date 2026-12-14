@@ -44,4 +44,26 @@ pub struct MachineSnapshot {
     pub wake_transitions: u64,
     /// Number of completed Routine dispatches.
     pub completed_dispatches: u64,
+    /// Number of tasks removed by the owning worker from its local deque.
+    pub local_queue_pops: u64,
+    /// Number of successful batches moved from the external injector.
+    pub injector_batches: u64,
+    /// Number of attempts to steal from peer workers.
+    pub steal_attempts: u64,
+    /// Number of successful peer-steal operations; one operation may transfer a batch.
+    pub steal_successes: u64,
+    /// Number of unsuccessful peer-steal operations.
+    pub steal_failures: u64,
+    /// Number of individual work items transferred to this worker by peer steals.
+    pub stolen_work_items: u64,
+    /// Number of dispatches executed by this worker after publication to another worker.
+    pub migrated_dispatches: u64,
+    /// Total time spent executing routine slices on this worker, in nanoseconds.
+    pub execution_time_ns: u64,
+    /// Migrated continuations grouped by their immediately previous worker index.
+    pub migrations_from_workers: Vec<u64>,
+    /// Current number of items held by this worker's owner and stealable runqueues.
+    pub runqueue_depth: usize,
+    /// Maximum observed combined owner and stealable runqueue depth.
+    pub runqueue_high_watermark: usize,
 }

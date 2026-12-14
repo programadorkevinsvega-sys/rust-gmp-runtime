@@ -1,30 +1,59 @@
 use super::*;
+use std::num::NonZeroUsize;
+use std::panic::UnwindSafe;
+
+pub(crate) type WorkerEntry = Box<dyn FnOnce() + Send + UnwindSafe + 'static>;
 
 impl Routine {
-    /// Returns context storage and stack bounds without claiming it is executable.
+    /// Returns context storage and stack bounds without claiming execution.
     ///
     /// # Errors
-    ///
-    /// Returns an error if the context or lifecycle lock is poisoned, or if
-    /// the routine is currently executing.
+    /// Returns an error if lifecycle/context synchronization is poisoned or the
+    /// routine is currently executing.
     pub fn context_info(&self) -> Result<super::super::RoutineContextInfo, RoutineError> {
-        if self.inner.lock_lifecycle()?.state() == RoutineState::Running {
+        let lifecycle = self.inner.lock_lifecycle()?;
+        if lifecycle.state() == RoutineState::Running
+            || self
+                .inner
+                .context_transfer_active
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
             return Err(RoutineError::ContextUnavailableWhileRunning);
         }
         let context = self.inner.try_lock_context()?;
-        Ok(context.info())
+        let info = context.info();
+        drop(context);
+        drop(lifecycle);
+        Ok(info)
     }
 
-    /// Executes one published routine entry on its owned stack and returns to
-    /// the calling stack when the entry returns.
+    pub(crate) fn has_started(&self) -> Result<bool, RoutineError> {
+        let lifecycle = self.inner.lock_lifecycle()?;
+        if lifecycle.state() == RoutineState::Running
+            || self
+                .inner
+                .context_transfer_active
+                .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Err(RoutineError::ContextUnavailableWhileRunning);
+        }
+        let context = self.inner.lock_context()?;
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            Ok(context.started || context.resumable.is_started())
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            Ok(context.started)
+        }
+    }
+
+    /// Executes one published routine entry on its owned stack.
     ///
-    /// Panics are caught on the routine stack and returned with their original
-    /// payload. The entry must be UnwindSafe; unwind does not cross Assembly.
+    /// Panics are caught on the routine stack and returned with their payload.
     ///
     /// # Errors
-    ///
-    /// Returns a panic payload if the entry panicked, or a runtime error if the
-    /// routine could not be safely started.
+    /// Returns the panic payload or a runtime error if the routine cannot start.
     pub fn run_once<F>(&self, entry: F) -> Result<(), super::super::RoutineRunError>
     where
         F: FnOnce() + std::panic::UnwindSafe,
@@ -32,27 +61,25 @@ impl Routine {
         self.run_once_inner(entry, None)
     }
 
-    pub(crate) fn run_once_with_permit<F>(
+    pub(crate) fn run_once_with_permit(
         &self,
-        entry: F,
+        entry: Option<WorkerEntry>,
         permit: super::super::ExecutionPermit,
-    ) -> Result<(), super::super::RoutineRunError>
-    where
-        F: FnOnce() + std::panic::UnwindSafe,
-    {
-        self.run_once_inner(entry, Some(permit))
+    ) -> Result<super::super::RoutineDispatchOutcome, super::super::RoutineRunError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            self.run_resumable_with_permit(entry, permit)
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            self.run_once_inner(
+                entry.ok_or(RoutineError::ContextAlreadyStarted)?,
+                Some(permit),
+            )
+            .map(|()| super::super::RoutineDispatchOutcome::Completed)
+        }
     }
 
-    // This is the sole production caller of the unsafe context backend.
-    // Routine establishes every caller-owned precondition before transferring:
-    // it derives the aligned pointer from its live stack allocation, holds the
-    // exclusive MachineContext lock, and validates the permit's Routine identity.
-    //
-    // SAFETY CONTRACT: the stack allocation and suspended caller frame remain
-    // live and non-overlapping until the backend returns; the context remains
-    // exclusively borrowed and outside the destination stack; and the permit
-    // authorizes this exact Routine. The backend catches entry panics and
-    // returns their payload only after switching back to the caller stack.
     #[allow(unsafe_code)]
     fn run_once_inner<F>(
         &self,
@@ -68,36 +95,40 @@ impl Routine {
         {
             return Err(RoutineError::ExecutionPermitMismatch.into());
         }
-
         let bounds = self.stack_bounds()?;
-        let initial_stack_pointer = crate::context::machine::MachineContext::initial_stack_pointer(
+        let initial_sp = crate::context::machine::MachineContext::initial_stack_pointer(
             bounds.usable_start,
             bounds.usable_end,
         )
         .map_err(RoutineError::from)?;
-        let mut context = self.inner.lock_context()?;
-        if context.started {
+
+        if self.has_started()? {
             return Err(RoutineError::ContextAlreadyStarted.into());
         }
         let permit = match supplied_permit {
             Some(permit) => permit,
             None => self.try_start()?,
         };
-        context.started = true;
-        // SAFETY: `initial_stack_pointer` was derived from this Routine's live,
-        // non-overlapping stack allocation and validated for the target ABI.
-        // `context` is exclusively locked outside that stack, and `permit`
-        // authorizes this exact Routine until completion or panic finalization.
-        let outcome = unsafe {
-            crate::context::switch::run_once(&mut context.machine, initial_stack_pointer, entry)
-        }
-        .map_err(RoutineError::from)?;
-        // The backend returns here only after switching back to the suspended
-        // caller stack and publishing the entry outcome.
-        context.saved_stack_pointer = context
-            .machine
-            .saved_stack_pointer()
-            .and_then(std::num::NonZeroUsize::new);
+        let machine_pointer = {
+            let mut context = self.inner.lock_context()?;
+            if context.started {
+                return Err(RoutineError::ContextAlreadyStarted.into());
+            }
+            context.started = true;
+            &mut context.machine as *mut crate::context::machine::MachineContext
+        };
+
+        // SAFETY: The permit retains the stable RoutineInner allocation.
+        let machine = unsafe { &mut *machine_pointer };
+        // SAFETY: The worker owns the permit and the stack remains live.
+        let outcome = unsafe { crate::context::switch::run_once(machine, initial_sp, entry) }
+            .map_err(RoutineError::from)?;
+        // SAFETY: The permit still retains the stable RoutineInner allocation.
+        let saved_stack_pointer = unsafe { (*machine_pointer).saved_stack_pointer() };
+        let mut context = self.inner.lock_context()?;
+        context.saved_stack_pointer = saved_stack_pointer.and_then(NonZeroUsize::new);
+        drop(context);
+
         if outcome.is_err() {
             permit.complete_after_panic()?;
         } else {

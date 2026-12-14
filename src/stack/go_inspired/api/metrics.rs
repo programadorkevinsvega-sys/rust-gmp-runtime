@@ -25,7 +25,6 @@ impl GoInspiredStackManager {
     ///
     /// Returns an error if any refill is currently in progress. The caller
     /// must prevent new refill operations until this method returns.
-    #[cfg(feature = "allocator-benchmark")]
     pub fn reset_refill_peak(&self) -> Result<(), StackError> {
         if self
             .inner

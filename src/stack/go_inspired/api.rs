@@ -6,7 +6,6 @@ use super::layout::GoInspiredOptions;
 use super::lease::GoInspiredStack;
 use super::manager::Inner;
 use super::metrics::{AtomicMetrics, GoInspiredStackMetrics};
-use super::span::local_free_state;
 use super::timing::GoInspiredTimingSnapshot;
 
 /// Span-backed allocator using native spans, global pools, and local caches.

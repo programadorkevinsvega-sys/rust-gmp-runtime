@@ -4,8 +4,12 @@ use super::error::RoutineError;
 use super::handle::RoutineInner;
 use super::id::RoutineId;
 use super::lifecycle::RoutineLifecycle;
-use super::scheduling::{BlockingReason, WaitReason};
+use super::scheduling::BlockingReason;
 use super::state::{RoutineCompletion, RoutineState};
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod transfer;
+mod wait;
 
 /// Exclusive capability to advance one routine from `Running`.
 #[derive(Debug)]
@@ -25,40 +29,32 @@ impl ExecutionPermit {
         self.inner.id
     }
 
-    /// Yields the routine back to the runnable state.
+    /// Cooperatively yields the currently executing resumable routine.
+    /// The active worker permit is transitioned before control is transferred.
     ///
     /// # Errors
     ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
+    /// Returns an error when called outside a resumable context or when the
+    /// routine lifecycle cannot transition to Runnable.
+    pub fn yield_current() -> Result<(), RoutineError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            crate::context::resumable::yield_current().map_err(RoutineError::from)
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            Err(RoutineError::UnsupportedContextArchitecture)
+        }
+    }
+
+    /// Yields the routine back to Runnable. Outside a resumable context this
+    /// preserves the lifecycle-only behavior used by scheduler bookkeeping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the lifecycle lock is poisoned or the routine is not Running.
     pub fn yield_to_scheduler(self) -> Result<(), RoutineError> {
         self.transition(RoutineState::Runnable, None, None)
-    }
-
-    /// Suspends the routine while a runtime-managed operation is pending.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
-    pub fn wait(self) -> Result<(), RoutineError> {
-        self.wait_for(WaitReason::Synchronization)
-    }
-
-    /// Suspends the routine and records the kind of event it awaits.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the lifecycle lock is poisoned or the routine is no
-    /// longer running.
-    pub fn wait_for(self, reason: WaitReason) -> Result<(), RoutineError> {
-        let blocking_reason = match reason {
-            WaitReason::Synchronization => BlockingReason::Synchronization,
-            WaitReason::Io => BlockingReason::Io,
-            WaitReason::Timer => BlockingReason::Timer,
-            WaitReason::External => BlockingReason::External,
-        };
-        self.transition(RoutineState::Waiting, None, Some(blocking_reason))
     }
 
     /// Marks the routine as executing an explicitly managed blocking syscall.

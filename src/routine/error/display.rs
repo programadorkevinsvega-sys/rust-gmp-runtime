@@ -29,6 +29,9 @@ impl fmt::Display for RoutineError {
             Self::UnsupportedContextArchitecture => {
                 formatter.write_str("context switching is unsupported on this target")
             }
+            Self::ContextTransfer { message } => {
+                write!(formatter, "routine context transfer failed: {message}")
+            }
             Self::ExecutionPermitMismatch => {
                 formatter.write_str("execution permit belongs to a different routine")
             }
@@ -63,6 +66,7 @@ impl Error for RoutineError {
             | Self::InvalidContextStackBounds
             | Self::InsufficientContextStack
             | Self::UnsupportedContextArchitecture
+            | Self::ContextTransfer { .. }
             | Self::ExecutionPermitMismatch
             | Self::ContextAlreadyStarted
             | Self::ContextUnavailableWhileRunning

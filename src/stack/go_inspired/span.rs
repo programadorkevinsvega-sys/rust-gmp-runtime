@@ -78,6 +78,10 @@ impl Span {
             .is_some_and(|slot| slot.state.load(Ordering::Acquire) == GLOBAL_FREE)
     }
 
+    pub fn mapping_bounds(&self) -> (usize, usize) {
+        self.mapping.bounds()
+    }
+
     pub fn slot_count(&self) -> usize {
         self.slots.len()
     }
@@ -171,22 +175,6 @@ impl Span {
     fn slot(&self, index: usize) -> Result<&SlotState, StackError> {
         self.slots.get(index).ok_or(StackError::MetricsOverflow)
     }
-}
-
-pub(super) fn global_free_state() -> u8 {
-    GLOBAL_FREE
-}
-
-pub(super) fn new_state() -> u8 {
-    NEW
-}
-
-pub(super) fn local_free_state() -> u8 {
-    LOCAL_FREE
-}
-
-pub(super) fn live_state() -> u8 {
-    LIVE
 }
 
 fn allocation_error(

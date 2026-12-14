@@ -1,14 +1,16 @@
-use std::panic::UnwindSafe;
 use std::sync::Arc;
 
-use crate::routine::{ExecutionPermit, Routine};
+use std::sync::atomic::AtomicUsize;
 
 use super::MachineWorkerBootstrap;
 use super::error::MachineError;
 use super::identity::MachineId;
-use super::join::RoutineJoinHandle;
 use super::representation::MachineSnapshot;
-use super::worker::Worker;
+use super::worker::{MachineWorkerWorkSource, Worker, WorkerSpawn};
+
+#[path = "thread_manager/dispatch.rs"]
+mod dispatch;
+mod publication;
 
 /// Owns native worker threads and their command/lifecycle state.
 ///
@@ -17,6 +19,7 @@ use super::worker::Worker;
 #[derive(Debug)]
 pub struct MachineManager {
     workers: Vec<Worker>,
+    next_dispatcher: AtomicUsize,
 }
 
 impl MachineManager {
@@ -33,15 +36,70 @@ impl MachineManager {
         worker_count: usize,
         bootstrap: Arc<dyn MachineWorkerBootstrap>,
     ) -> Result<Self, MachineError> {
+        Self::start_internal(worker_count, bootstrap, None, usize::MAX)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn start_with_work_source(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
+    ) -> Result<Self, MachineError> {
+        Self::start_with_bounded_work_source(worker_count, bootstrap, work_source, usize::MAX)
+    }
+
+    pub(crate) fn start_with_bounded_work_source(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
+        injector_capacity: usize,
+    ) -> Result<Self, MachineError> {
+        Self::start_internal(
+            worker_count,
+            bootstrap,
+            Some(work_source),
+            injector_capacity,
+        )
+    }
+
+    fn start_internal(
+        worker_count: usize,
+        bootstrap: Arc<dyn MachineWorkerBootstrap>,
+        work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
+        injector_capacity: usize,
+    ) -> Result<Self, MachineError> {
         if worker_count == 0 {
             return Err(MachineError::EmptyWorkerSet);
         }
         let mut manager = Self {
             workers: Vec::with_capacity(worker_count),
+            next_dispatcher: AtomicUsize::new(0),
         };
-        for index in 0..worker_count {
+        let queues = Worker::create_runqueues(worker_count);
+        let topology = Worker::create_topology(&queues);
+        let injectors = Worker::create_injectors(worker_count, injector_capacity);
+        let controls = Worker::create_controls(worker_count);
+        let (wake_channels, wake_signals) = Worker::create_wake_channels(&controls);
+        for (index, ((queue, channel), control)) in queues
+            .into_iter()
+            .zip(wake_channels)
+            .zip(controls)
+            .enumerate()
+        {
             let id = MachineId::new(index);
-            let worker = match Worker::spawn(id, Arc::clone(&bootstrap)) {
+            let worker = match Worker::spawn(
+                id,
+                Arc::clone(&bootstrap),
+                WorkerSpawn {
+                    control,
+                    queue,
+                    topology: topology.clone(),
+                    injector: injectors[index].clone(),
+                    channel,
+                    wake_signals: Arc::clone(&wake_signals),
+                    work_source: work_source.as_ref().map(Arc::clone),
+                },
+            ) {
                 Ok(worker) => worker,
                 Err(error) => return Err(manager.rollback(error)),
             };
@@ -62,44 +120,6 @@ impl MachineManager {
         self.workers.iter().map(|worker| worker.id)
     }
 
-    /// Transfers an already-claimed routine to a selected Machine.
-    ///
-    /// The caller (normally Scheduler) owns selection and must obtain the
-    /// exclusive permit from Routine before calling this method. Machine only
-    /// transports and executes the supplied work; it never publishes or claims
-    /// the routine on this path.
-    ///
-    /// The permit is consumed by this call. If validation or worker transport
-    /// fails, dropping the permit marks its claimed routine as Abandoned; the
-    /// capability cannot be retried or silently returned to the runnable set.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the target is unknown, the permit belongs to a
-    /// different routine, or the selected worker no longer accepts commands.
-    pub fn dispatch_claimed_to<F>(
-        &self,
-        machine_id: MachineId,
-        routine: Routine,
-        permit: ExecutionPermit,
-        entry: F,
-    ) -> Result<RoutineJoinHandle, MachineError>
-    where
-        F: FnOnce() + Send + UnwindSafe + 'static,
-    {
-        let worker = self
-            .workers
-            .get(machine_id.index())
-            .filter(|worker| worker.id == machine_id)
-            .ok_or(MachineError::UnknownMachine { machine_id })?;
-        if permit.routine_id() != routine.id() {
-            return Err(MachineError::Routine(
-                crate::routine::RoutineError::ExecutionPermitMismatch,
-            ));
-        }
-        worker.dispatch(routine, permit, entry)
-    }
-
     /// Returns lifecycle snapshots in stable Machine ID order.
     ///
     /// # Errors
@@ -107,6 +127,13 @@ impl MachineManager {
     /// Returns an error if a worker control lock is poisoned.
     pub fn machines(&self) -> Result<Vec<MachineSnapshot>, MachineError> {
         self.workers.iter().map(Worker::snapshot).collect()
+    }
+
+    pub(crate) fn wake_workers(&self) -> Result<(), MachineError> {
+        match self.workers.first() {
+            Some(worker) => worker.notify_all_workers(),
+            None => Err(MachineError::EmptyWorkerSet),
+        }
     }
 
     /// Requests worker shutdown and joins every native thread.

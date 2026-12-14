@@ -39,6 +39,11 @@ pub enum RoutineError {
     InsufficientContextStack,
     /// Context switching is unavailable on the current operating system/CPU.
     UnsupportedContextArchitecture,
+    /// A context transfer failed its internal state or ownership contract.
+    ContextTransfer {
+        /// Internal context failure details.
+        message: String,
+    },
     /// The supplied execution capability belongs to a different routine.
     ExecutionPermitMismatch,
     /// A routine context has already been initialized and cannot be restarted.
@@ -63,6 +68,9 @@ impl From<ContextError> for RoutineError {
             ContextError::InsufficientStack => Self::InsufficientContextStack,
             #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
             ContextError::UnsupportedArchitecture => Self::UnsupportedContextArchitecture,
+            other => Self::ContextTransfer {
+                message: other.to_string(),
+            },
         }
     }
 }

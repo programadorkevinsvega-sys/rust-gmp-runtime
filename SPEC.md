@@ -2092,88 +2092,62 @@ Evaluar `Runtime::scope`/scope de tareas prestadas como mejora futura inspirada 
 
 La seguridad de lifetime prima sobre comodidad. Si no puede expresarse y probarse el contrato seguro en Rust estable, mantener `scope` fuera de la API; no compensar con `unsafe` no probado.
 
-PARTE XXIII — CONTRATO ARQUITECTÓNICO OBLIGATORIO PARA STACK BACKENDS
+PARTE XXIII — BACKEND DE STACKS DEL RUNTIME
 
-Este contrato prevalece sobre cualquier descripción anterior que pudiera
-interpretarse como autorización para que Scheduler, Machine o Processor
-administren memoria de stacks. La integración de varios motores no significa
-unificar sus implementaciones ni sus políticas.
+El runtime productivo utiliza exclusivamente Go-inspired. Esta restricción es
+normativa para Routine, WorkItem, Scheduler, Machine, Processor, tests y
+benchmarks.
 
-1. Propiedad y límites de responsabilidad
+1. Propiedad y límites
 
-- Stack backend: única autoridad sobre la asignación, layout, protección,
-  accounting, reutilización, sincronización interna y reclamación de sus stacks.
-- Stack lease: conserva el ownership nativo de la asignación hasta que el
-  backend ejecute su ruta de liberación correspondiente.
-- Routine: posee el lease durante el ciclo de vida de la rutina y expone al
-  contexto únicamente los límites de dirección necesarios.
-- Processor: administra recursos lógicos de ejecución y colas; no asigna,
+- Go-inspired es la única implementación representada por StackBackend.
+- StackLease conserva el ownership nativo del manager Go-inspired hasta su
+  devolución mediante release_to_cache() o la ruta nativa de fallback.
+- Routine posee el lease durante su ciclo de vida y expone al contexto
+  únicamente los límites validados necesarios.
+- Processor administra recursos lógicos de ejecución y colas; no asigna,
   reserva, cachea, recicla, contabiliza ni libera stacks.
-- Machine: administra workers y ejecución; no administra stacks ni allocators.
-- Scheduler: admite, planifica, selecciona y distribuye trabajo; no conoce
+- Machine administra workers y ejecución; no administra stacks ni allocators.
+- Scheduler admite, planifica, selecciona y distribuye trabajo; no conoce
   estructuras internas de allocators ni decide políticas de memoria.
 
-2. Independencia obligatoria de los motores
+2. Aislamiento del allocator legado
 
-Fixed Stack conserva su asignación individual, mappings, guard pages, VMA
-admission/preflight, accounting y release. Go-inspired conserva spans, slots,
-pools, caches locales propias, accounting, admission y release. Cada motor
-mantiene sus propios algoritmos, invariantes, sincronización y ciclo de vida.
-Queda prohibido cambiar uno para imitar al otro o introducir un allocator
-genérico que absorba sus políticas.
+El código fuente del allocator legado se conserva, pero no está representado
+por StackBackend ni StackLease y no tiene rutas hacia Routine, WorkItem,
+Scheduler, Machine o Processor. No se permite que tests o benchmarks activos
+lo construyan, seleccionen, asignen, liberen o midan. Sus antiguos tests y
+targets de benchmark quedan fuera del grafo de ejecución. No se debe
+reintroducir esa integración mediante compatibilidad, feature flags o ramas
+condicionales.
 
-3. Contrato común mínimo
+3. Contrato Go-inspired
 
-El contrato de integración se limita a:
-- solicitar una asignación al backend seleccionado;
-- consultar los límites de stack validados necesarios para inicializar el
-  contexto;
-- conservar el lease con ownership inequívoco;
-- devolver el lease mediante su destructor/ruta nativa del mismo backend.
+El runtime utiliza las APIs existentes allocate_cached() y release_to_cache()
+sin duplicar ni alterar algoritmos internos, spans, slots, pools, caches
+locales, accounting o políticas de reclamación. El lease puede migrar y se
+devuelve a la caché del hilo que lo libera; no se impone afinidad ni se limita
+work stealing. Si falla la ruta local, se usa el Drop/pool global nativo.
 
-No exponer spans, slots, pools, caches, guard pages ni políticas de memoria al
-Scheduler, Machine o Processor. No convertir leases entre backends ni liberar
-un lease mediante el backend equivocado. La selección del backend ocurre en la
-frontera de creación/asignación, nunca en cada cambio de contexto.
+4. Rendimiento y compatibilidad
 
-4. Caches y migración
+No añadir locks, heap allocations, cache lookups, sincronización ni dispatch
+extra a context-switch, dispatch u otros hot paths sin necesidad demostrada y
+benchmark reproducible. Preservar ownership, lifecycle y garantías de F3/F4.
+Los benchmarks activos deben medir exclusivamente Go-inspired, conservar
+muestras crudas e informar throughput, latencias, asignaciones, hits/misses,
+refills y memoria.
 
-Las caches locales son propiedad exclusiva del backend que las implementa.
-Una integración opcional debe preservar ownership exclusivo y retorno
-seguro a una cache válida del backend. El lease puede migrar y devolverse a la
-cache del hilo que lo libera; nunca puede devolverse a una cache ajena al motor.
-El adaptador del backend mantiene una cache local por hilo nativo y utiliza las
-APIs existentes allocate_cached() y release_to_cache(). Un lease migrado se
-devuelve a la cache del hilo que lo libera, nunca queda fijado al hilo de
-asignación. Si la cache local no está disponible o falla la devolución, se usa
-el Drop/pool global nativo. Las caches se vacían al terminar el hilo. No imponer
-afinidad ni limitar work stealing solo para acomodar una cache.
-
-5. Rendimiento y compatibilidad
-
-No añadir locks, heap allocations, cache lookups, sincronización ni dispatch de
-backend a context-switch, dispatch u otros hot paths sin necesidad demostrada
-y benchmark reproducible. Preservar API pública, ownership, lifecycle y
-garantías de F3/F4. Mantener los dos motores seleccionables y comparables con
-sus benchmarks originales. Un tercer backend debe poder integrarse mediante
-el contrato mínimo sin modificar Scheduler, Machine, Processor ni los motores
-existentes.
-
-6. Puertas de aceptación obligatorias
+5. Puertas de aceptación obligatorias
 
 - Builds por defecto y con todas las features; tests, Clippy, fmt y docs en
   verde.
-- Conformance tests de ambos backends: creación, límites válidos, ejecución,
-  finalización, panic, concurrencia y liberación del lease.
-- Tests nativos de cada motor mantienen sus invariantes de mapping/guard pages
-  o spans/slots/caches, accounting y shutdown.
-- Comparación con workloads, stack sizes, worker counts, operaciones,
-  warmups, repeticiones y máquina equivalentes; conservar muestras crudas,
-  throughput, latencias y dispersión.
-- Ninguna regresión de rendimiento en workloads establecidos queda aceptada
-  sin explicación, evidencia y resolución.
-- F3/F4 y sus criterios de aceptación permanecen intactos y aprobados.
+- Tests runtime cubren creación, límites válidos, ejecución, finalización,
+  panic, concurrencia, migración y liberación de leases Go-inspired.
+- Benchmarks de integración y heap allocation ejercitan únicamente Go-inspired.
+- No declarar gates cerrados sin resultados CI y artefactos del SHA definitivo.
+- F3/F4 y sus criterios de aceptación permanecen intactos.
 
-La decisión detallada y el mapa de aceptación viven en
+La decisión detallada vive en
 `docs/architecture/stack-backend-integration.md`. Estas reglas son
 transversales a todas las fases y no pueden posponerse a una fase futura.

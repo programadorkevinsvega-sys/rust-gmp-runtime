@@ -13,7 +13,6 @@ use rust_gmp_runtime::stack::{StackBackend, StackConfig};
 fn go_inspired_active_stacks(backend: &StackBackend) -> Result<u64, Box<dyn Error>> {
     match backend {
         StackBackend::GoInspired(manager) => Ok(manager.metrics()?.active_stacks),
-        StackBackend::Fixed(_) => Err("expected Go-inspired production backend".into()),
     }
 }
 
@@ -103,6 +102,7 @@ fn concurrent_workers_cannot_claim_the_same_routine() -> Result<(), Box<dyn Erro
                     | RoutineError::InvalidContextStackBounds
                     | RoutineError::InsufficientContextStack
                     | RoutineError::UnsupportedContextArchitecture
+                    | RoutineError::ContextTransfer { .. }
                     | RoutineError::ExecutionPermitMismatch
                     | RoutineError::ContextAlreadyStarted
                     | RoutineError::ContextUnavailableWhileRunning

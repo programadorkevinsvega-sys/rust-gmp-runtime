@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use super::metrics::AtomicMetrics;
 use super::slot::SlotToken;
-use super::span::{Span, global_free_state, local_free_state, new_state};
+use super::slot::{GLOBAL_FREE, LOCAL_FREE, NEW};
+use super::span::Span;
 
 mod returning;
 
@@ -57,7 +58,7 @@ impl GlobalStackPool {
             .try_reserve(1)
             .map_err(|error| allocation_error("reserve stack span list", error))?;
         for index in 0..span.slot_count() {
-            span.set_free_state(index, new_state(), global_free_state())?;
+            span.set_free_state(index, NEW, GLOBAL_FREE)?;
             state.free.push(span.token(index)?);
         }
         let slots = to_u64(span.slot_count(), "global free slot count")?;
@@ -90,7 +91,7 @@ impl GlobalStackPool {
             let token = state.free.pop().ok_or(StackError::MetricsOverflow)?;
             token
                 .span
-                .set_free_state(token.index, global_free_state(), local_free_state())?;
+                .set_free_state(token.index, GLOBAL_FREE, LOCAL_FREE)?;
             slots.push(token);
         }
         if count > 0 {

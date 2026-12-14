@@ -20,7 +20,7 @@ Los ADR son registros históricos: no se renombran ni reescriben para corregir n
 | [010-routine-scheduler-boundary](./010-routine-scheduler-boundary.md) | Frontera Routine/Scheduler |
 | [011-stack-backend-ownership](./011-stack-backend-ownership.md) | Ownership de backends de stack y default Go-inspired |
 | [011-stack-platform-boundary](./011-stack-platform-boundary.md) | Frontera Stack/Platform |
-| [012-vma-guard-page-safety](./012-vma-guard-page-safety.md) | Seguridad de guard pages y presión VMA |
+| [012-vma-guard-page-safety](./012-vma-guard-page-safety.md) | Seguridad de guard pages y presión VMA |\n| [013-resumable-context-switching](./013-resumable-context-switching.md) | Contexto reanudable y suspensión stackful |
 
 ## Política de numeración
 

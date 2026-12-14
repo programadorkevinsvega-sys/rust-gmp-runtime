@@ -7,20 +7,22 @@ use crate::machine::{MachineError, MachineState, RoutineJoinError};
 use crate::processor::ProcessorPool;
 use crate::routine::RoutineCompletion;
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackBackend, StackConfig};
 
 use super::new_routine;
 
 #[path = "dispatch/claimed.rs"]
 mod claimed;
 use self::claimed::dispatch_claimed;
+#[path = "dispatch/shutdown.rs"]
+mod shutdown;
 #[path = "dispatch/stress.rs"]
 mod stress;
 
 #[test]
 fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
 -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(2)?);
     let mut machines = MachineProcessorManager::start(Arc::clone(&processors))?;
     let (entered_tx, entered_rx) = mpsc::channel();
@@ -136,7 +138,7 @@ fn dispatch_runs_many_routines_concurrently_with_a_bounded_worker_count()
 
 #[test]
 fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineProcessorManager::start(processors)?;
     let panicked = new_routine(&stack_manager)?;
@@ -166,7 +168,7 @@ fn dispatched_panic_is_reported_without_killing_the_worker() -> Result<(), Box<d
 
 #[test]
 fn dispatch_after_shutdown_is_rejected_and_routine_is_discarded() -> Result<(), Box<dyn Error>> {
-    let stack_manager = StackManager::new(StackConfig::new(32 * 1024)?)?;
+    let stack_manager = StackBackend::production(StackConfig::new(32 * 1024)?)?;
     let processors = Arc::new(ProcessorPool::new(1)?);
     let mut machines = MachineProcessorManager::start(processors)?;
     machines.shutdown()?;

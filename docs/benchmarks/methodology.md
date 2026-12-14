@@ -86,6 +86,16 @@ muestras. Conserva la salida cruda en
 toolchain, commit, CPU, kernel y governor. El benchmark verifica el total de
 entradas para detectar trabajo perdido o duplicado.
 
+`stackful_yield_resume` mide resumes sobre el Scheduler de producción
+Go-inspired. Las muestras concurrentes de latencia conservan la carga de varias
+rutinas, pero sus contadores globales de asignación son diagnósticos: no se
+puede atribuir con precisión cada delta a un resume mientras varios workers
+ejecutan rutinas simultáneamente. Los gates estrictos de llamadas, bytes y
+reallocations usan `RUST_GMP_YIELD_RESUME_SERIAL=1`; mantienen el mismo total
+configurado de resumes en una única continuación stackful y validan cero
+asignaciones no terminales. La salida registra el modo y el gate indica
+explícitamente si la atribución concurrente no aplica.
+
 El test manual ignorado `high_vma_preflight_costs` separa lectura/parsing de
 procfs, snapshot completo, checks del presupuesto, locks y syscalls de
 `mmap`/`mprotect`/`munmap`; también compara lotes del allocator con preflight

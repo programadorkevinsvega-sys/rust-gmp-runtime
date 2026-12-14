@@ -1,4 +1,6 @@
+use std::any::Any;
 use std::error::Error;
+use std::io;
 use std::sync::{Arc, Barrier};
 use std::thread;
 
@@ -6,6 +8,20 @@ use crate::routine::{Routine, RoutineMetadata};
 use crate::stack::{StackConfig, StackManager};
 
 use super::{GlobalQueue, InjectionQueue, QueueError, WorkItem, WorkQueue};
+
+fn thread_panic_error(payload: Box<dyn Any + Send>) -> io::Error {
+    let message = match payload.downcast::<String>() {
+        Ok(message) => *message,
+        Err(payload) => match payload.downcast::<&'static str>() {
+            Ok(message) => (*message).to_owned(),
+            Err(payload) => {
+                drop(payload);
+                "thread panicked with a non-string payload".to_owned()
+            }
+        },
+    };
+    io::Error::other(message)
+}
 
 fn item() -> Result<WorkItem, Box<dyn Error>> {
     let stacks = StackManager::new(StackConfig::new(32 * 1024)?)?;
@@ -39,15 +55,17 @@ fn overflow_returns_original_item_payload_and_completion() -> Result<(), Box<dyn
         .ok_or("missing completion handle")?;
     let rejected = match queue.try_push(candidate) {
         Err(rejected) => rejected,
-        Ok(()) => return Err("expected queue overflow".into()),
+        Ok(()) => {
+            return Err(io::Error::other("queue unexpectedly accepted an overflow item").into());
+        }
     };
     assert!(matches!(rejected.error(), QueueError::Full { capacity: 1 }));
     let recovered = rejected.into_item();
-    let (routine, entry, completion) = recovered.into_parts();
+    let (routine, entry, completion) = recovered.into_parts()?;
     assert_eq!(routine.state()?, crate::routine::RoutineState::Runnable);
     entry();
     completion.send(Ok(()))?;
-    completion_handle.join()?;
+    assert!(completion_handle.join().is_ok());
     assert_eq!(marker.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(queue.len()?, 1);
     Ok(())
@@ -61,7 +79,9 @@ fn duplicate_admission_returns_the_second_item() -> Result<(), Box<dyn Error>> {
     queue.try_push(first)?;
     let rejected = match queue.try_push(duplicate) {
         Err(rejected) => rejected,
-        Ok(()) => return Err("expected duplicate admission rejection".into()),
+        Ok(()) => {
+            return Err(io::Error::other("queue unexpectedly accepted a duplicate routine").into());
+        }
     };
     assert!(matches!(rejected.error(), QueueError::DuplicateRoutine(_)));
     drop(rejected.into_item());
@@ -95,40 +115,22 @@ fn concurrent_producers_admit_unique_items_without_loss() -> Result<(), Box<dyn 
     for _ in 0..PRODUCERS {
         let queue = Arc::clone(&queue);
         let barrier = Arc::clone(&barrier);
-        handles.push(thread::spawn(move || -> Result<(), String> {
+        handles.push(thread::spawn(move || -> Result<(), io::Error> {
             let mut items = Vec::new();
             for _ in 0..EACH {
-                items.push(item().map_err(|error| error.to_string())?);
+                items.push(item().map_err(|error| io::Error::other(error.to_string()))?);
             }
             barrier.wait();
             for item in items {
-                match queue.try_push(item) {
-                    Ok(()) => {}
-                    Err(rejected) => {
-                        let error = rejected.error().to_string();
-                        drop(rejected.into_item());
-                        return Err(format!("producer admission failed: {error}"));
-                    }
-                }
+                queue
+                    .try_push(item)
+                    .map_err(|error| io::Error::other(error.to_string()))?;
             }
             Ok(())
         }));
     }
     for handle in handles {
-        match handle.join() {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => return Err(error.into()),
-            Err(payload) => {
-                let message = if let Some(message) = payload.downcast_ref::<String>() {
-                    message.clone()
-                } else if let Some(message) = payload.downcast_ref::<&'static str>() {
-                    (*message).to_owned()
-                } else {
-                    "non-string panic payload".into()
-                };
-                return Err(format!("producer thread panicked: {message}").into());
-            }
-        }
+        handle.join().map_err(thread_panic_error)??;
     }
     assert_eq!(queue.len()?, PRODUCERS * EACH);
     let mut seen = std::collections::HashSet::new();
@@ -136,5 +138,25 @@ fn concurrent_producers_admit_unique_items_without_loss() -> Result<(), Box<dyn 
         assert!(seen.insert(item.routine_id()));
     }
     assert_eq!(seen.len(), PRODUCERS * EACH);
+    Ok(())
+}
+
+#[cfg(feature = "scheduler-instrumentation")]
+#[test]
+fn queue_metrics_count_operations_and_separate_wait_from_critical_sections()
+-> Result<(), Box<dyn Error>> {
+    let queue = WorkQueue::new(2)?;
+    queue.try_push(item()?)?;
+    let popped = queue.try_pop()?.ok_or("missing queued item")?;
+    drop(popped);
+
+    let metrics = queue.lock_metrics_snapshot();
+    assert_eq!(metrics.push_operations, 1);
+    assert_eq!(metrics.pop_operations, 1);
+    assert_eq!(metrics.steal_operations, 0);
+    assert!(metrics.acquisitions >= 2);
+    assert_eq!(metrics.contended_acquisitions, 0);
+    assert_eq!(metrics.push_ns_total, metrics.push_ns_max);
+    assert_eq!(metrics.pop_ns_total, metrics.pop_ns_max);
     Ok(())
 }

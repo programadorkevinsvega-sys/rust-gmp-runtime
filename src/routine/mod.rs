@@ -9,6 +9,7 @@ mod metadata;
 mod permit;
 mod scheduling;
 mod state;
+mod wake;
 
 pub use context_storage::RoutineContextInfo;
 pub use error::{RoutineError, RoutinePanicPayload, RoutineRunError};
@@ -18,6 +19,18 @@ pub use metadata::RoutineMetadata;
 pub use permit::ExecutionPermit;
 pub use scheduling::{BlockingReason, RoutineBlockingInfo, RoutineSchedulingInfo, WaitReason};
 pub use state::{RoutineCompletion, RoutineState};
+pub(crate) use wake::WakeNotifier;
+
+/// Result of one worker dispatch slice for a stackful routine.
+#[derive(Debug)]
+pub(crate) enum RoutineDispatchOutcome {
+    /// The continuation yielded and requires another permit before resuming.
+    Yielded,
+    /// The routine suspended while waiting for an external event.
+    Waiting,
+    /// The routine reached its terminal return.
+    Completed,
+}
 
 #[cfg(test)]
 #[path = "backend_conformance_tests.rs"]

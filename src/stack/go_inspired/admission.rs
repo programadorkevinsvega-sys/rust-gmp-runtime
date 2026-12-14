@@ -1,12 +1,18 @@
 use crate::stack::admission::VmaAdmission;
 use crate::stack::error::StackError;
-use crate::stack::vma::{VmaSnapshot, read_vma_snapshot};
-use std::sync::{Condvar, Mutex, MutexGuard};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Condvar, Mutex};
+
+#[path = "admission/snapshot.rs"]
+mod snapshot;
 
 pub(super) struct Admission {
     state: Mutex<VmaAdmission>,
     changed: Condvar,
     margin: Option<u64>,
+    #[cfg(test)]
+    refresh_waiters: AtomicUsize,
 }
 
 impl Admission {
@@ -15,6 +21,8 @@ impl Admission {
             state: Mutex::new(VmaAdmission::default()),
             changed: Condvar::new(),
             margin,
+            #[cfg(test)]
+            refresh_waiters: AtomicUsize::new(0),
         }
     }
 
@@ -122,59 +130,12 @@ impl Admission {
         Ok(())
     }
 
-    pub fn snapshot(&self) -> Result<VmaSnapshot, StackError> {
-        if self.margin.is_none() {
-            return read_vma_snapshot();
-        }
-        loop {
-            let mut state = self.lock()?;
-            if state.is_refreshing() {
-                let generation = state.snapshot_generation();
-                state = self.wait(state)?;
-                let snapshot = (state.snapshot_generation() != generation)
-                    .then(|| state.snapshot())
-                    .flatten();
-                drop(state);
-                if let Some(snapshot) = snapshot {
-                    return Ok(snapshot);
-                }
-                continue;
-            }
-            let token = state.begin_refresh().ok_or(StackError::MetricsOverflow)?;
-            drop(state);
-            self.refresh(token)?;
-            let state = self.lock()?;
-            return state.snapshot().ok_or(StackError::MalformedVmaLimit);
-        }
-    }
 
-    fn refresh(&self, token: crate::stack::admission::RefreshToken) -> Result<(), StackError> {
-        let observed = read_vma_snapshot();
-        let mut state = self.lock()?;
-        let result = state.finish_refresh(observed, token);
-        self.changed.notify_all();
-        result
-    }
-
-    fn lock(&self) -> Result<MutexGuard<'_, VmaAdmission>, StackError> {
-        self.state
-            .lock()
-            .map_err(|error| StackError::AdmissionPoisoned {
-                message: error.to_string(),
-            })
-    }
-
-    fn wait<'a>(
-        &self,
-        state: MutexGuard<'a, VmaAdmission>,
-    ) -> Result<MutexGuard<'a, VmaAdmission>, StackError> {
-        self.changed
-            .wait(state)
-            .map_err(|error| StackError::AdmissionPoisoned {
-                message: error.to_string(),
-            })
-    }
 }
+
+#[cfg(test)]
+#[path = "admission_tests.rs"]
+mod tests;
 
 fn reserve_pending_slots(state: &mut VmaAdmission, slots: usize) -> Result<(), StackError> {
     let mut reserved = 0_usize;

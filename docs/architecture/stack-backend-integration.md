@@ -9,8 +9,7 @@ not a temporary implementation preference.
 
 ## Responsibility and ownership
 
-- **Fixed Stack backend:** owns individual mappings, guard pages, VMA
-  admission/preflight, accounting, and native release behavior.
+
 - **Go-inspired backend:** owns spans, slots, pools, backend-local caches,
   accounting, synchronization, and native release behavior.
 - **Lease:** retains the selected backend's native ownership until its own
@@ -28,16 +27,17 @@ not a temporary implementation preference.
 
 Go-inspired is the production default. `Routine::new(&StackManager, ...)` now obtains a lazily initialized Go-inspired backend shared by clones of that manager. The backend instance, global pool, accounting, and per-thread caches are reused across routines; creating a fresh `StackManager` for every routine would defeat that sharing.
 
-Fixed Stack remains fully implemented and is selectable explicitly through `StackBackend::fixed(StackManager)` and `Routine::new_with_backend()`. `Routine::new_production(&StackBackend, ...)` remains available when runtime composition already owns a long-lived backend. No allocator implementation is removed or rewritten.
+The runtime backend type exposes Go-inspired only. No alternate allocator variant, selector, lease representation, or fallback branch is present in Routine, WorkItem, Scheduler, Machine, or Processor. `StackManager` is retained only as a compatibility/configuration facade for `Routine::new`; production routine stacks are always allocated by the shared Go-inspired manager.
 
 ## Minimal shared contract
 
 The common boundary is limited to requesting a stack from a selected backend,
 reading validated address bounds required by context initialization, retaining
 the native lease, and dropping that lease through its originating backend.
-Backend selection occurs at allocation/construction time, not in context
-switching or scheduler dispatch. Go-inspired is selected by the production
-factory; Fixed remains explicitly selectable.
+Backend construction occurs before routine admission, not in context
+switching or scheduler dispatch. Go-inspired is the only backend accepted by
+Routine construction. No alternate allocator has a route into Routine, WorkItem,
+Scheduler, Machine, or Processor execution.
 
 No scheduler, machine, or processor code may inspect spans, slots, pools,
 cache internals, guard pages, mappings, or allocator policy. No generic
@@ -75,17 +75,18 @@ existing backends.
 ## Acceptance gates
 
 1. Default and all-feature builds, tests, Clippy, formatting, and docs pass.
-2. Shared conformance tests cover creation, valid bounds, execution,
+2. Runtime conformance tests cover creation, valid bounds, execution,
    completion, panic, concurrent use, lease migration, and lease release for
-   both backends. Go-inspired runtime tests must prove nonzero cache hits and
-   the use of both cached allocation and cached release paths.
-3. Backend-native tests continue to cover mapping/guard-page or span/slot/cache
-   invariants, accounting, synchronization, and shutdown cleanup.
-4. Run original backend benchmarks and the runtime integration benchmark with
-   identical workloads, stack sizes, worker counts, operation counts, warmups,
+   Go-inspired only. Runtime tests and benchmarks exercise only Go-inspired.
+   Go-inspired runtime tests must prove nonzero cache hits and the use of both
+   cached allocation and cached release paths.
+3. Go-inspired backend-native tests cover span/slot/cache invariants, accounting,
+   synchronization, guard protection, and shutdown cleanup.
+4. Run the Go-inspired allocator and runtime integration benchmarks with
+   controlled workloads, stack sizes, worker counts, operation counts, warmups,
    repetitions, and machine conditions. Preserve raw samples and report
-   throughput, latency distributions, cache hits/misses/refills, and
-   allocation counts.
+   throughput, latency distributions, cache hits/misses/refills, and allocation
+   counts.
 5. Resolve and explain any regression against either backend's established
    workloads before acceptance.
 6. F3/F4 behavior and acceptance tests remain unchanged and green.

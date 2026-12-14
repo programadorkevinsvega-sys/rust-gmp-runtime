@@ -13,6 +13,8 @@ pub enum QueueError {
     UnknownProcessor(usize),
     /// Queue capacity was configured as zero.
     InvalidCapacity,
+    /// No worker accepted the work item for publication.
+    WorkerUnavailable(String),
     /// The queue has reached its configured capacity.
     Full {
         /// Configured maximum number of entries.
@@ -27,6 +29,8 @@ pub enum QueueError {
         /// Lifecycle state observed during admission.
         state: RoutineState,
     },
+    /// A routine whose stack context has already started must be republished only by Scheduler.
+    RoutineAlreadyStarted(RoutineId),
     /// The routine lifecycle could not be inspected.
     Routine(String),
     /// Queue synchronization failed because its mutex was poisoned.
@@ -40,11 +44,17 @@ impl fmt::Display for QueueError {
             Self::AdmissionClosed => f.write_str("queue admission is closed"),
             Self::UnknownProcessor(index) => write!(f, "unknown Processor index {index}"),
             Self::InvalidCapacity => f.write_str("queue capacity must be non-zero"),
+            Self::WorkerUnavailable(message) => write!(f, "worker publication failed: {message}"),
             Self::Full { capacity } => write!(f, "queue is full (capacity {capacity})"),
             Self::DuplicateRoutine(id) => write!(f, "routine {} is already queued", id.get()),
             Self::RoutineNotRunnable { routine_id, state } => {
                 write!(f, "routine {} is {state:?}, not Runnable", routine_id.get())
             }
+            Self::RoutineAlreadyStarted(id) => write!(
+                f,
+                "routine {} already owns a suspended or active stack continuation",
+                id.get()
+            ),
             Self::Routine(message) => write!(f, "could not inspect routine: {message}"),
             Self::LockPoisoned(message) => write!(f, "queue lock poisoned: {message}"),
             Self::InvariantViolation(id) => {

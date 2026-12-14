@@ -7,13 +7,24 @@ use std::num::NonZeroUsize;
 pub(crate) type ContextPanicPayload = Box<dyn std::any::Any + Send + 'static>;
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) struct SwitchFrame {
-    pub(crate) scheduler: *mut MachineContext,
-    pub(crate) routine: *mut MachineContext,
-    pub(crate) invoke_entry: unsafe fn(*mut ()) -> Result<(), ContextPanicPayload>,
-    pub(crate) entry_data: *mut (),
-    pub(crate) outcome: Option<Result<(), ContextPanicPayload>>,
+pub(crate) type BoxedEntry = Box<dyn FnOnce() + Send + std::panic::UnwindSafe + 'static>;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(super) struct SwitchFrame {
+    pub(super) scheduler: *mut MachineContext,
+    pub(super) routine: *mut MachineContext,
+    pub(super) invoke_entry: unsafe fn(*mut ()) -> Result<(), ContextPanicPayload>,
+    pub(super) entry_data: *mut (),
+    pub(super) outcome: Option<Result<(), ContextPanicPayload>>,
+    pub(super) yielded: bool,
+    pub(super) boxed_entry: Option<BoxedEntry>,
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+// SAFETY: A frame moves between workers only while suspended. resume() installs
+// fresh worker pointers and clears them before return; pinning preserves the
+// trampoline frame address and boxed-entry slot across migration.
+unsafe impl Send for SwitchFrame {}
 
 /// Runs an entry on a prepared machine context. Lifecycle and stack ownership
 /// remain with the caller.
@@ -56,6 +67,8 @@ where
             invoke_entry: invoke_entry::<F>,
             entry_data: (&mut entry as *mut Option<F>).cast(),
             outcome: None,
+            yielded: false,
+            boxed_entry: None,
         };
         context.initialize(
             initial_stack_pointer,
@@ -88,12 +101,13 @@ where
 /// # Safety
 ///
 /// `frame_pointer` must point to a live, initialized `SwitchFrame` on the
-/// suspended scheduler stack. Its context pointers and entry slot must remain
-/// valid and exclusively owned for the complete transfer back to the scheduler.
+/// suspended scheduler stack or in a pinned ResumableContext. Its context
+/// pointers and entry slot must remain valid and exclusively owned for the
+/// complete transfer back to the scheduler.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-pub(crate) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
+pub(super) unsafe extern "C" fn enter_routine(frame_pointer: *mut SwitchFrame) -> ! {
     // SAFETY: The initial context stores the address of the live frame on the
-    // suspended scheduler stack.
+    // suspended scheduler stack or in the pinned routine context.
     let (invoke_entry, entry_data) = unsafe {
         let frame = &*frame_pointer;
         (frame.invoke_entry, frame.entry_data)
@@ -134,7 +148,7 @@ where
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn abort_context(message: &str) -> ! {
+pub(crate) fn abort_context(message: &str) -> ! {
     eprintln!("fatal: {message}");
     std::process::abort()
 }

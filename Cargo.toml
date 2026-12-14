@@ -16,6 +16,8 @@ path = "src/lib.rs"
 
 [features]
 allocator-benchmark = []
+allocation-instrumentation = []
+scheduler-instrumentation = []
 
 [[bench]]
 name = "scheduler"
@@ -38,6 +40,42 @@ name = "context_switching"
 harness = false
 
 [[bench]]
+name = "stackful_yield_resume"
+harness = false
+
+[[bench]]
+name = "stackful_suspend_wake"
+harness = false
+
+[[bench]]
+name = "stackful_ping_pong"
+harness = false
+
+[[bench]]
+name = "stackful_suspension_scale"
+harness = false
+
+[[bench]]
+name = "stackful_memory_cycles"
+harness = false
+
+[[bench]]
+name = "go_inspired_allocator"
+harness = false
+
+[[bench]]
+name = "vma_fragmentation"
+harness = false
+
+[[bench]]
+name = "stackful_migration"
+harness = false
+
+[[bench]]
+name = "work_stealing"
+harness = false
+
+[[bench]]
 name = "machine_dispatch"
 harness = false
 
@@ -45,9 +83,6 @@ harness = false
 name = "machine_dispatch_stabilized"
 harness = false
 
-[[bench]]
-name = "work_stealing"
-harness = false
 
 [[bench]]
 name = "heap_allocations"
@@ -57,34 +92,6 @@ harness = false
 name = "scale"
 harness = false
 
-[[bench]]
-name = "mapping_layout"
-harness = false
-
-[[bench]]
-name = "vma_fragmentation"
-harness = false
-required-features = ["allocator-benchmark"]
-
-[[bench]]
-name = "allocator_concurrent"
-harness = false
-required-features = ["allocator-benchmark"]
-
-[[bench]]
-name = "allocator_high_cardinality"
-harness = false
-required-features = ["allocator-benchmark"]
-
-[[bench]]
-name = "block_stack_compare"
-harness = false
-required-features = ["allocator-benchmark"]
-
-[[bench]]
-name = "allocator_tournament"
-harness = false
-required-features = ["allocator-benchmark"]
 
 [lints.rust]
 unsafe_code = "deny"
@@ -115,6 +122,10 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+# Benchmark executables use the same optimized code-generation settings as production.
+[profile.bench]
+inherits = "release"
 
 [profile.dev]
 opt-level = 1

@@ -11,8 +11,6 @@ impl Routine {
     ///
     /// Clones of the supplied StackManager share one lazily initialized
     /// Go-inspired allocator, including its pools and worker-local caches.
-    /// Fixed remains available only through explicit `StackBackend::fixed`
-    /// selection and `Routine::new_with_backend`.
     ///
     /// # Errors
     ///
@@ -42,10 +40,8 @@ impl Routine {
         Self::new_with_backend(backend, metadata)
     }
 
-    /// Allocates a routine using the selected stack backend.
+    /// Allocates a routine using the Go-inspired production backend.
     ///
-    /// This preserves the same routine lifecycle and execution context for
-    /// both Fixed and Go-inspired stack allocators.
     ///
     /// # Errors
     ///
@@ -65,6 +61,8 @@ impl Routine {
                 stack: Mutex::new(stack),
                 context: Mutex::new(context),
                 lifecycle: Mutex::new(RoutineLifecycle::new()),
+                context_transfer_active: std::sync::atomic::AtomicBool::new(false),
+                wake_notifier: Mutex::new(None),
             }),
         })
     }

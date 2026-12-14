@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use crate::machine::{
     MachineError, MachineId, MachineManager, MachineSnapshot, MachineWorkerBootstrap,
-    MachineWorkerLease, RoutineJoinHandle,
+    MachineWorkerLease, MachineWorkerWorkSource, RoutineJoinHandle,
 };
 use crate::processor::{ProcessorBinding, ProcessorId, ProcessorPool};
 use crate::routine::{ExecutionPermit, Routine};
+
+mod worker_ingress;
 
 /// Explicitly composes native Machines with logical Processors.
 ///
@@ -72,11 +74,35 @@ impl MachineProcessorManager {
     ///
     /// Returns the Machine startup or rollback failure.
     pub fn start(processors: Arc<ProcessorPool>) -> Result<Self, MachineError> {
+        Self::start_with_optional_work_source(processors, None, usize::MAX)
+    }
+
+    pub(crate) fn start_with_bounded_work_source(
+        processors: Arc<ProcessorPool>,
+        work_source: Arc<dyn MachineWorkerWorkSource>,
+        injector_capacity: usize,
+    ) -> Result<Self, MachineError> {
+        Self::start_with_optional_work_source(processors, Some(work_source), injector_capacity)
+    }
+
+    fn start_with_optional_work_source(
+        processors: Arc<ProcessorPool>,
+        work_source: Option<Arc<dyn MachineWorkerWorkSource>>,
+        injector_capacity: usize,
+    ) -> Result<Self, MachineError> {
         let worker_count = processors.len();
         let bootstrap = Arc::new(ProcessorBootstrap {
             processors: Arc::clone(&processors),
         });
-        let machines = MachineManager::start(worker_count, bootstrap)?;
+        let machines = match work_source {
+            Some(work_source) => MachineManager::start_with_bounded_work_source(
+                worker_count,
+                bootstrap,
+                work_source,
+                injector_capacity,
+            )?,
+            None => MachineManager::start(worker_count, bootstrap)?,
+        };
         Ok(Self {
             processors,
             machines,
@@ -88,8 +114,11 @@ impl MachineProcessorManager {
         self.machines.machine_ids()
     }
 
-    /// Transfers a routine already claimed by Scheduler to a selected Machine.
+    /// Publishes a routine already claimed by Scheduler to the target worker's ingress shard.
     ///
+    /// The target selects the publication shard and initial wake hint, not execution
+    /// affinity: every worker can drain any ingress shard or steal from a peer's
+    /// local deque, so the routine remains migratable across the pool.
     /// Runtime preserves the established M-P composition and forwards the
     /// execution capability without inspecting or changing Routine lifecycle.
     ///
@@ -110,6 +139,25 @@ impl MachineProcessorManager {
             .dispatch_claimed_to(machine_id, routine, permit, entry)
     }
 
+    /// Publishes an already-claimed routine through worker-owned placement.
+    ///
+    /// Scheduler supplies the routine and its exclusive permit, but does not
+    /// select a Processor or execution destination. The Machine pool chooses only
+    /// a rotating wake hint; workers drain the per-worker ingress shards and steal.
+    ///
+    /// # Errors
+    /// Returns an error if the permit does not belong to the routine or no worker accepts it.
+    pub fn dispatch_claimed_any<F>(
+        &self,
+        routine: Routine,
+        permit: ExecutionPermit,
+        entry: F,
+    ) -> Result<(MachineId, RoutineJoinHandle), MachineError>
+    where
+        F: FnOnce() + Send + UnwindSafe + 'static,
+    {
+        self.machines.dispatch_claimed_any(routine, permit, entry)
+    }
     /// Returns Machine lifecycle snapshots paired with their Processor mapping.
     ///
     /// # Errors
@@ -126,6 +174,10 @@ impl MachineProcessorManager {
                 processor_id: processor.id(),
             })
             .collect())
+    }
+
+    pub(crate) fn wake_workers(&self) -> Result<(), MachineError> {
+        self.machines.wake_workers()
     }
 
     /// Stops and joins every Machine, releasing all Processor bindings.

@@ -25,13 +25,6 @@ impl LocalWorkQueue {
     pub fn try_pop(&self) -> Result<Option<WorkItem>, QueueError> {
         self.0.try_pop()
     }
-    /// Removes the newest item for a thief Processor.
-    ///
-    /// # Errors
-    /// Returns QueueError if synchronization or queue invariants fail.
-    pub(crate) fn try_steal(&self) -> Result<Option<WorkItem>, QueueError> {
-        self.0.try_steal()
-    }
     /// Returns the number of queued items.
     ///
     /// # Errors
@@ -45,9 +38,6 @@ impl LocalWorkQueue {
     /// Returns QueueError if the queue mutex is poisoned.
     pub fn is_empty(&self) -> Result<bool, QueueError> {
         self.0.is_empty()
-    }
-    pub(crate) fn lock_metrics_snapshot(&self) -> super::QueueLockMetrics {
-        self.0.lock_metrics_snapshot()
     }
     /// Returns the configured capacity.
     pub fn capacity(&self) -> usize {

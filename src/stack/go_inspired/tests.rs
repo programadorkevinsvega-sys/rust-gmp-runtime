@@ -28,3 +28,6 @@ mod cache_tests;
 mod recovery_tests;
 #[path = "tests/trim_tests.rs"]
 mod trim_tests;
+
+#[path = "tests/contract_tests.rs"]
+mod contract_tests;
