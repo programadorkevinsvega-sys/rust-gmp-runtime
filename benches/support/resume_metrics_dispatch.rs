@@ -108,12 +108,9 @@ pub(super) fn run_dispatches(
                 terminal_allocation_bytes = terminal_allocation_bytes.saturating_add(bytes);
                 terminal_reallocations = terminal_reallocations.saturating_add(reallocations);
             } else {
-                nonterminal_allocation_calls =
-                    nonterminal_allocation_calls.saturating_add(calls);
-                nonterminal_allocation_bytes =
-                    nonterminal_allocation_bytes.saturating_add(bytes);
-                nonterminal_reallocations =
-                    nonterminal_reallocations.saturating_add(reallocations);
+                nonterminal_allocation_calls = nonterminal_allocation_calls.saturating_add(calls);
+                nonterminal_allocation_bytes = nonterminal_allocation_bytes.saturating_add(bytes);
+                nonterminal_reallocations = nonterminal_reallocations.saturating_add(reallocations);
             }
             if let Some(latencies) = resume_latency_ns.as_mut() {
                 latencies.push(latency);
