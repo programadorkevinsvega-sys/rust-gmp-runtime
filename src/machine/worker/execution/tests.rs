@@ -6,7 +6,7 @@ use crate::machine::worker::{
 use crate::machine::{DispatchEvent, MachineId, RoutineJoinHandle, bounded_channel};
 use crate::queue::{WorkEntry, WorkItem};
 use crate::routine::{ExecutionPermit, Routine, RoutineMetadata, RoutineState};
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackConfig, StackBackend};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -105,8 +105,8 @@ impl MachineWorkerWorkSource for TestWorkSource {
 #[test]
 fn worker_returns_a_yielded_continuation_without_completing_it()
 -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let permit = routine.try_start()?;
     let executions = Arc::new(AtomicUsize::new(0));
