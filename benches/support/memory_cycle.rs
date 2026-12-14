@@ -8,10 +8,10 @@ use rust_gmp_runtime::stack::{GoInspiredStackManager, StackBackend};
 
 use super::WORKERS;
 use super::memory_watchdog::run_dispatch_with_watchdog;
-#[path = "memory_cycle_validation.rs"]
-mod memory_cycle_validation;
 #[path = "memory_cycle_cleanup.rs"]
 mod memory_cycle_cleanup;
+#[path = "memory_cycle_validation.rs"]
+mod memory_cycle_validation;
 use super::{process_memory, stack_idle};
 
 pub(super) fn run_cycle(
