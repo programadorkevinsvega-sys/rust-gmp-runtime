@@ -890,14 +890,14 @@ jobs:
       - name: Run the unchanged high-VMA cardinality and ten-sample matrix
         run: |
           set -euo pipefail
-          python3 scripts/run-prepared.py test --lib -- --ignored high_vma_preflight_costs 2>&1 | tee go-inspired-high-vma-raw.txt
+          python3 scripts/run-prepared.py test --lib -- --ignored --nocapture high_vma_preflight_costs 2>&1 | tee go-inspired-high-vma-raw.txt
           grep -q "backend=GoInspired high_vma_preflight base_stacks=400000 sample_stacks=100000 samples=10" go-inspired-high-vma-raw.txt
           [[ "$(grep -c '^vma_cost backend=GoInspired high_vma_allocator ' go-inspired-high-vma-raw.txt)" = 20 ]]
           [[ "$(grep -c '^vma_cleanup backend=GoInspired mode=' go-inspired-high-vma-raw.txt)" = 20 ]]
       - name: Run VMA admission component-cost controls
         run: |
           set -euo pipefail
-          python3 scripts/run-prepared.py test --lib -- --ignored vma_preflight_component_costs 2>&1 | tee go-inspired-vma-components-raw.txt
+          python3 scripts/run-prepared.py test --lib -- --ignored --nocapture vma_preflight_component_costs 2>&1 | tee go-inspired-vma-components-raw.txt
           grep -q "backend=GoInspired vma_preflight_component_costs samples=10 operations=1000" go-inspired-vma-components-raw.txt
       - name: Preserve Go-inspired VMA evidence
         if: always()
