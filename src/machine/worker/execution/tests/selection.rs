@@ -3,11 +3,11 @@ use super::*;
 #[test]
 fn worker_selection_steals_one_task_from_a_peer_runqueue() -> Result<(), Box<dyn std::error::Error>>
 {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let permit = routine.try_start()?;
-    let unrelated = Routine::new(&stacks, RoutineMetadata::new())?;
+    let unrelated = Routine::new_production(&stacks, RoutineMetadata::new())?;
     unrelated.publish()?;
     let mut peer = WorkerRunQueue::new();
     peer.push_owner(WorkItem::without_payload(unrelated));
@@ -52,20 +52,20 @@ fn worker_selection_steals_one_task_from_a_peer_runqueue() -> Result<(), Box<dyn
 
 #[test]
 fn worker_reschedules_when_its_stealable_batch_remains() -> Result<(), Box<dyn std::error::Error>> {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
     let controls = crate::machine::worker::Worker::create_controls(2);
     let (wake_channels, wake_signals) =
         crate::machine::worker::Worker::create_wake_channels(&controls);
     let mut local = WorkerRunQueue::new();
     for _ in 0..3 {
-        local.push_owner(WorkItem::without_payload(Routine::new(
+        local.push_owner(WorkItem::without_payload(Routine::new_production(
             &stacks,
             RoutineMetadata::new(),
         )?));
     }
     let mut peer = WorkerRunQueue::new();
     for _ in 0..2 {
-        peer.push_owner(WorkItem::without_payload(Routine::new(
+        peer.push_owner(WorkItem::without_payload(Routine::new_production(
             &stacks,
             RoutineMetadata::new(),
         )?));
@@ -117,8 +117,8 @@ fn worker_reschedules_when_its_stealable_batch_remains() -> Result<(), Box<dyn s
 #[test]
 fn worker_selects_scheduler_work_source_before_stealing() -> Result<(), Box<dyn std::error::Error>>
 {
-    let stacks = StackManager::new(StackConfig::new(64 * 1024)?)?;
-    let routine = Routine::new(&stacks, RoutineMetadata::new())?;
+    let stacks = StackBackend::production(StackConfig::new(64 * 1024)?)?;
+    let routine = Routine::new_production(&stacks, RoutineMetadata::new())?;
     routine.publish()?;
     let permit = routine.try_start()?;
     let (task, join) = machine_work_item(
