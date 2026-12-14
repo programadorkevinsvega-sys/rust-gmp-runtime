@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use crate::stack::{GoInspiredStack, GoInspiredStackManager, StackError};
 
 pub(super) fn allocate_go_inspired(
