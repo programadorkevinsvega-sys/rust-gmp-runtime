@@ -1,4 +1,4 @@
-use crate::stack::{GoInspiredStack, GoInspiredStackManager, StackError};
+use crate::stack::{GoInspiredStack, GoInspiredStackManager};
 
 pub(super) fn allocate_go_inspired(
     manager: &GoInspiredStackManager,
