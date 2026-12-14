@@ -12,7 +12,8 @@ mod resume_report;
 mod stack_idle;
 
 use resume_metrics::{
-    RESUME_GATE, ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline, percentile,
+    RESUME_GATE, ROUTINES_COMPLETED, ROUTINES_RESUMED, ROUTINES_STARTED, StackMetricsBaseline,
+    percentile,
 };
 use std::error::Error;
 use std::hint::black_box;
