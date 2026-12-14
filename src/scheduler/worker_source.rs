@@ -40,7 +40,6 @@ impl SchedulerShared {
                 .saturating_add(requested.saturating_sub(consumed));
         }
         state.reserved = state.reserved.saturating_add(produced);
-        state.dispatched = state.dispatched.saturating_add(consumed);
         if let Some(error) = error {
             state.failure = Some(error);
         }
