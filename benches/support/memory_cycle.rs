@@ -77,7 +77,8 @@ pub(super) fn run_cycle(
     let suspended = suspended_dispatch_snapshot
         .dispatches
         .completed
-        .saturating_sub(dispatches_before_creation.dispatches.completed) as usize;
+        .saturating_sub(dispatches_before_creation.dispatches.completed)
+        as usize;
     let suspended_mem = process_memory::snapshot();
     let prefix = format!("f6-memory-cycle-{cycle}");
     let waiting_path = format!("{prefix}-waiting-vmas.tsv");
