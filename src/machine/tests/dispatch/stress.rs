@@ -7,11 +7,11 @@ use crate::machine::{MachineState, RoutineJoinHandle};
 use crate::processor::{ProcessorPool, ProcessorState};
 use crate::routine::{Routine, RoutineCompletion, RoutineMetadata, RoutineState};
 use crate::runtime::MachineProcessorManager;
-use crate::stack::{StackConfig, StackManager};
+use crate::stack::{StackConfig, StackBackend};
 
 #[test]
 fn concurrent_dispatch_is_exactly_once_at_required_scales() -> Result<(), Box<dyn Error>> {
-    let stack_manager = Arc::new(StackManager::new(StackConfig::new(8 * 1024)?)?);
+    let stack_manager = Arc::new(StackBackend::production(StackConfig::new(8 * 1024)?)?);
     for machine_count in [1, 2, 4] {
         for task_count in [128, 1_000, 10_000] {
             run_concurrent_case(&stack_manager, machine_count, task_count)?;
@@ -21,7 +21,7 @@ fn concurrent_dispatch_is_exactly_once_at_required_scales() -> Result<(), Box<dy
 }
 
 fn run_concurrent_case(
-    stack_manager: &StackManager,
+    stack_manager: &StackBackend,
     machine_count: usize,
     task_count: usize,
 ) -> Result<(), Box<dyn Error>> {
@@ -51,7 +51,7 @@ fn run_concurrent_case(
         let handle_tx = handle_tx.clone();
         producers.push(std::thread::spawn(move || -> Result<(), String> {
             for index in start..end {
-                let routine = Routine::new(&stack_manager, RoutineMetadata::new())
+                let routine = Routine::new_production(&stack_manager, RoutineMetadata::new())
                     .map_err(|error| error.to_string())?;
                 let routine_in_entry = routine.clone();
                 let counts_in_entry = Arc::clone(&execution_counts);
