@@ -49,7 +49,7 @@ impl Admission {
         }
     }
 
-    fn refresh(&self, token: crate::stack::admission::RefreshToken) -> Result<(), StackError> {
+    pub(super) fn refresh(&self, token: crate::stack::admission::RefreshToken) -> Result<(), StackError> {
         self.refresh_with(token, read_vma_snapshot)
     }
 
@@ -73,7 +73,7 @@ impl Admission {
             })
     }
 
-    fn wait<'a>(
+    pub(super) fn wait<'a>(
         &self,
         state: MutexGuard<'a, VmaAdmission>,
     ) -> Result<MutexGuard<'a, VmaAdmission>, StackError> {
