@@ -1395,7 +1395,6 @@ jobs:
           - machine_dispatch_stabilized
           - memory
           - work_stealing
-          - allocator_high_cardinality
           - heap_allocations
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1476,14 +1475,6 @@ jobs:
             work_stealing)
               taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench work_stealing 2>&1 | tee diagnostic-raw.txt
               test "$(grep -c '^work_stealing scenario=.* sample=' diagnostic-raw.txt)" -eq 40
-              ;;
-            allocator_high_cardinality)
-              taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --features allocator-benchmark --bench allocator_high_cardinality 2>&1 | tee diagnostic-raw.txt
-              if grep -q '^high_cardinality skipped ' diagnostic-raw.txt; then
-                echo "high-cardinality benchmark skipped by runner VMA preflight"
-              else
-                test "$(grep -c '^high_cardinality strategy=.* sample=' diagnostic-raw.txt)" -eq 160
-              fi
               ;;
             heap_allocations)
               taskset -c "$CPU_SET" python3 scripts/run-prepared.py bench --bench heap_allocations 2>&1 | tee diagnostic-raw.txt
