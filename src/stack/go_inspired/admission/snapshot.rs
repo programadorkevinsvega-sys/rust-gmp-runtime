@@ -2,8 +2,8 @@ use crate::stack::admission::VmaAdmission;
 use crate::stack::error::StackError;
 use crate::stack::vma::{VmaSnapshot, read_vma_snapshot};
 #[cfg(test)]
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{MutexGuard};
+use std::sync::atomic::Ordering;
+use std::sync::MutexGuard;
 
 use super::Admission;
 
