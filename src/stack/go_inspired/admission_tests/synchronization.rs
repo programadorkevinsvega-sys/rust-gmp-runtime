@@ -1,11 +1,7 @@
 use super::*;
-use crate::stack::{
-    GoInspiredOptions, GoInspiredStack, GoInspiredStackManager, StackConfig, StackError,
-    VmaSnapshot,
-};
-use std::fs;
+use crate::stack::{StackError, VmaSnapshot};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier, Mutex, mpsc};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
