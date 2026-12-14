@@ -142,7 +142,11 @@ pub(super) fn run_dispatches(
     RESUME_GATE.store(1, Ordering::Release);
     wait_for_counter(&ROUTINES_STARTED, routines, "parallel routine starts")?;
     wait_for_counter(&ROUTINES_RESUMED, total_resumes, "parallel routine resumes")?;
-    wait_for_counter(&ROUTINES_COMPLETED, routines, "parallel routine completions")?;
+    wait_for_counter(
+        &ROUTINES_COMPLETED,
+        routines,
+        "parallel routine completions",
+    )?;
     let elapsed = started.elapsed().as_nanos();
 
     Ok(DispatchMetrics {
